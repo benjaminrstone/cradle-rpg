@@ -3,7 +3,6 @@
 // (claude_player.py) or from a chat (the scripts in tools/).
 import { fmt } from './engine.js';
 import { RANGES } from './rules.js';
-import { BANDS } from './arena.js';
 
 const state = { side: loadSide(), via: loadVia(), lastMoveId: null, takeOver: null, error: '', poll: null, post: null, api: null, statusFor: null };
 let getGame = () => null;
@@ -286,7 +285,6 @@ function whyNot(game, a) {
 }
 
 const r1 = (n) => Math.round(n * 10) / 10;
-const pt = (p) => ({ x: r1(p.x), y: r1(p.y) });
 
 function snapshot(game) {
   const p = game.prompt;
@@ -308,15 +306,14 @@ function snapshot(game) {
     windups: f.windups.map((w) => {
       const prof = game.windupProfile(w);
       const sh = prof && (prof.radius != null || prof.shape) ? game.areaShape(f, prof, w.end) : null;
-      const area = sh && (sh.shape === 'line'
-        ? { shape: 'line', from: pt(sh.from), to: pt(sh.to), width: sh.width, zone: !!prof.zone }
-        : { shape: 'circle', centre: pt(sh.centre), radius: r1(sh.radius), aim: prof.aim, zone: !!prof.zone });
+      const area = sh && { shape: sh.shape, spots: game.areaSpan(sh), aim: prof.aim, fills: !!sh.fills, zone: !!prof.zone };
       return { label: w.label, madra: w.madra, lands: r1(w.end), boost: r1(w.boost || 0), area };
     }),
-    at: pt(game.pos(f)),
-    zones: (f.zones || []).map((z) => ({ name: z.name, until: r1(z.until), slow: r1(z.slow || 0), shape: z.shape.shape === 'line' ? { from: pt(z.shape.from), to: pt(z.shape.to), width: z.shape.width } : { centre: pt(z.shape.centre), radius: r1(z.shape.radius) } })),
-    walk: f.walk && { course: game.walkText(f), to: f.walk.to ? pt(f.walk.to) : null, arrives: f.walk.to ? r1(game.arrival(f, 20) ?? -1) : null, pace: game.paceText(game.paceAt(f, game.time)) },
-    flight: f.flight && { to: pt(f.flight.to), lands: r1(f.flight.end) },
+    at: f.cell,
+    cornered: game.cornered(f),
+    zones: (f.zones || []).map((z) => ({ name: z.name, until: r1(z.until), slow: r1(z.slow || 0), spots: game.areaSpan(z.shape) })),
+    walk: f.walk && { course: game.walkText(f), arrives: r1(game.arrival(f, 20) ?? -1), pace: game.paceText(game.paceAt(f, game.time)) },
+    step: f.step && { to: f.step.to, ends: r1(f.step.end), fly: !!f.step.fly },
     closingIn: f.pending ? { givesUp: r1(f.pending.giveUp) } : null,
   }));
 
@@ -327,7 +324,7 @@ function snapshot(game) {
       const amount = o.slider ? o.slider.initial : 0;
       const pv = game.preview(cur, o.key, amount);
       // A Launch needs somewhere to land, and an area set at a point needs a centre.
-      const ways = o.point ? Object.fromEntries((o.point.area ? ['them'] : ['toward', 'away']).map((w) => {
+      const ways = o.point ? Object.fromEntries((o.point.line ? ['them', 'away'] : o.point.area ? ['them'] : ['toward', 'away']).map((w) => {
         const wp = game.preview(cur, o.key, amount, w);
         return [w, { enabled: wp.enabled, reason: wp.reason, preview: wp.lines.filter(Boolean) }];
       })) : null;
@@ -340,7 +337,7 @@ function snapshot(game) {
         reason: pv.reason,
         warning: pv.warning || null,
         preview: pv.lines.filter(Boolean),
-        point: o.point ? { reach: o.point.reach, area: !!o.point.area, ways } : null,
+        point: o.point ? { reach: o.point.reach, area: !!o.point.area, line: !!o.point.line, ways } : null,
       };
     });
   }
@@ -353,7 +350,7 @@ function snapshot(game) {
       take: { chance: r1(ro.take.chance), damageEach: ro.take.damageText },
       dodge: {
         available: ro.dodge.available, chance: r1(ro.dodge.chance), bonus: ro.dodge.bonus, delay: r1(ro.dodge.delay),
-        sidestep: ro.dodge.sidestep && { metres: r1(ro.dodge.sidestep.metres), escapes: ro.dodge.sidestep.escapes },
+        sidestep: ro.dodge.sidestep && { steps: ro.dodge.sidestep.steps, aside: ro.dodge.sidestep.aside, escapes: ro.dodge.sidestep.escapes },
       },
       block: { maxMadra: ro.block.maxBase, soakPerMadra: ro.block.soakPerMadra, zeroAt: ro.block.zeroAt, delay: ro.block.delay },
       redirect: ro.redirect,
@@ -369,7 +366,7 @@ function snapshot(game) {
   if (p && p.kind === 'course') {
     const f = game.fighters[p.fighter];
     const after = game.fighters[p.after];
-    const ways = Object.fromEntries(['keep', 'toward', 'hold:10', 'hold:20', 'stop'].map((w) => {
+    const ways = Object.fromEntries(['keep', 'toward', 'away', 'hold:2', 'hold:4', 'stop'].map((w) => {
       const c = game.coursePreview(w);
       return [w, { enabled: c.enabled, reason: c.reason, preview: c.lines }];
     }));
@@ -400,9 +397,9 @@ function snapshot(game) {
     error: state.error,
     time: r1(game.time),
     range: RANGES[game.band()],
-    gap: r1(game.gap()),
+    gap: game.gap(),
     lineBlockedBy: game.sight(game.pos(game.fighters[0]), game.pos(game.fighters[1])).blockedBy?.name || null,
-    arena: { name: game.arena.name, width: game.arena.width, height: game.arena.height, bands: { closeUpTo: BANDS[0], midUpTo: BANDS[1] }, obstacles: game.arena.obstacles.map((o) => ({ name: o.name, x: o.x, y: o.y, w: o.w, h: o.h })) },
+    arena: { name: game.arena.name, spots: game.arena.cells, features: game.features.map((x) => ({ kind: x.kind, name: x.name, at: x.cell, hp: r1(x.hp) })) },
     prompt: p && { kind: p.kind, fighter: p.fighter != null ? game.fighters[p.fighter].name : null },
     result: game.result && (game.result.draw ? 'draw' : `${game.fighters[game.result.winner].name} wins`),
     fighters,

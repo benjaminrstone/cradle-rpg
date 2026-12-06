@@ -1,16 +1,17 @@
+import { steps } from './format.js';
+
 export const RANGES = ['Close', 'Mid', 'Far'];
 
 export const TIMING = {
   // Physical times shrink with Speed squared; technique times with Control.
   strikeWindup: 2,
-  moveRate: 2,           // metres per tick
-  moveMin: 0.5,
+  step: 2,               // ticks to walk one step
   paceStriker: 2 / 3,
   paceSlow: 1 / 3,       // Forger and Ruler wind-ups
   reroute: 0.5,          // a change of course as a reaction
   chaseMax: 6,           // a strike waiting to come into reach gives up
   dodge: 2,
-  sidestep: 2,           // metres
+  sidestep: 2,           // metres aside, out of a beam
   blockDelay: 1,
   waitDefault: 2,
   waitMin: 0.5,
@@ -101,6 +102,11 @@ export function sidestep(speed) {
   return TIMING.sidestep * (speed / 100) ** 2;
 }
 
+// Out of a circle, a sidestep is one step; more for the very fast.
+export function sidestepCells(speed) {
+  return Math.max(1, Math.floor((speed / 100) ** 2 + 1e-9));
+}
+
 // A block trades madra for damage one for one, in all, across the attack's hits.
 export const BLOCK_SOAK = 1;
 export function blockReduction(madra) {
@@ -112,12 +118,12 @@ export function burn(madra) {
   return { health: madra / 5, spirit: madra / 10 };
 }
 
-// Close, Mid and Far, in metres.
-export const RANGE_METRES = [2, 10, 20];
-// Past its best distance an attack takes -1 to hit for every this many metres.
-export const FALLOFF = 4;
+// Close, Mid and Far, in steps: the same spot, up to 2 steps, up to 5.
+export const RANGE_STEPS = [0, 2, 5];
+// Past its best distance an attack takes -1 to hit for every step.
+export const FALLOFF = 1;
 
-// { min, max, best } in metres, from bands (ranges, bestRange) or direct values (reach,
+// { min, max, best } in steps, from bands (ranges, bestRange) or direct values (reach,
 // minReach, best). Reaching Far means no limit.
 export function rangeSpec(t) {
   // A saved fight stores Infinity as null.
@@ -126,20 +132,20 @@ export function rangeSpec(t) {
   const top = Math.max(...ranges);
   const low = Math.min(...ranges);
   return {
-    min: t.minReach ?? (low > 0 ? RANGE_METRES[low - 1] : 0),
-    max: t.reach ?? (top >= 2 ? Infinity : RANGE_METRES[top]),
-    best: t.best ?? RANGE_METRES[t.bestRange ?? low],
+    min: t.minReach ?? (low > 0 ? RANGE_STEPS[low - 1] + 1 : 0),
+    max: t.reach ?? (top >= 2 ? Infinity : RANGE_STEPS[top]),
+    best: t.best ?? RANGE_STEPS[t.bestRange ?? low],
   };
 }
 
-export const inReach = (spec, d) => d <= spec.max + 1e-6 && d >= spec.min - 1e-6;
+export const inReach = (spec, d) => d <= spec.max && d >= spec.min;
 
 export function rangePenalty(d, spec) {
-  return d <= spec.best + 1e-6 ? 0 : Math.ceil((d - spec.best - 1e-6) / FALLOFF);
+  return d <= spec.best ? 0 : Math.ceil((d - spec.best) / FALLOFF);
 }
 
 export function reachText(spec) {
-  if (spec.max === Infinity) return spec.min > 0 ? `${spec.min} m or more` : 'any range';
-  if (spec.max <= RANGE_METRES[0]) return 'Close';
-  return `${spec.min > 0 ? `${spec.min}–` : 'up to '}${spec.max} m`;
+  if (spec.max === Infinity) return spec.min > 0 ? `${steps(spec.min)} or more` : 'any range';
+  if (spec.max <= RANGE_STEPS[0]) return 'Close';
+  return `${spec.min > 0 ? `${spec.min}–` : 'up to '}${steps(spec.max)}`;
 }

@@ -17,16 +17,16 @@ const MAX_R = (def = 1) => pick('maxRange', 'Farthest range', RANGE_OPTS, def);
 // Area attacks: where the circle goes, and how big it is.
 const AREA_KNOBS = [
   pick('aim', 'Aim', [['self', 'Around you'], ['set', 'Set at a point']], 'self'),
-  num('radius', 'Radius (m)', 1, 8, 0.5, 4),
+  num('radius', 'Radius (m; a step is 4)', 0, 8, 0.5, 4),
   num('radiusPerMadra', 'Radius per madra (m)', 0, 1, 0.05, 0.5),
   bool('fills', 'Fills its area (cover doesn\u2019t help)'),
 ];
 const areaFields = (k) => ({ aim: k.aim === 'set' ? 'set' : undefined, radius: k.radius, radiusPerMadra: k.radiusPerMadra, fills: k.fills || undefined });
 const areaText = (k) => {
-  const size = `${k.radius} m${k.radiusPerMadra ? ` + ${k.radiusPerMadra} m per madra` : ''}`;
-  const cover = k.fills ? ', behind cover too' : ' that it reaches in a straight line';
-  if (k.aim === 'set') return `set at a spot you pick, ${span(k.minRange, k.maxRange)} from you and in sight: everything within ${size} of it (up to 14 m)${cover}, wherever anyone moves`;
-  return `centred on you: everything within ${size} of you (up to 14 m)${cover}`;
+  const size = `${k.radius} m${k.radiusPerMadra ? ` + ${k.radiusPerMadra} m per madra` : ''} (4 m to a step, rounded down)`;
+  const cover = k.fills ? ', behind cover too' : ' not sheltered by cover';
+  if (k.aim === 'set') return `set at a spot you pick, ${span(k.minRange, k.maxRange)} from you and in sight: everything within ${size} of it (up to 3 steps)${cover}, wherever anyone moves`;
+  return `centred on you: everything within ${size} of you (up to 3 steps)${cover}`;
 };
 
 // Each template: what it is, its knobs, and how knobs become technique fields and a description.
@@ -47,7 +47,7 @@ export const TEMPLATES = {
     label: 'Line (beam)', type: 'Striker',
     knobs: [DTYPE, num('effMult', 'Damage ×', 0.6, 1.4, 0.05, 1), num('length', 'Length (m)', 2, 12, 1, 6), num('lengthPerMadra', 'Length per madra (m)', 0, 2, 0.25, 1), num('width', 'Width (m)', 0.5, 4, 0.25, 1.5)],
     make: (k) => ({ kind: 'attack', divisor: 4, area: true, shape: 'line', dtype: k.dtype === 'spiritual' ? 'spiritual' : undefined, effMult: k.effMult, length: k.length, lengthPerMadra: k.lengthPerMadra, width: k.width, ranges: [0, 1, 2] }),
-    describe: (k) => `A straight beam from you toward a point you pick: ${k.length} m${k.lengthPerMadra ? ` + ${k.lengthPerMadra} m per madra` : ''} long (up to 24 m), ${k.width} m wide, stopping at the first obstacle. No roll: it hits everything in its path${k.effMult !== 1 ? `, ${k.effMult}× damage` : ''}${k.dtype === 'spiritual' ? ', spiritual damage' : ''}; wind-up ÷ 4.`,
+    describe: (k) => `A straight beam along the lane from you, whichever way you pick: ${k.length} m${k.lengthPerMadra ? ` + ${k.lengthPerMadra} m per madra` : ''} long (4 m to a step, up to 6 steps), ${k.width} m wide (wider is harder to slip aside from), stopping at cover. No roll: it hits everything in its path${k.effMult !== 1 ? `, ${k.effMult}× damage` : ''}${k.dtype === 'spiritual' ? ', spiritual damage' : ''}; wind-up ÷ 4.`,
   },
   zone: {
     label: 'Zone (lingering Ruler field)', type: 'Ruler',
@@ -115,7 +115,7 @@ export const TEMPLATES = {
     label: 'Launch (movement)', type: 'Forger',
     knobs: [num('fixedCost', 'Madra', 2, 8, 1, 4), num('recovery', 'Next turn after landing', 0.5, 2, 0.5, 1)],
     make: (k) => ({ kind: 'launch', fixedCost: k.fixedCost, travel: 0.5, recovery: k.recovery }),
-    describe: (k) => `Flings you up to 7 m in a straight line in 0.5 ticks for ${k.fixedCost} madra; your next turn comes ${k.recovery} tick${k.recovery === 1 ? '' : 's'} after you land.`,
+    describe: (k) => `Flings you up to 2 steps either way in 0.5 ticks for ${k.fixedCost} madra; your next turn comes ${k.recovery} tick${k.recovery === 1 ? '' : 's'} after you land.`,
   },
   pulse: {
     label: 'Madra pulse', type: 'Striker / Ruler',

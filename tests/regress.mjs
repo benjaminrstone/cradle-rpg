@@ -100,19 +100,17 @@ function canon(v) {
 }
 const snap = (x) => canon(JSON.parse(JSON.stringify(x ?? null)));
 
+const spot = (game, rnd) => `${1 + Math.floor(rnd() * game.arena.cells)}`;
+
 function pointsFor(game, f, o, rnd) {
-  const out = [];
-  if (o.point.area) out.push('them');
-  else out.push('toward', 'away');
-  const opp = game.pos(game.opponent(f));
-  out.push(`${Math.round(rnd() * 400) / 10}:${Math.round(rnd() * 240) / 10}`);
-  out.push(`${Math.round((opp.x + (rnd() * 6 - 3)) * 10) / 10}:${Math.round((opp.y + (rnd() * 6 - 3)) * 10) / 10}`);
+  const out = o.point.area ? ['them'] : ['toward', 'away'];
+  if (o.point.line) out.push('away');
+  out.push(spot(game, rnd), spot(game, rnd));
   return out;
 }
 
 function walksFor(game, f, rnd) {
-  const opp = game.pos(game.opponent(f));
-  return ['keep', 'stop', 'toward', `hold:${4 + Math.round(rnd() * 14)}`, `${Math.round((opp.x + (rnd() * 8 - 4)) * 10) / 10}:${Math.round((opp.y + (rnd() * 8 - 4)) * 10) / 10}`];
+  return ['keep', 'stop', 'toward', 'away', `hold:${1 + Math.round(rnd() * 4)}`, spot(game, rnd)];
 }
 
 function variants(game, f, o, rnd) {
@@ -174,7 +172,7 @@ function playFight(defs, seed) {
       }
       const c = legal[Math.floor(rnd() * legal.length)];
       const b = blocks[Math.floor(rnd() * blocks.length)];
-      const w = rnd() < 0.25 ? walksFor(game, game.fighters[p.fighter], rnd)[1 + Math.floor(rnd() * 4)] : 'keep';
+      const w = rnd() < 0.25 ? walksFor(game, game.fighters[p.fighter], rnd)[1 + Math.floor(rnd() * 5)] : 'keep';
       if (w !== 'keep') step('reactWalk', { w, out: game.reactionOutcome(c, b, w), pj: game.projectReaction(c, b, w) });
       game.react(c, b, w);
       step('react', { c, b, w });

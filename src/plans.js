@@ -1,7 +1,7 @@
 // Turn plans, one per kind of action (see Game.plan in engine.js).
 import * as R from './rules.js';
 import * as A from './arena.js';
-import { fmt, pct } from './format.js';
+import { fmt, pct, steps, apart } from './format.js';
 
 const EPS = 1e-9;
 const { STAR } = R;
@@ -13,12 +13,12 @@ const notEnough = { enabled: false, reason: 'Not enough madra', lines: [] };
 export const PLANS = {
   // A strike chosen out of reach follows the opponent (unless told to walk elsewhere) and waits
   // to start until it would land in reach, as things stand; it gives up after chaseMax ticks.
-  strike(g, f, { target, spd, tc }) {
+  strike(g, f, { target, spd, tc, o }) {
     const prof = { ...g.attackProfile(f, 'strike'), target };
     const w = R.physTime(R.TIMING.strikeWindup, spd);
     if (!tc && !g.strikeLands(f, prof, w, g.time)) {
       const h = g.hypo;
-      if (h.kept && !g.closingIn(h.walk)) h.walk = { hold: A.TOWARD_GAP };
+      if (h.kept && !g.closingIn(h.walk)) h.walk = { gap: 0 };
       const at = g.strikeStart(f, prof, w);
       const giveUp = g.time + R.TIMING.chaseMax;
       const lands = at != null ? at + w : null;
@@ -26,13 +26,13 @@ export const PLANS = {
         enabled: true, reason: '',
         warning: at == null ? `Out of reach, and not within reach in ${fmt(R.TIMING.chaseMax)} ticks as things stand: you'd give up at t=${fmt(giveUp)}` : null,
         lines: [
-          at != null ? `Out of reach: closes in, and the strike starts t=${fmt(at)}, as soon as it would land in reach · lands t=${fmt(lands)} · next turn then` : `Out of reach: closes in, giving up at t=${fmt(giveUp)} if it never would land in reach`,
-          g.attackLines(f, prof, prof.hits, null, R.RANGE_METRES[0]),
+          `${g.gap() ? 'Out of reach' : `${o.name} is stepping away`}: ${at != null ? `you close in, and the strike starts t=${fmt(at)}, as soon as it would land in reach · lands t=${fmt(lands)} · next turn then` : `you close in, giving up at t=${fmt(giveUp)} if it never would land in reach`}`,
+          g.attackLines(f, prof, prof.hits, null, 0),
           'It starts on its own when it would land in reach, wherever they go; once started, backing off far enough makes it land short',
         ],
         nextTurn: lands ?? giveUp,
         queue: lands != null ? [{ time: lands, label: `${prof.name} lands`, type: 'attack' }, TURN] : [TURN],
-        project: (p) => { if (at != null) p.hit(prof, prof.hits, R.RANGE_METRES[0]); },
+        project: (p) => { if (at != null) p.hit(prof, prof.hits, 0); },
         apply: () => {
           f.pending = { prof, w, delay: 0, giveUp };
           f.nextTurn = giveUp;
@@ -62,7 +62,7 @@ export const PLANS = {
       enabled: true, reason: '', lines: [`Next turn in ${fmt(t)}`],
       nextTurn: g.time + t,
       arrival: arr,
-      queue: arr != null && arr <= g.time + t + EPS ? [{ time: arr, label: 'arrives', type: 'move' }, TURN] : [TURN],
+      queue: [...g.forecast(g.time + t).steps.filter((s) => s.who === f.index && s.time <= g.time + t + EPS).map((s) => ({ time: s.time, label: `steps to spot ${s.to}`, type: 'move' })), TURN],
       apply: () => g.addLog(`${f.name} waits ${fmt(t)} ticks.`, 'dim', f.index),
     };
   },
@@ -100,26 +100,27 @@ export const PLANS = {
     };
   },
 
-  // A straight flight that ends any walk.
+  // A flight that ends any walk.
   launch(g, f, { t, target, o }) {
-    const plan = g.planMove(f, target, { reach: g.launchReach(t), flight: true });
+    const reach = g.launchReach(t);
+    const plan = g.planMove(f, target, { reach });
     const enough = f.madra >= t.fixedCost;
-    const head = `Costs ${t.fixedCost} madra · flies up to ${fmt(g.launchReach(t))} m in a straight line in ${fmt(t.travel)} ticks`;
+    const head = `Costs ${t.fixedCost} madra · flies up to ${steps(reach)} either way in ${fmt(t.travel)} ticks, past ${o.name} if you like`;
     if (plan.error) return { enabled: false, reason: plan.error, lines: [head] };
     const land = g.time + t.travel;
     g.hypo.walk = null;
-    g.hypo.flight = { start: g.time, end: land, from: { ...plan.from }, to: { x: plan.dest.x, y: plan.dest.y } };
-    const gap = A.dist(plan.dest, g.pos(o, land));
+    g.hypo.fly = { from: plan.from, to: plan.dest, start: g.time, end: land, fly: true };
+    const gap = Math.abs(plan.dest - g.pos(o, land).x);
     return {
       enabled: enough, reason: enough ? '' : 'Not enough madra',
       lines: [head,
-        `To (${fmt(plan.dest.x)}, ${fmt(plan.dest.y)}): ${fmt(plan.length)} m · lands t=${fmt(land)} · next turn in ${fmt(t.travel + t.recovery)}`,
-        `${o.name} will be ${fmt(gap)} m away (${R.RANGES[A.bandOf(gap)]})${o.walk || o.flight ? ' counting their course' : ''}`,
+        `To ${g.spotName(plan.dest)}: lands t=${fmt(land)} · next turn in ${fmt(t.travel + t.recovery)}`,
+        `${g.rangeText(gap)} then${o.step ? ', counting their step' : ''}`,
         'Ends your move order: you stand where you land'],
       cost: t.fixedCost,
       nextTurn: g.time + t.travel + t.recovery,
-      queue: [{ time: land, label: `lands (${fmt(plan.length)} m)`, type: 'move' }, TURN],
-      path: { who: f.index, from: plan.from, path: plan.path },
+      queue: [{ time: land, label: `lands on spot ${plan.dest}`, type: 'move' }, TURN],
+      path: { who: f.index, from: plan.from, to: plan.dest },
       apply: () => g.startFlight(f, plan, t.travel, t.name),
     };
   },
@@ -292,7 +293,7 @@ export const PLANS = {
     };
     if (prof.area) {
       const err = g.aimArea(f, prof, target);
-      if (err) return { enabled: false, reason: err, lines: [timing, prof.shape === 'line' ? `A beam up to ${fmt(prof.length)} m long; pick its direction on the field` : `Radius ${fmt(prof.radius)} m; pick its centre on the field`] };
+      if (err) return { enabled: false, reason: err, lines: [timing, prof.shape === 'line' ? `A beam up to ${steps(prof.length)} long; pick its direction on the lane` : `${prof.radius ? `Reaches ${steps(prof.radius)} either side of its centre` : 'Covers one spot'}; pick where on the lane`] };
       const gate = g.areaGate(f, prof, g.time + w);
       const z = prof.zone;
       const pulses = z ? Math.floor(z.duration / z.every + 1e-9) + 1 : 0;
@@ -318,9 +319,8 @@ export const PLANS = {
           } else p.out.notes[o.index] = `missed: ${l.why}`;
         },
         apply: () => {
-          const r = `radius ${fmt(prof.radius)} m`;
-          start(prof.shape === 'line' ? ` toward (${fmt(prof.end.x)}, ${fmt(prof.end.y)}), a ${fmt(A.dist(prof.origin, prof.end))} m beam`
-            : prof.aim === 'set' ? ` at (${fmt(prof.centre.x)}, ${fmt(prof.centre.y)}), ${r}` : `, reaching ${fmt(prof.radius)} m around them`);
+          start(prof.shape === 'line' ? `, a beam to spot ${prof.end.x}`
+            : prof.aim === 'set' ? ` at ${g.spotName(prof.centre.x)}${prof.radius ? ` (${g.spanText(g.areaShape(f, prof))})` : ''}` : `, reaching ${steps(prof.radius)} around them`);
         },
       };
     }

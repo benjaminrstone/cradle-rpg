@@ -2,7 +2,8 @@ import { Game, fmt, pct } from './engine.js';
 import { TRAITS } from './data.js';
 import { allFighters } from './builds.js';
 import { openBuilder } from './builder.js';
-import { parsePoint, dist as A_dist } from './arena.js';
+import { parseCell, dist as A_dist } from './arena.js';
+import { steps } from './format.js';
 import { reachText } from './rules.js';
 import { renderField, showFx } from './field.js';
 import { initClaude, claudeToAct, waitingPanel, syncClaude, claudeSide, syncFetch } from './claude.js';
@@ -142,13 +143,14 @@ function fighterChips(f) {
       + `<span class="r">${verb} ${inTicks(w.end)}</span><span class="prog" style="width:${progress(w) * 100}%"></span>`
       + `${detail ? `<span class="chip-detail">${detail}</span>` : ''}</span>`);
   }
-  if (f.flight) {
-    chips.push(`<span class="chip windup move"><span class="ic">⤴</span>Flying<span class="r">lands ${inTicks(f.flight.end)}</span>`
-      + `<span class="prog" style="width:${progress(f.flight) * 100}%"></span></span>`);
+  if (f.step && f.step.fly) {
+    chips.push(`<span class="chip windup move"><span class="ic">⤴</span>Flying<span class="r">lands ${inTicks(f.step.end)}</span>`
+      + `<span class="prog" style="width:${progress(f.step) * 100}%"></span></span>`);
   } else if (f.walk) {
-    const arr = f.walk.to ? game.arrival(f, 20) : null;
-    chips.push(`<span class="chip windup move" title="Pace now: ${game.paceText(game.paceAt(f, game.time))}"><span class="ic">➜</span>Moving ${game.walkText(f)}`
-      + `<span class="r">${arr != null ? `arrives ${inTicks(arr)}` : `${game.paceText(game.paceAt(f, game.time))} pace`}</span></span>`);
+    const what = f.step ? `Moving ${game.walkText(f)}` : `Order: ${game.walkText(f).replace(/^to(ward)? /, (m, w) => (w ? 'stay on ' : 'keep '))}`;
+    chips.push(`<span class="chip windup move" title="Pace now: ${game.paceText(game.paceAt(f, game.time))}"><span class="ic">➜</span>${what}`
+      + `<span class="r">${f.step ? `next step ${inTicks(f.step.end)}` : game.cornered(f) && f.walk.gap > game.gap() ? 'cornered' : 'holding'}</span>`
+      + `${f.step ? `<span class="prog" style="width:${progress(f.step) * 100}%"></span>` : ''}</span>`);
   }
   if (f.pending) {
     chips.push(`<span class="chip windup"><span class="ic">${STRIKE_ICON}</span>Closing in to strike<span class="r">gives up ${inTicks(f.pending.giveUp)}</span></span>`);
@@ -293,7 +295,7 @@ function gistFor(f, o) {
   const pv = game.preview(f, o.key, amount, target, walkChoice());
   if (o.group === 'drop') return { text: `raise again after ${fmt(game.reraiseDelay(f))}`, cost: 'free', pv };
   if (o.point && !target && !pv.enabled) {
-    return { text: o.point.line ? 'pick its direction on the field' : o.point.area ? 'pick its centre on the field' : 'pick where to land on the field', cost: '', pv, pick: true };
+    return { text: o.point.line ? 'pick its direction on the lane' : o.point.area ? 'pick its centre on the lane' : 'pick where to land on the lane', cost: '', pv, pick: true };
   }
   if (!pv.enabled) return { text: pv.reason, cost: '', pv, warn: true };
   const pj = game.project(f, o.key, amount, target, walkChoice());
@@ -386,7 +388,7 @@ function marksHtml(marks, current, attr) {
     `<button class="mark${Math.abs(m.at - current) < 1e-6 ? ' on' : ''}" ${attr} data-at="${m.at}"><b>${fmt(m.at)}</b> ${m.label}</button>`).join('')}</div>`;
 }
 
-const HOLDS = [5, 10, 15, 20];
+const HOLDS = [1, 2, 3, 4];
 function walkBar(f, note = '') {
   const w = walkChoice();
   const them = game.opponent(f).name;
@@ -397,22 +399,27 @@ function walkBar(f, note = '') {
   // "Stay in place" always leaves you standing: it keeps the order when you have none, and stops you when you have one.
   return `<div class="walk-bar"><span class="label">Move</span><b>${shown}</b>${note ? ` <span class="muted">${note}</span>` : ''}
     <span class="walk-btns">${f.walk ? `${btn('keep', 'Keep going', `Keep moving ${game.walkText(f)}`)}${btn('stop', 'Stay in place')}` : btn('keep', 'Stay in place')}
-      ${btn('toward', 'Close in', `Follow ${them} into Close range`)}
-      <span class="hold">hold at ${HOLDS.map((d) => btn(`hold:${d}`, d, `Keep ${d} m from ${them}, wherever they go`)).join('')} m</span></span>
-    <span class="muted">or click the field</span></div>`;
+      ${btn('toward', 'Close in', `Follow ${them} onto their spot (Close range)`)}
+      ${btn('away', 'Back off', `Step away from ${them} for as long as there is room behind you`)}
+      <span class="hold">keep ${HOLDS.map((d) => btn(`hold:${d}`, d, `Keep ${steps(d)} from ${them}, wherever they go`)).join('')} steps away</span></span>
+    <span class="muted">or click a spot</span></div>`;
 }
 
-// Launch: where to land. Areas set at a point: where the centre goes.
+// Launch: where to land. Areas set at a spot: where the centre goes. Lines: which way.
 function pointPicker(f, o) {
   const cur = ui.target[o.key] || '';
-  const p = parsePoint(cur);
+  const c = parseCell(cur);
   const them = game.opponent(f).name;
-  if (o.point.area) {
-    const at = p ? `(${fmt(p.x)}, ${fmt(p.y)})` : cur === 'them' ? them : 'click the field, or';
-    return `<div class="point-pick">${o.point.line ? 'Toward' : 'At'} <b>${at}</b> <button class="ghost${cur === 'them' ? ' on' : ''}" data-point="${o.key}" data-way="them">${o.point.line ? 'At' : 'On'} ${them}</button></div>`;
-  }
-  const shown = p ? `(${fmt(p.x)}, ${fmt(p.y)})` : cur === 'toward' ? `toward ${them}` : cur === 'away' ? `away from ${them}` : 'click the field, or';
   const way = (w, label) => `<button class="ghost${cur === w ? ' on' : ''}" data-point="${o.key}" data-way="${w}">${label}</button>`;
+  if (o.point.line) {
+    const shown = c != null ? `spot ${c}` : cur === 'them' ? them : cur === 'away' ? `away from ${them}` : 'click the lane, or';
+    return `<div class="point-pick">Toward <b>${shown}</b> ${way('them', `At ${them}`)}${way('away', 'The other way')}</div>`;
+  }
+  if (o.point.area) {
+    const shown = c != null ? `spot ${c}` : cur === 'them' ? `${them}'s spot` : 'click the lane, or';
+    return `<div class="point-pick">At <b>${shown}</b> ${way('them', `On ${them}`)}</div>`;
+  }
+  const shown = c != null ? `spot ${c}` : cur === 'toward' ? `toward ${them}` : cur === 'away' ? `away from ${them}` : 'click the lane, or';
   return `<div class="point-pick">To <b>${shown}</b> ${way('toward', `Toward ${them}`)}${way('away', 'Away')}</div>`;
 }
 
@@ -536,7 +543,7 @@ function reactionModel() {
 
   const st = ro.dodge.sidestep;
   const dodgeText = !canDodge ? '' : st
-    ? `Sidestep ${fmt(st.metres)} m out from its centre: ${st.escapes ? '<b>gets you out</b>' : `still inside (you'd need ${fmt(st.needs)} m)`}`
+    ? `${st.aside ? 'Slip aside, out of the beam' : st.steps ? `Sidestep ${steps(st.steps)} out from its centre` : 'Nowhere to sidestep to'}: ${st.escapes ? '<b>gets you out</b>' : 'still inside'}`
     : `+${ro.dodge.bonus} Defense on ${a.hits > 1 ? 'every hit' : 'the hit'}`;
   const blockText = !canBlock ? '' : kind === 'pulse' ? `−${ro.block.soakPerMadra} strength per madra · up to ${ro.block.maxBase}`
     : `soaks ${ro.block.soakPerMadra} per madra${a.hits > 1 ? ', shared by the hits' : ''} · up to ${ro.block.maxBase}`;
@@ -731,7 +738,7 @@ function timelineItems(ghost) {
     for (const w of f.windups) {
       items.push({ key: `w:${w.eventId}`, who: f.index, kind: 'bar', start: w.start, end: w.end, label: `${w.label}${w.madra && !w.label.includes(`(${w.madra})`) ? ` · ${w.madra}` : ''}`, ev: w.eventId });
     }
-    if (f.flight) items.push({ key: `fl:${f.index}:${f.flight.start}`, who: f.index, kind: 'bar', move: true, start: f.flight.start, end: f.flight.end, label: 'flying' });
+    if (f.step) items.push({ key: `st:${f.index}:${f.step.start}`, who: f.index, kind: 'bar', move: true, start: f.step.start, end: f.step.end, label: f.step.fly ? 'flying' : `step to spot ${f.step.to}` });
   }
   for (const i of game.upcoming()) {
     const ev = i.key.startsWith('ev:') ? Number(i.key.slice(3)) : null;
@@ -907,7 +914,7 @@ function currentGhost() {
 // field itself, which draws its own hover).
 function onFieldHover(value) {
   // With a targeted attack open, a spot away from any target is a walk there.
-  const walking = ui.fieldReach && parsePoint(value || '');
+  const walking = ui.fieldReach && parseCell(value || '') != null;
   ui.fieldHover = value == null ? null : { key: walking ? null : ui.fieldKey, value };
   const ghost = currentGhost();
   game.fighters.forEach((f) => renderFighter(f, ghost));
@@ -936,7 +943,7 @@ function fieldOpts(ghost) {
   if (opt.point) {
     const t = game.tech(f, key);
     ui.fieldKey = key;
-    return { ...out, picking: p.fighter, flight: t && t.kind === 'launch' ? { reach: game.launchReach(t), flight: true, travel: t.travel } : null };
+    return { ...out, picking: p.fighter, flight: t && t.kind === 'launch' ? { reach: game.launchReach(t), travel: t.travel } : null };
   }
   const reach = reachFor(f, opt);
   if (reach) { ui.fieldKey = key; ui.fieldReach = true; }
@@ -957,12 +964,12 @@ function reachFor(f, opt) {
     for (const c of o.constructs) {
       if (!opt.targets.some((x) => x.id === c.id)) continue;
       const cp = game.constructPos(o, c);
-      targets.push({ id: c.id, label: `${o.name}'s ${c.name}`, at: { x: cp.x, y: cp.y - (cp.z ? 1.2 : 0) }, ok: true, chance: game.constructHitChance(f, prof, c) });
+      targets.push({ id: c.id, label: `${o.name}'s ${c.name}`, at: cp, ok: true, chance: game.constructHitChance(f, prof, c) });
     }
   }
   for (const x of targets) {
     x.chosen = x.id === chosen;
-    if (!x.ok) x.why = `out of reach (${fmt(A_dist(mine, x.at))} m; it reaches ${reachText(spec)})`;
+    if (!x.ok) x.why = game.sight(mine, x.at).blockedBy ? `the ${game.sight(mine, x.at).blockedBy.name} is in the way` : `out of reach (${steps(A_dist(mine, x.at))} away; it reaches ${reachText(spec)})`;
   }
   return { key: opt.key, spec, targets };
 }
@@ -990,7 +997,7 @@ function pickPoint(pt) {
   renderGhost();
 }
 
-const isPointTarget = (v) => v === 'toward' || v === 'away' || v === 'them' || !!parsePoint(v);
+const isPointTarget = (v) => v === 'toward' || v === 'away' || v === 'them' || parseCell(v) != null;
 
 function renderGhost() {
   const ghost = currentGhost();

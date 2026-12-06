@@ -1,72 +1,15 @@
-// The arena from above. Everything sits in a world layer the size of the whole arena; the
-// camera is a transform on it that frames the fighters and whatever threatens them. Tokens
-// persist between updates (matched by key), so fighters glide along the route they walked.
+// The lane from the side: a row of spots with the fighters standing on them, stars overhead,
+// cover where it stands, and areas as bands over the spots they cover. Tokens persist between
+// updates (matched by key), so fighters slide from spot to spot.
 import { fmt } from './engine.js';
+import { steps } from './format.js';
 import { RANGES } from './rules.js';
 import * as A from './arena.js';
 
-const NS = 'http://www.w3.org/2000/svg';
-const view = { game: null, picking: null, onPick: null, hoverAt: null, aiming: null, reach: null, onTarget: null, flight: null, onHover: null, whole: loadWhole() };
-// What the mouse is on, for the page to preview (a spot "x:y", or a target id).
+const view = { game: null, picking: null, onPick: null, hover: null, aiming: null, reach: null, onTarget: null, flight: null, onHover: null };
+// What the mouse is on, for the page to preview (a spot "4", or a target id).
 let hoverValue = null;
 let lastHover = 'none';
-// Per fighter: where the token was last sent, at what game time, and the route ahead then.
-const trail = new Map();
-
-function loadWhole() {
-  try { return localStorage.getItem('fieldView') === 'whole'; } catch { return false; }
-}
-
-// ---------- camera ----------
-const PAD = 5;          // metres kept clear around what's framed
-const MIN_HEIGHT = 11;
-const CLOSEST = 33;     // pixels per metre at the closest, so tokens in Close range stay apart
-const STEP = 4;         // the view widens and narrows in steps, so it doesn't twitch
-
-// The part of the arena to show: both fighters, where they're walking, and every area on the
-// field or winding up. Game state only, so hovering never moves the camera.
-function frame(game, aspect, pixels) {
-  const { width: W, height: H } = game.arena;
-  // The whole arena, with room to spare on whichever side the viewport is longer.
-  const whole = Math.max(W, H * aspect);
-  const centred = (w, cx, cy) => ({ x: cx - w / 2, y: cy - w / aspect / 2, w });
-  if (view.whole) return centred(whole, W / 2, H / 2);
-  const pts = [];
-  for (const f of game.fighters) {
-    pts.push(game.pos(f));
-    if (f.walk || f.flight) { const r = game.routeAhead(f, game.time + 3); if (r) pts.push(r.path[r.path.length - 1]); }
-    for (const z of f.zones) pts.push(...extent(z.shape));
-  }
-  for (const e of game.events) {
-    const prof = e.action.kind === 'attack' && e.action.profile;
-    if (prof && (prof.radius != null || prof.shape)) pts.push(...extent(game.areaShape(game.fighters[e.actor], prof, e.time)));
-  }
-  const clampX = (v) => Math.min(W, Math.max(0, v));
-  const clampY = (v) => Math.min(H, Math.max(0, v));
-  const x0 = clampX(Math.min(...pts.map((q) => q.x)) - PAD);
-  const x1 = clampX(Math.max(...pts.map((q) => q.x)) + PAD);
-  const y0 = clampY(Math.min(...pts.map((q) => q.y)) - PAD);
-  const y1 = clampY(Math.max(...pts.map((q) => q.y)) + PAD);
-  const w = Math.ceil(Math.max(pixels / CLOSEST, MIN_HEIGHT * aspect, x1 - x0, (y1 - y0) * aspect) / STEP) * STEP;
-  if (w >= whole) return centred(whole, W / 2, H / 2);
-  // Stay inside the arena where the view fits in it; otherwise centre on it.
-  const h = w / aspect;
-  const within = (c, size, max) => (size >= max ? max / 2 : Math.min(max - size / 2, Math.max(size / 2, c)));
-  return centred(w, within(Math.round((x0 + x1) / 2), w, W), within(Math.round((y0 + y1) / 2), h, H));
-}
-
-const extent = (shape) => (shape.shape === 'line' ? [shape.from, shape.to]
-  : [{ x: shape.centre.x - shape.radius, y: shape.centre.y - shape.radius }, { x: shape.centre.x + shape.radius, y: shape.centre.y + shape.radius }]);
-
-function aim(world, game) {
-  const { width: W, height: H } = game.arena;
-  const port = world.parentElement;
-  if (!port.clientHeight) return;
-  const v = frame(game, port.clientWidth / port.clientHeight, port.clientWidth);
-  const zoom = W / v.w;
-  world.style.setProperty('--zoom', zoom);
-  world.style.transform = `translate(${(-v.x / W) * 100 * zoom}%, ${(-v.y / H) * 100 * zoom}%) scale(${zoom})`;
-}
 
 // ---------- what just happened ----------
 // Hits, misses and breaks float up from the fighter they landed on; a technique shown for the
@@ -97,7 +40,6 @@ export function showFx(game, list) {
     }
   }
 }
-const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Keep one child element per key inside `parent`: create missing ones, update all, remove stale ones.
 function sync(parent, selector, items, keyOf, create, update) {
@@ -125,137 +67,50 @@ function div(cls, html = '') {
   return el;
 }
 
-function svg(tag, attrs = {}) {
-  const el = document.createElementNS(NS, tag);
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+const progress = (game, w) => Math.min(1, Math.max(0, (game.time - w.start) / Math.max(0.01, w.end - w.start)));
+
+// Where a spot's middle is across the lane, and a stretch of spots, as CSS.
+const centre = (game, cell) => `${((cell - 0.5) / game.arena.cells) * 100}%`;
+function stretch(game, lo, hi) {
+  return { left: `${((lo - 1) / game.arena.cells) * 100}%`, width: `${((hi - lo + 1) / game.arena.cells) * 100}%` };
+}
+
+// A band over the spots a shape covers; a beam is a thin band at chest height.
+function band(game, shape, cls, who, title = '') {
+  const [lo, hi] = game.areaSpan(shape);
+  const el = div(`larea ${shape.shape === 'line' ? 'beam ' : ''}${cls} theme-${game.fighters[who].theme}`);
+  Object.assign(el.style, stretch(game, lo, hi));
+  if (title) el.title = title;
   return el;
 }
 
-function shapeEl(shape, cls) {
-  if (shape.shape === 'line') {
-    const { from, to, width } = shape;
-    const L = Math.hypot(to.x - from.x, to.y - from.y) || 1;
-    const nx = (-(to.y - from.y) / L) * (width / 2);
-    const ny = ((to.x - from.x) / L) * (width / 2);
-    const pts = [[from.x + nx, from.y + ny], [to.x + nx, to.y + ny], [to.x - nx, to.y - ny], [from.x - nx, from.y - ny]];
-    return svg('polygon', { class: cls, points: pts.map((q) => q.join(',')).join(' ') });
-  }
-  return svg('circle', { class: cls, cx: shape.centre.x, cy: shape.centre.y, r: shape.radius });
-}
-
-const progress = (game, w) => Math.min(1, Math.max(0, (game.time - w.start) / Math.max(0.01, w.end - w.start)));
-const points = (from, path) => [from, ...path].map((p) => `${p.x},${p.y}`).join(' ');
-
-const pctOf = (game, p) => ({ left: `${(p.x / game.arena.width) * 100}%`, top: `${(p.y / game.arena.height) * 100}%` });
-function place(el, game, p) {
-  Object.assign(el.style, pctOf(game, p));
-}
-
-// Move a fighter's token to where they are now, sliding along the route they were on at the
-// last update (through its corners) when that's where they went.
-function glide(el, game, f, now) {
-  const key = `${f.index}`;
-  const last = trail.get(key);
-  const ahead = f.walk || f.flight ? game.routeAhead(f, game.time + 10) : null;
-  trail.set(key, { game, time: game.time, p: now, ahead });
-  place(el, game, now);
-  if (!last || last.game !== game || game.time < last.time || reduceMotion) return;
-
-  // Start from where the token is drawn right now, in case it's still gliding.
-  let start = last.p;
-  if (el.glide && el.glide.playState === 'running') {
-    const box = el.parentElement.getBoundingClientRect();
-    const r = el.getBoundingClientRect();
-    start = { x: ((r.left - box.left) / box.width) * game.arena.width, y: ((r.top - box.top) / box.height) * game.arena.height };
-    el.glide.cancel();
-  }
-  // The points of the old route up to the one nearest where they are now, if they kept to it.
-  const pts = [start];
-  if (last.ahead) {
-    const path = last.ahead.path;
-    let near = -1;
-    path.forEach((p, i) => { if (A.dist(p, now) < 1 && (near < 0 || A.dist(p, now) <= A.dist(path[near], now))) near = i; });
-    if (near >= 0) pts.push(...path.slice(0, near));
-  }
-  pts.push(now);
-  const route = pts.filter((p, i) => i === 0 || A.dist(p, pts[i - 1]) > 0.01);
-  if (route.length < 2) return;
-  const len = A.pathLength(route[0], route.slice(1));
-  let walked = 0;
-  const frames = route.map((p, i) => {
-    if (i) walked += A.dist(route[i - 1], p);
-    return { ...pctOf(game, p), offset: len > 0 ? walked / len : i / (route.length - 1) };
-  });
-  el.glide = el.animate(frames, { duration: Math.min(1400, 400 + 45 * len), easing: 'ease-in-out' });
-}
-
 function build(root, game) {
-  const { width: W, height: H } = game.arena;
-  root.innerHTML = `<div class="field-head"><span class="label">${game.arena.name}</span><span class="rng"></span><span class="field-info"></span>
-      <span class="q-toggle"><button class="ghost" data-fview="follow">Follow</button><button class="ghost" data-fview="whole">Whole arena</button></span></div>
-    <div class="arena-wrap"><div class="arena"><div class="world" style="aspect-ratio:${W} / ${H}"><div class="arena-tip" hidden></div></div><div class="reveals"></div></div></div>`;
+  const n = game.arena.cells;
+  root.innerHTML = `<div class="field-head"><span class="label">${game.arena.name}</span><span class="rng"></span><span class="field-info"></span></div>
+    <div class="arena-wrap"><div class="arena">
+      <div class="lcells">${Array.from({ length: n }, (_, i) => `<div class="lcell" data-cell="${i + 1}"><div class="lfeature"></div><span class="lnum">${i + 1}</span></div>`).join('')}</div>
+      <div class="lareas"></div><div class="lmarks"></div><div class="lhover"></div><div class="ltokens"></div>
+      <div class="arena-tip" hidden></div><div class="reveals"></div></div></div>`;
   const arena = root.querySelector('.arena');
-  const world = arena.querySelector('.world');
-  arena.dataset.layout = `${game.arena.name}:world`;
-  new ResizeObserver(() => aim(world, view.game)).observe(arena);
-  root.querySelector('.q-toggle').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-fview]');
-    if (!b) return;
-    view.whole = b.dataset.fview === 'whole';
-    try { localStorage.setItem('fieldView', view.whole ? 'whole' : 'follow'); } catch { /* storage unavailable */ }
-    renderField(view.game, view.opts);
-  });
-  const s = svg('svg', { class: 'arena-svg', viewBox: `0 0 ${W} ${H}` });
-  const grid = svg('g', { class: 'grid' });
-  for (let x = 2; x < W; x += 2) grid.appendChild(svg('line', { x1: x, y1: 0, x2: x, y2: H }));
-  for (let y = 2; y < H; y += 2) grid.appendChild(svg('line', { x1: 0, y1: y, x2: W, y2: y }));
-  s.appendChild(grid);
-  for (const r of game.arena.obstacles) {
-    const o = svg('rect', { class: `obstacle ${r.name}`, x: r.x, y: r.y, width: r.w, height: r.h, rx: r.name === 'pillar' ? 0.3 : 0.15 });
-    o.appendChild(svg('title')).textContent = r.name;
-    s.appendChild(o);
-  }
-  for (const layer of ['areas', 'rings', 'sight', 'routes', 'plan', 'hover']) s.appendChild(svg('g', { class: layer }));
-  world.prepend(s);
-  world.appendChild(div('sight-label'));
-
-  arena.addEventListener('mousemove', (e) => {
-    view.hoverAt = toPoint(arena, e);
-    drawHover(arena);
-  });
-  arena.addEventListener('mouseleave', () => {
-    view.hoverAt = null;
-    drawHover(arena);
-  });
+  arena.dataset.layout = `${game.arena.name}:lane:${n}`;
+  const at = (e) => {
+    const tid = e.target.closest('[data-tid]');
+    const r = arena.querySelector('.lcells').getBoundingClientRect();
+    const cell = Math.min(n, Math.max(1, Math.floor(((e.clientX - r.left) / r.width) * n) + 1));
+    return { cell, tid: tid ? tid.dataset.tid : null };
+  };
+  arena.addEventListener('mousemove', (e) => { view.hover = at(e); drawHover(arena); });
+  arena.addEventListener('mouseleave', () => { view.hover = null; drawHover(arena); });
   arena.addEventListener('click', (e) => {
     if (view.picking == null) return;
-    if (view.reach) {
-      const t = snapTarget(toPoint(arena, e));
-      if (t) {
-        if (t.ok && view.onTarget) view.onTarget(view.reach.key, t.id);
-        return;
-      }
+    const h = at(e);
+    const t = view.reach && h.tid != null ? view.reach.targets.find((x) => x.id === h.tid) : null;
+    if (t) {
+      if (t.ok && view.onTarget) view.onTarget(view.reach.key, t.id);
+      return;
     }
-    if (view.onPick) view.onPick(A.pointText(toPoint(arena, e)));
+    if (view.onPick) view.onPick(String(h.cell));
   });
-}
-
-// The arena point under the mouse, snapped to half a metre.
-function toPoint(arena, e) {
-  const r = arena.querySelector('.world').getBoundingClientRect();
-  const { width: W, height: H } = view.game.arena;
-  const snap = (v) => Math.round(v * 2) / 2;
-  return { x: snap(((e.clientX - r.left) / r.width) * W), y: snap(((e.clientY - r.top) / r.height) * H) };
-}
-
-function snapTarget(p) {
-  const list = view.reach ? view.reach.targets : [];
-  let best = null;
-  for (const t of list) {
-    const d = Math.hypot(t.at.x - p.x, t.at.y - p.y);
-    if (!best || d < best.d) best = { ...t, d };
-  }
-  return best && best.d < 3 ? best : null;
 }
 
 // Tell the page what's under the mouse when that changes, so it can preview the choice there.
@@ -270,78 +125,78 @@ function drawHover(arena) {
 }
 
 function drawHoverAt(arena) {
-  const layer = arena.querySelector('.hover');
+  const layer = arena.querySelector('.lhover');
   const tip = arena.querySelector('.arena-tip');
   layer.replaceChildren();
   tip.hidden = true;
   arena.classList.toggle('picking', view.picking != null);
   const game = view.game;
-  if (view.picking == null || !view.hoverAt || !game) return;
+  const h = view.hover;
+  if (view.picking == null || !h || !game) return;
   const f = game.fighters[view.picking];
-  place(tip, game, view.hoverAt);
-  tip.classList.toggle('flip', view.hoverAt.x > game.arena.width * 0.6);
-  tip.hidden = false;
-  const t = view.reach ? snapTarget(view.hoverAt) : null;
+  const o = game.opponent(f);
+  const say = (text, bad = false) => {
+    tip.style.left = centre(game, h.cell);
+    tip.classList.toggle('bad', bad);
+    tip.textContent = text;
+    tip.hidden = false;
+  };
+  const mark = (cell, bad = false) => {
+    const el = div(`ldest hover theme-${f.theme}${bad ? ' bad' : ''}`);
+    el.style.left = centre(game, cell);
+    layer.appendChild(el);
+  };
+  const t = view.reach && h.tid != null ? view.reach.targets.find((x) => x.id === h.tid) : null;
   if (t) {
-    layer.appendChild(svg('circle', { class: `snap${t.ok ? '' : ' bad'}`, cx: t.at.x, cy: t.at.y }));
-    tip.classList.toggle('bad', !t.ok);
-    tip.textContent = t.ok ? `${t.label}${t.chance != null ? ` · ${Math.round(t.chance * 100)}% to hit` : ''} · click to target` : `${t.label}: ${t.why}`;
+    say(t.ok ? `${t.label}${t.chance != null ? ` · ${Math.round(t.chance * 100)}% to hit` : ''} · click to target` : `${t.label}: ${t.why}`, !t.ok);
     if (t.ok) hoverValue = t.id;
     return;
   }
+  const spot = String(h.cell);
   if (view.aiming) {
-    // Aiming an area: the shape it would make here, and whether the opponent is inside it now.
+    // Aiming an area: the spots it would cover from here, and whether the opponent is in them now.
     const prof = game.attackProfile(f, view.aiming.key, view.aiming.amount);
-    const o = game.opponent(f);
-    const g = svg('g', { class: `theme-${f.theme}` });
-    layer.appendChild(g);
     if (prof.shape === 'line') {
-      const line = game.planLine(f, prof, view.hoverAt);
-      tip.classList.toggle('bad', !!line.error);
-      if (line.error) { tip.textContent = line.error; return; }
+      const line = game.planLine(f, prof, spot);
+      if (line.error) { say(line.error, true); return; }
       const shape = { shape: 'line', from: line.origin, to: line.end, width: prof.width };
-      g.appendChild(shapeEl(shape, 'area aim'));
-      const k = game.inArea(shape, game.pos(o));
-      tip.textContent = `${fmt(A.dist(line.origin, line.end))} m beam · ${o.name} ${k.inside ? 'in its path' : 'out of its path'} now`;
-      hoverValue = A.pointText(view.hoverAt);
+      layer.appendChild(band(game, shape, 'aim', f.index));
+      say(`a beam to spot ${line.end.x} · ${o.name} ${game.inArea(shape, game.pos(o)).inside ? 'in its path' : 'out of its path'} now`);
+      hoverValue = spot;
       return;
     }
-    const spot = game.planArea(f, prof, view.hoverAt);
-    g.appendChild(svg('circle', { class: `area aim${spot.error ? ' bad' : ''}`, cx: view.hoverAt.x, cy: view.hoverAt.y, r: prof.radius }));
-    tip.classList.toggle('bad', !!spot.error);
-    if (spot.error) { tip.textContent = spot.error; return; }
-    const k = game.areaCatch(spot.centre, prof.radius, game.pos(o), prof.fills);
-    tip.textContent = `${fmt(spot.dist)} m away · ${fmt(prof.radius)} m radius · ${o.name} ${k.inside ? 'inside' : k.outside ? 'outside' : `behind a ${k.blockedBy.name}`} now`;
-    hoverValue = A.pointText(view.hoverAt);
+    const plan = game.planArea(f, prof, spot);
+    const shape = { shape: 'circle', centre: { x: h.cell }, radius: prof.radius, fills: prof.fills };
+    layer.appendChild(band(game, shape, `aim${plan.error ? ' bad' : ''}`, f.index));
+    if (plan.error) { say(plan.error, true); return; }
+    const k = game.inArea(shape, game.pos(o));
+    say(`${game.spanText(shape)} · ${o.name} ${k.inside ? 'inside' : k.blockedBy ? `sheltered by the ${k.blockedBy.name}` : 'outside'} now`);
+    hoverValue = spot;
     return;
   }
-  const plan = view.flight ? game.planMove(f, view.hoverAt, view.flight) : game.planMove(f, view.hoverAt);
-  if (plan.error) {
-    tip.textContent = plan.error;
-    tip.classList.add('bad');
-    layer.appendChild(svg('circle', { class: 'spot bad', cx: view.hoverAt.x, cy: view.hoverAt.y }));
-    return;
-  }
-  tip.classList.remove('bad');
   if (view.flight) {
-    const gap = A.dist(plan.dest, game.pos(game.opponent(f), game.time + view.flight.travel));
-    tip.textContent = `${fmt(plan.length)} m · lands in ${fmt(view.flight.travel)} · ${RANGES[A.bandOf(gap)]} (${fmt(gap)} m)`;
-  } else tip.textContent = `${fmt(plan.length)} m · click to move here`;
-  const g = svg('g', { class: `theme-${f.theme}` });
-  hoverValue = A.pointText(view.hoverAt);
-  g.appendChild(svg('polyline', { class: 'route hover-route', points: points(plan.from, plan.path) }));
-  g.appendChild(svg('circle', { class: 'spot', cx: plan.dest.x, cy: plan.dest.y }));
-  layer.appendChild(g);
+    const plan = game.planMove(f, spot, view.flight);
+    mark(h.cell, !!plan.error);
+    if (plan.error) { say(plan.error, true); return; }
+    say(`land here in ${fmt(view.flight.travel)} · ${game.rangeText(Math.abs(plan.dest - game.pos(o, game.time + view.flight.travel).x))}`);
+    hoverValue = spot;
+    return;
+  }
+  const order = game.walkOrder(f, spot);
+  mark(h.cell, !!order.error);
+  if (order.error) { say(order.error, true); return; }
+  const far = Math.abs(h.cell - f.cell);
+  say(far ? `${steps(far)} · click to move here` : 'click to stay here');
+  hoverValue = spot;
 }
 
-// opts.picking: index of the fighter choosing a spot (a person's decision), or null.
-// opts.plan: a route to show as a ghost ({ who, from, path }).
-// opts.onPick: called with "x:y" when the field is clicked while picking.
+// opts.picking: index of the fighter choosing (a person's decision), or null.
+// opts.plan: a move to show as a ghost ({ who, from, to }).
+// opts.onPick: called with a spot ("4") when the lane is clicked while picking.
 export function renderField(game, opts = {}) {
   const root = document.getElementById('field');
   if (!root) return;
   view.game = game;
-  view.opts = opts;
   view.aiming = opts.aiming || null;
   view.reach = opts.reach || null;
   view.flight = opts.flight || null;
@@ -351,104 +206,98 @@ export function renderField(game, opts = {}) {
   view.onHover = opts.onHover || null;
   // A new decision: report the spot under the mouse afresh.
   if (view.decision !== game.decision) { view.decision = game.decision; lastHover = 'none'; }
-  if (root.querySelector('.arena')?.dataset.layout !== `${game.arena.name}:world`) build(root, game);
+  if (root.querySelector('.arena')?.dataset.layout !== `${game.arena.name}:lane:${game.arena.cells}`) build(root, game);
   const arena = root.querySelector('.arena');
-  const world = arena.querySelector('.world');
-  aim(world, game);
-  root.querySelectorAll('[data-fview]').forEach((b) => b.classList.toggle('on', (b.dataset.fview === 'whole') === view.whole));
-  const pos = game.fighters.map((f) => game.pos(f));
-  const sight = game.sight(pos[0], pos[1]);
+  const [a, b] = game.fighters;
+  const sight = game.sight(game.pos(a), game.pos(b));
 
-  root.querySelector('.field-info').textContent = sight.blockedBy ? `a ${sight.blockedBy.name} blocks the line between them` : '';
-  root.querySelector('.rng').innerHTML = RANGES.map((r, i) => `<span class="${i === sight.band ? 'on' : ''}">${r}${i === sight.band ? ` · ${fmt(sight.dist)} m` : ''}</span>`).join('');
+  root.querySelector('.field-info').textContent = sight.blockedBy ? `the ${sight.blockedBy.name} blocks the line between them` : '';
+  root.querySelector('.rng').innerHTML = RANGES.map((r, i) => `<span class="${i === sight.band ? 'on' : ''}">${r}${i === sight.band && sight.dist ? ` · ${steps(sight.dist)}` : ''}</span>`).join('');
 
-  // Range rings around whoever is acting (or the first fighter between turns).
-  const acting = game.prompt && game.prompt.fighter != null ? game.fighters[game.prompt.fighter] : game.fighters[0];
-  const rings = arena.querySelector('.rings');
-  rings.setAttribute('class', `rings theme-${acting.theme}`);
-  // An open targeted attack shows its own reach instead: best distance dashed, farthest solid.
-  if (view.reach) {
-    const at = pos[acting.index];
-    const { best, max } = view.reach.spec;
-    const els = [];
-    if (Number.isFinite(max)) els.push(svg('circle', { class: 'reach', cx: at.x, cy: at.y, r: max }));
-    if (best < (Number.isFinite(max) ? max - 0.01 : 60)) els.push(svg('circle', { class: 'reach best', cx: at.x, cy: at.y, r: best }));
-    for (const t of view.reach.targets) els.push(svg('circle', { class: `target${t.ok ? '' : ' out'}${t.chosen ? ' chosen' : ''}`, cx: t.at.x, cy: t.at.y }));
-    rings.replaceChildren(...els);
-  } else rings.replaceChildren(...A.BANDS.map((r) => svg('circle', { cx: pos[acting.index].x, cy: pos[acting.index].y, r })));
+  // Spots: what stands on them, and (with a targeted attack open) how well it reaches them.
+  const acting = game.prompt && game.prompt.fighter != null ? game.fighters[game.prompt.fighter] : a;
+  for (const el of arena.querySelectorAll('.lcell')) {
+    const cell = Number(el.dataset.cell);
+    const here = game.features.find((x) => x.cell === cell);
+    const feat = el.querySelector('.lfeature');
+    feat.className = `lfeature${here ? ` ${here.kind} ${here.name}` : ''}`;
+    feat.title = here ? `${here.name}: cover (${fmt(here.hp)} left). Attacks into or out of this spot from more than a step away hit it instead.` : '';
+    feat.textContent = here ? here.name : '';
+    const d = Math.abs(cell - acting.cell);
+    const spec = view.reach && view.reach.spec;
+    el.classList.toggle('in-best', !!spec && d >= spec.min && d <= Math.min(spec.best, spec.max));
+    el.classList.toggle('in-reach', !!spec && d >= spec.min && d <= spec.max && d > spec.best);
+    el.classList.toggle('end', cell === 1 || cell === game.arena.cells);
+  }
 
-  // The line between the fighters, broken when an obstacle blocks it.
-  arena.querySelector('.sight').replaceChildren(svg('line', {
-    class: sight.blockedBy ? 'blocked' : '', x1: pos[0].x, y1: pos[0].y, x2: pos[1].x, y2: pos[1].y,
-  }));
-  const label = arena.querySelector('.sight-label');
-  place(label, game, { x: (pos[0].x + pos[1].x) / 2, y: (pos[0].y + pos[1].y) / 2 });
-  label.textContent = `${fmt(sight.dist)} m`;
-
-  // Courses: where each walker (or flight) goes over the next few ticks, as things stand.
-  arena.querySelector('.routes').replaceChildren(...game.fighters.filter((f) => f.walk || f.flight).map((f) => {
-    const arr = f.flight ? f.flight.end : game.arrival(f, 6);
-    const r = game.routeAhead(f, arr ?? game.time + 6);
-    const g = svg('g', { class: `theme-${f.theme}` });
-    if (!r) return g;
-    g.appendChild(svg('polyline', { class: 'route', points: points(r.from, r.path) }));
-    const end = r.path[r.path.length - 1];
-    g.appendChild(svg('circle', { class: 'spot', cx: end.x, cy: end.y }));
-    g.appendChild(svg('title')).textContent = `${f.name}: ${f.flight ? 'flying' : `moving ${game.walkText(f)}`}${arr != null ? `, arrives t=${fmt(arr)}` : ''}`;
-    return g;
-  }));
-
-  // Zones lingering on the field, area attacks winding up (where they'll be when they land),
+  // Zones lingering on the lane, area attacks winding up (where they'll be when they land),
   // and the hovered card's.
-  const areas = game.fighters.flatMap((f) => (f.zones || []).map((z) => {
-    const g = svg('g', { class: `theme-${f.theme}` });
-    g.appendChild(shapeEl(z.shape, 'area zone'));
-    g.appendChild(svg('title')).textContent = `${f.name}'s ${z.name}: until t=${fmt(z.until)}${z.slow ? `, Speed −${Math.round(z.slow * 100)}% inside` : ''}`;
-    return g;
-  }));
+  const areas = game.fighters.flatMap((f) => (f.zones || []).map((z) =>
+    band(game, z.shape, 'zone', f.index, `${f.name}'s ${z.name}: until t=${fmt(z.until)}${z.slow ? `, Speed −${Math.round(z.slow * 100)}% inside` : ''}`)));
   for (const e of game.events) {
     const prof = e.action.kind === 'attack' && e.action.profile;
     if (!prof || !(prof.radius != null || prof.shape)) continue;
     const f = game.fighters[e.actor];
-    const g = svg('g', { class: `theme-${f.theme}` });
-    g.appendChild(shapeEl(game.areaShape(f, prof, e.time), `area pending${prof.zone ? ' zone' : ''}`));
-    g.appendChild(svg('title')).textContent = `${f.name}'s ${prof.name}: ${prof.zone ? 'forms' : 'lands'} t=${fmt(e.time)}`;
-    areas.push(g);
+    areas.push(band(game, game.areaShape(f, prof, e.time), `pending${prof.zone ? ' zone' : ''}`, f.index, `${f.name}'s ${prof.name}: ${prof.zone ? 'forms' : 'lands'} t=${fmt(e.time)}`));
   }
-  if (opts.area && opts.area.shape) {
-    const g = svg('g', { class: `theme-${game.fighters[opts.area.who].theme}` });
-    g.appendChild(shapeEl(opts.area.shape, `area ghost${opts.area.zone ? ' zone' : ''}`));
-    areas.push(g);
+  if (opts.area && opts.area.shape) areas.push(band(game, opts.area.shape, `ghost${opts.area.zone ? ' zone' : ''}`, opts.area.who));
+  arena.querySelector('.lareas').replaceChildren(...areas);
+
+  // Where everyone is headed: the step under way, the spot their order ends on, and the move being chosen.
+  const marks = [];
+  const route = (who, from, to, cls, title = '') => {
+    const f = game.fighters[who];
+    const line = div(`lroute ${cls} theme-${f.theme}`);
+    Object.assign(line.style, { left: centre(game, Math.min(from, to)), width: `${(Math.abs(to - from) / game.arena.cells) * 100}%` });
+    const end = div(`ldest ${cls} theme-${f.theme}`);
+    end.style.left = centre(game, to);
+    if (title) end.title = title;
+    marks.push(line, end);
+  };
+  for (const f of game.fighters) {
+    if (!f.walk && !f.step) continue;
+    const arr = f.step && f.step.fly ? f.step.end : game.arrival(f, 10);
+    const r = game.routeAhead(f, arr ?? game.time + 10);
+    if (r) route(f.index, r.from, r.to, f.step && f.step.fly ? 'fly' : '', `${f.name}: ${f.step && f.step.fly ? 'flying' : `moving ${game.walkText(f)}`}${arr != null ? `, there t=${fmt(arr)}` : ''}`);
+    if (f.step) {
+      const chev = div(`lstep theme-${f.theme}`, f.step.to > f.step.from ? '›››' : '‹‹‹');
+      chev.style.left = centre(game, (f.step.from + Math.sign(f.step.to - f.step.from) * 0.5));
+      chev.title = `${f.name} ${f.step.fly ? 'lands on' : 'steps to'} spot ${f.step.to} at t=${fmt(f.step.end)}`;
+      marks.push(chev);
+    }
   }
-  arena.querySelector('.areas').replaceChildren(...areas);
+  if (opts.plan) route(opts.plan.who, opts.plan.from, opts.plan.to, 'plan');
+  arena.querySelector('.lmarks').replaceChildren(...marks);
 
-  // A previewed route: the walk order being chosen, or a Launch.
-  const plan = opts.plan;
-  arena.querySelector('.plan').replaceChildren(...(plan ? [(() => {
-    const g = svg('g', { class: `theme-${game.fighters[plan.who].theme}` });
-    g.appendChild(svg('polyline', { class: 'route plan-route', points: points(plan.from, plan.path) }));
-    const end = plan.path[plan.path.length - 1];
-    g.appendChild(svg('circle', { class: 'spot', cx: end.x, cy: end.y }));
-    return g;
-  })()] : []));
-
-  sync(world, '.ftoken', game.fighters, (f) => f.index, (f) => div(`ftoken theme-${f.theme}`, `
+  const targets = view.reach ? view.reach.targets : [];
+  const shared = a.cell === b.cell;
+  sync(arena.querySelector('.ltokens'), '.ftoken', game.fighters, (f) => f.index, (f) => div(`ftoken theme-${f.theme}`, `
       <div class="fstars"></div><div class="fbody"><div class="fbarrier"></div><div class="fdot">${f.name[0]}</div></div>
       <div class="fwindups"></div><div class="fname">${f.name}</div><div class="fstances"></div>`),
   (el, f) => {
+    const o = game.opponent(f);
     // A restart can swap fighters into the same slot: refresh name and theme every time.
     el.className = `ftoken theme-${f.theme}`;
     el.querySelector('.fdot').textContent = f.name[0];
     el.querySelector('.fname').textContent = f.name;
-    glide(el, game, f, pos[f.index]);
-    el.classList.toggle('right', pos[f.index].x > pos[1 - f.index].x);
-    el.classList.toggle('moving', !!(f.walk || f.flight));
+    el.style.left = centre(game, f.cell);
+    // Two on one spot stand side by side, each on the side they came from.
+    const right = f.cell !== o.cell ? f.cell > o.cell : f.facing < 0;
+    el.style.setProperty('--dx', shared ? `${right ? 22 : -22}px` : '0px');
+    el.classList.toggle('right', right);
+    el.classList.toggle('moving', !!f.step);
     el.classList.toggle('acting', acting === f && !!game.prompt && game.prompt.kind !== 'over');
+    const dot = el.querySelector('.fdot');
+    const me = targets.find((x) => x.id === '' && view.picking === o.index);
+    if (me) dot.dataset.tid = ''; else delete dot.dataset.tid;
+    dot.classList.toggle('target', !!me);
+    dot.classList.toggle('out', !!me && !me.ok);
+    dot.classList.toggle('chosen', !!me && me.chosen);
     const stances = game.activeStances(f);
     el.querySelector('.fbody').classList.toggle('has-stance', stances.length > 0);
     const rings = game.rings(f).length;
     el.querySelector('.fstances').textContent = [
-      ...stances.map((s) => { const b = game.buildUp(f, s); return b ? `${s.name} ·${b}` : s.name; }),
+      ...stances.map((s) => { const n = game.buildUp(f, s); return n ? `${s.name} ·${n}` : s.name; }),
       ...(rings ? [`${rings} ring${rings > 1 ? 's' : ''}`] : []),
     ].join(' · ');
 
@@ -471,13 +320,17 @@ export function renderField(game, opts = {}) {
 
     // Crown stars hang high over their owner.
     const stars = [
-      ...f.constructs.filter((c) => c.kind === 'star').map((c) => ({ key: c.id, p: 1, title: `${c.name}: ${fmt(c.hp)} HP, high overhead` })),
+      ...f.constructs.filter((c) => c.kind === 'star').map((c) => ({ key: c.id, id: c.id, p: 1, title: `${c.name}: ${fmt(c.hp)} HP, high overhead` })),
       ...f.windups.filter((w) => /^Crown star/.test(w.label)).map((w) => ({ key: `w${w.eventId}`, p: progress(game, w), title: `${w.label} forming: t=${fmt(w.end)}` })),
     ];
     sync(el.querySelector('.fstars'), '.fstar', stars, (s) => s.key, () => div('fstar', '★'), (st, s) => {
       st.style.opacity = String(s.p >= 1 ? 1 : 0.35 + 0.45 * s.p);
       st.classList.toggle('forming', s.p < 1);
       st.title = s.title;
+      const t = s.id && view.picking === o.index ? targets.find((x) => x.id === s.id) : null;
+      if (t) st.dataset.tid = s.id; else delete st.dataset.tid;
+      st.classList.toggle('target', !!t);
+      st.classList.toggle('chosen', !!t && t.chosen);
     });
   });
 
