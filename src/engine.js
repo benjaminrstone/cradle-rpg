@@ -7,11 +7,8 @@ import { PLANS, TURN } from './plans.js';
 
 const EPS = 1e-9;
 const { STAR, CONSTRUCT_DEFENSE } = R;
-// The movement forecast looks at most this many steps ahead.
-const MAX_STEPS = 200;
 // Bump when saved fights stop making sense under the current rules.
-const SAVE = 3;
-const sameOrder = (a, b) => (!a || !b ? !a && !b : a.to === b.to && a.gap === b.gap);
+const SAVE = 4;
 
 export class Game {
   constructor(defs, rng = Math.random) {
@@ -27,8 +24,7 @@ export class Game {
     this.decision = 0; // counts every new decision point, so outside moves can't be applied twice
     this.drawOffers = [false, false]; // the fight ends in a draw when both fighters are offering one
     this.history = [];                // turns taken and events resolved, for the whole-fight queue view
-    this.fc = null;                   // the movement forecast (see positions), not saved
-    this.hypo = null;                 // a turn choice being previewed, for the forecast
+    this.hypo = null;                 // a turn choice being previewed: { who, step }, not saved
     this.fighters = defs.map((d, i) => ({
       ...d,
       stats: { ...d.stats },
@@ -42,9 +38,7 @@ export class Game {
       windups: [],        // own wind-ups in progress; a hit over the threshold breaks them all
       cell: this.arena.starts[i], // the spot the fighter stands on
       facing: Math.sign(this.arena.starts[1 - i] - this.arena.starts[i]), // which way the opponent is (kept while they share a spot)
-      walk: null,         // standing order: null (stand), { to } (a spot) or { gap } (keep that many steps from the opponent)
-      step: null,         // the step under way: { from, to, start, end, fly } (fly: a Launch)
-      pending: null,      // a strike waiting until it would land in reach: { prof, w, delay, giveUp }
+      step: null,         // a step still to land: { from, to, start, end, ev, fly } (ev: the wind-up it rides on; fly: a Launch)
       constructs: [],     // Forged constructs: { id, kind, name, hp, maxHp, madra? }
       zones: [],          // areas this fighter has left lingering on the field (see zones)
       seen: [],           // technique ids this fighter has used, so the opponent can look them up
@@ -56,7 +50,7 @@ export class Game {
   // ---------- save and restore ----------
   // Everything but the dice is plain data, so a fight survives a page reload.
   serialize() {
-    const { rng, fc, hypo, ...state } = this;
+    const { rng, hypo, ...state } = this;
     return JSON.parse(JSON.stringify({ ...state, save: SAVE }));
   }
 
@@ -64,7 +58,7 @@ export class Game {
   static restore(state, defs, rng = Math.random) {
     if (state.save !== SAVE) throw new Error('This fight was saved under other rules.');
     const g = Object.create(Game.prototype);
-    Object.assign(g, state, { rng, fc: null, hypo: null, arena: A.ARENA });
+    Object.assign(g, state, { rng, hypo: null, arena: A.ARENA });
     g.fighters = state.fighters.map((f) => {
       const def = defs.find((d) => d.id === f.id);
       const out = def ? { ...f, ...def, stats: { ...def.stats } } : f;
@@ -121,7 +115,7 @@ export class Game {
   }
 
   // extra: Speed from a ring that isn't formed yet, for previews. at: { t, p } for Speed at a
-  // later time and place (the movement forecast); otherwise now, where the fighter stands.
+  // later time and place; otherwise now, where the fighter stands.
   speed(f, extra = 0, at = null) {
     const t = at ? at.t : this.time;
     let s = f.stats.speed + extra + this.rings(f).reduce((sum, c) => sum + c.speedBonus, 0);
@@ -162,24 +156,20 @@ export class Game {
   stars(f) { return f.constructs.filter((c) => c.kind === 'star'); }
   rings(f) { return f.constructs.filter((c) => c.kind === 'ring'); }
 
-  // ---------- the lane: spots, orders and steps ----------
-  // A fighter stands on a spot (f.cell). A standing order (f.walk) runs alongside every action:
-  // { gap: N } keeps N steps from the opponent (0 closes in, FAR_GAP backs off), { to } goes to
-  // a spot. It is carried out a step at a time (f.step: { from, to, start, end, fly }); how long
-  // a step takes is fixed when it starts. A Launch is a step that flies. Where everyone will be
-  // later is a forecast: both orders played forward by the same rules advance() uses, so
-  // previews and play agree.
+  // ---------- the lane: spots and steps ----------
+  // A fighter stands on a spot (f.cell). Movement is footwork: an action can carry one step,
+  // toward the opponent or away, which lands when the action does (f.step: { from, to, start,
+  // end, ev }). Until then the fighter is on the old spot. A Launch is a step that flies.
   pos(f, t = this.time) {
-    return { x: t <= this.time + EPS ? f.cell : this.cellAt(f, t) };
+    return { x: this.cellAt(f, t) };
   }
 
+  // Where a fighter stands at time t: their step counts once it has landed. A turn choice
+  // being previewed (this.hypo) brings its own step.
   cellAt(f, t) {
-    let cell = f.cell;
-    for (const s of this.forecast(t).steps) {
-      if (s.time > t + EPS) break;
-      if (s.who === f.index) cell = s.to;
-    }
-    return cell;
+    const h = this.hypo;
+    const st = h && h.who === f.index && h.step ? h.step : f.step;
+    return st && st.end <= t + EPS ? st.to : f.cell;
   }
 
   spotName(c) {
@@ -187,293 +177,87 @@ export class Game {
     return here ? `the ${here.name} (spot ${c})` : `spot ${c}`;
   }
 
-  // Everything the forecast depends on, as a key: when it changes, the forecast is redone.
-  motionKey() {
-    return JSON.stringify([this.time, this.hypo, this.fighters.map((f) => [f.cell, f.facing, f.walk, f.step,
-      f.windups.map((w) => [w.start, w.end, w.pace || 0]), Object.keys(f.stances), this.rings(f).length, f.zones.map((z) => z.id), f.stats.speed])]);
-  }
-
-  // Where everyone stands and is headed now, as plain data the step rules work on.
-  motionReal() {
-    return { t: this.time, m: this.fighters.map((f) => ({ cell: f.cell, facing: f.facing, walk: f.walk, step: f.step })) };
-  }
-
-  commitMotion(s) {
-    for (const f of this.fighters) Object.assign(f, s.m[f.index]);
-  }
-
-  // The same, with a turn choice being previewed (this.hypo) bringing its own order.
-  motionNow() {
-    const s = this.motionReal();
-    const h = this.hypo;
-    if (h) {
-      if (h.fly) Object.assign(s.m[h.who], { walk: null, step: h.fly });
-      else this.setOrder(s, h.who, h.walk);
-    }
-    this.startSteps(s);
-    return s;
-  }
-
-  // A new order drops the step under way, unless it's the step the new order would take anyway.
-  setOrder(s, i, walk) {
-    const m = s.m[i];
-    if (sameOrder(m.walk, walk)) return;
-    m.walk = walk;
-    if (m.step && !m.step.fly && this.wants(s, i) !== m.step.to) m.step = null;
-  }
-
-  // The spot a fighter's order has them step to next, or null to stay.
-  wants(s, i) {
-    const m = s.m[i];
-    const o = s.m[1 - i];
-    const w = m.walk;
-    if (!w) return null;
-    if (w.to != null) return w.to === m.cell ? null : m.cell + Math.sign(w.to - m.cell);
-    const gap = Math.abs(m.cell - o.cell);
-    if (gap > w.gap) {
-      // Two fighters closing on each other from a step apart don't swap places: the second waits.
-      if (gap === 1 && o.step && !o.step.fly && o.step.to === m.cell) return null;
-      return m.cell + Math.sign(o.cell - m.cell);
-    }
-    if (gap < w.gap) {
-      const to = m.cell + (gap ? Math.sign(m.cell - o.cell) : -m.facing);
-      return A.inLane(this.arena, to) ? to : null;
-    }
-    return null;
-  }
-
-  startSteps(s) {
-    for (const f of this.fighters) {
-      const m = s.m[f.index];
-      if (m.step) continue;
-      const to = this.wants(s, f.index);
-      if (to == null) {
-        if (m.walk && m.walk.to === m.cell) m.walk = null;
-        continue;
-      }
-      m.step = { from: m.cell, to, start: s.t, end: s.t + this.stepTime(f, s.t, m.cell) };
-    }
-  }
-
-  // The step under way ends: the fighter is on the new spot. Returns what happened.
-  finishStep(s, i) {
-    const m = s.m[i];
-    const o = s.m[1 - i];
-    const st = m.step;
-    const was = Math.abs(m.cell - o.cell);
-    s.t = st.end;
-    m.cell = st.to;
-    m.step = null;
-    if (m.cell !== o.cell) { m.facing = Math.sign(o.cell - m.cell); o.facing = -m.facing; }
-    const gap = Math.abs(m.cell - o.cell);
-    // Walking off a shared spot gives the other a strike; a Launch is too fast to catch.
-    return { time: st.end, start: st.start, who: i, from: st.from, to: st.to, fly: !!st.fly, was, gap, leaves: was === 0 && gap > 0 && !st.fly };
-  }
-
-  forecast(until) {
-    const key = this.motionKey();
-    if (!this.fc || this.fc.key !== key) this.fc = { key, s: this.motionNow(), steps: [], done: false };
-    const fc = this.fc;
-    while (!fc.done && fc.steps.length < MAX_STEPS) {
-      const next = this.nextStep(fc.s);
-      if (next == null) { fc.done = true; break; }
-      if (fc.s.m[next].step.end > until + EPS) break;
-      fc.steps.push(this.finishStep(fc.s, next));
-      this.startSteps(fc.s);
-    }
-    return fc;
-  }
-
-  // Whose step ends first (the first fighter on a tie), or null if nobody is stepping.
-  nextStep(s) {
-    let i = null;
-    for (const j of [0, 1]) {
-      const st = s.m[j].step;
-      if (st && (i == null || st.end < s.m[i].step.end - EPS)) i = j;
-    }
-    return i;
-  }
-
-  // Ticks a step takes a fighter starting it at time t from a spot: a strike's time, over their pace.
-  stepTime(f, t = this.time, cell = f.cell) {
-    return R.physTime(R.TIMING.step, this.speed(f, 0, { t, p: { x: cell } })) / this.paceAt(f, t);
-  }
-
-  // How much of a fighter's walking pace their wind-ups leave them at time t (the slowest counts).
-  paceAt(f, t) {
-    const h = this.hypo;
-    const list = h && h.who === f.index && h.windup ? [...f.windups, h.windup] : f.windups;
-    let pace = 1;
-    for (const w of list) {
-      if (!w.pace || t < w.start - EPS || t >= w.end - EPS) continue;
-      pace = Math.min(pace, w.pace.until != null && t < w.pace.until - EPS ? w.pace.early : w.pace.late);
-    }
-    return pace;
-  }
-
-  // The pace a technique leaves you while it winds up, or null for full pace.
-  paceFor(kind, t) {
-    if (!t || ['strike', 'wait', 'drop', 'stance', 'launch', 'command'].includes(kind) || t.dtype === 'physical') return null;
-    const { paceStriker, paceSlow } = R.TIMING;
-    if (!(t.ruler || /Forger/.test(t.type || ''))) return { early: paceStriker, late: paceStriker };
-    if (t.ruler || kind === 'forge' || kind === 'construct') return { early: paceSlow, until: this.time + R.TIMING.actWhileBuilding, late: paceStriker };
-    return { early: paceSlow, late: paceSlow };
-  }
-
-  paceText(p) {
-    if (p >= 1 - EPS) return 'full';
-    if (Math.abs(p - R.TIMING.paceStriker) < 0.01) return '⅔';
-    if (Math.abs(p - R.TIMING.paceSlow) < 0.01) return '⅓';
-    return pct(p);
-  }
-
-  // A standing order from a choice: "keep" (as you are), "stop", "toward" (close in), "away"
-  // (back off), "hold:N" (keep N steps from the opponent), or a spot ("4").
-  // Returns { walk, kept } or { error }.
-  walkOrder(f, walk) {
-    if (walk == null || walk === '' || walk === 'keep') return { walk: f.walk, kept: true };
-    if (walk === 'stop') return { walk: null };
-    if (walk === 'toward') return { walk: { gap: 0 } };
-    if (walk === 'away') return { walk: { gap: A.FAR_GAP } };
-    const hold = typeof walk === 'string' && /^hold:(\d+)$/.exec(walk);
-    if (hold) return { walk: { gap: Math.min(A.FAR_GAP, Number(hold[1])) } };
-    const dest = A.parseCell(walk);
-    if (dest == null) return { error: 'Choose where to move: click the lane' };
-    if (!A.inLane(this.arena, dest)) return { error: 'Outside the arena' };
-    if (dest === f.cell && !f.step) return { walk: null };
-    return { walk: { to: dest } };
-  }
-
-  closingIn(walk) { return !!walk && walk.gap === 0; }
-
-  walkText(f, walk = f.walk) {
-    if (!walk) return 'standing';
+  // The spot one step toward the opponent or away from them, or null if the lane ends there.
+  // On a shared spot, toward is on past them and away is back the way you came.
+  stepDest(f, way) {
     const o = this.opponent(f);
-    if (walk.to != null) return `to ${this.spotName(walk.to)}`;
-    if (walk.gap === 0) return `toward ${o.name}`;
-    if (walk.gap >= A.FAR_GAP) return `away from ${o.name}`;
-    return `to ${steps(walk.gap)} from ${o.name}`;
+    const dir = f.cell !== o.cell ? Math.sign(o.cell - f.cell) : f.facing;
+    const to = f.cell + (way === 'toward' ? dir : -dir);
+    return A.inLane(this.arena, to) ? to : null;
   }
 
-  // Nowhere left to back off to: against the end of the lane with the opponent on the same spot or coming.
-  cornered(f) {
-    const back = f.cell + (f.cell !== this.opponent(f).cell ? Math.sign(f.cell - this.opponent(f).cell) : -f.facing);
-    return !A.inLane(this.arena, back);
+  // What a step costs alongside an action, in ticks at Speed 100 (it shrinks with Speed like
+  // any physical action), or null if that action can't carry one.
+  stepCost(kind, t) {
+    if (kind === 'wait') return R.TIMING.step;
+    if (kind === 'strike' || kind === 'stance') return R.TIMING.stepPhysical;
+    if (kind === 'drop' || kind === 'launch' || kind === 'command' || !t) return null;
+    if (t.ruler || /Forger/.test(t.type || '')) return null;
+    return t.dtype === 'physical' ? R.TIMING.stepPhysical : R.TIMING.stepTechnique;
   }
 
-  // When a fighter's order has them where it wants them (their steps stop coming), by the
-  // forecast, up to `horizon` ticks ahead; null if not by then, or if they aren't moving.
-  arrival(f, horizon = R.TIMING.waitMax) {
-    const fc = this.forecast(this.time + horizon);
-    const mine = fc.steps.filter((s) => s.who === f.index);
-    const under = fc.s.m[f.index].step;
-    for (let k = 0; k < mine.length; k++) {
-      if (mine[k].time > this.time + horizon + EPS) return null;
-      const next = mine[k + 1] ? mine[k + 1].start : under ? under.start : null;
-      if (next == null ? fc.done || !under : next > mine[k].time + EPS) return mine[k].time;
-    }
+  // The footwork chosen with an action: "stay", "toward" or "away".
+  // Returns {} (no step), { to, way, past, extra } (extra: the ticks it adds) or { error }.
+  footwork(f, walk, kind, t) {
+    if (walk == null || ['', 'stay', 'keep', 'stop'].includes(walk)) return {};
+    if (walk !== 'toward' && walk !== 'away') return { error: 'Footwork is "stay", "toward" or "away"' };
+    const o = this.opponent(f);
+    const cost = this.stepCost(kind, t);
+    if (cost == null) return { error: kind === 'launch' ? 'A Launch is its own movement: no step with it' : 'Forger and Ruler techniques are worked standing still: no step with them' };
+    if (f.step) return { error: 'Still finishing your last step' };
+    const to = this.stepDest(f, walk);
+    if (to == null) return { error: walk === 'away' ? 'No room behind you: your back is to the wall' : `No room past ${o.name}: the wall is there` };
+    // Two fighters closing on each other from a step apart don't swap places.
+    if (to === o.cell && o.step && !o.step.fly && o.step.to === f.cell) return { error: `${o.name} is already stepping onto your spot` };
+    return { to, way: walk, past: walk === 'toward' && f.cell === o.cell, extra: R.physTime(cost, this.speed(f)) };
+  }
+
+  // The footwork a click on a spot means, or null if the spot isn't one step away.
+  footFor(f, cell) {
+    for (const way of ['toward', 'away']) if (this.stepDest(f, way) === cell) return way;
     return null;
   }
 
-  // Where a fighter's course has them by `until`, for the field: { who, from, to }, or null if they don't move.
-  routeAhead(f, until) {
-    const to = this.cellAt(f, until);
-    return to === f.cell ? null : { who: f.index, from: f.cell, to };
+  stepText(f, foot) {
+    const o = this.opponent(f);
+    return foot.past ? `past ${o.name}` : foot.way === 'toward' ? `toward ${o.name}` : f.cell === o.cell ? `away from ${o.name}` : 'back';
   }
 
-  leavesClose(f, until) {
-    return this.forecast(until).steps.some((s) => s.who === f.index && s.leaves && s.time <= until + EPS);
-  }
+  // Nowhere left to back off to: against the end of the lane.
+  cornered(f) { return this.stepDest(f, 'away') == null; }
 
-  strikeLands(f, prof, w, t) {
-    return this.reaches(prof, this.pos(f, t + w), this.pos(this.opponent(f), t + w));
-  }
-
-  // When a strike started now or later would first land in reach, within the chase limit; null
-  // if never. Reach only changes when a step ends, so those are the moments to try.
-  strikeStart(f, prof, w, limit = R.TIMING.chaseMax) {
-    const last = this.time + limit;
-    const times = [this.time];
-    for (const s of this.forecast(last + w).steps) times.push(s.time - w, s.time);
-    for (const t of times.filter((x) => x >= this.time - EPS && x <= last + EPS).sort((a, b) => a - b)) {
-      if (this.strikeLands(f, prof, w, Math.max(t, this.time))) return Math.max(t, this.time);
-    }
-    return null;
-  }
-
-  // The next thing movement makes happen before `until`: a step ending, or a strike that is
-  // waiting coming into reach. { time, kind: 'step' | 'strike', who } or null.
+  // The next step to land before `until` (the first fighter on a tie), or null.
   nextTrigger(until) {
     let best = null;
-    const s = this.motionReal();
-    const i = this.nextStep(s);
-    if (i != null && s.m[i].step.end <= until + EPS) best = { time: s.m[i].step.end, kind: 'step', who: i };
     for (const f of this.fighters) {
-      if (!f.pending) continue;
-      const at = this.strikeStart(f, f.pending.prof, f.pending.w, Math.max(0, until - this.time));
-      if (at != null && at <= until + EPS && (!best || at < best.time - EPS)) best = { time: at, kind: 'strike', who: f.index };
+      if (f.step && f.step.end <= until + EPS && (!best || f.step.end < best.time - EPS)) best = { time: f.step.end, who: f.index };
     }
     return best;
   }
 
+  // A step lands: the fighter is on the new spot. Stepping off a shared spot gives the other a
+  // strike; a Launch is too fast to catch.
   fireTrigger(trig) {
     const f = this.fighters[trig.who];
     const o = this.opponent(f);
-    if (trig.kind === 'strike') {
-      const pd = f.pending;
-      f.pending = null;
-      this.startWindup(f, pd.w, { kind: 'attack', profile: pd.prof }, 0);
-      f.nextTurn = this.time + pd.w + pd.delay;
-      this.addLog(`${f.name} closes in and strikes (lands t=${fmt(this.time + pd.w)}).`, '', f.index);
-      return;
-    }
-    const s = this.motionReal();
-    const done = this.finishStep(s, f.index);
-    this.commitMotion(s);
+    const st = f.step;
+    const was = Math.abs(f.cell - o.cell);
+    this.stepTo(f, st.to);
+    const gap = Math.abs(f.cell - o.cell);
     const here = this.features.find((x) => x.kind === 'cover' && x.cell === f.cell);
-    const where = `${here ? `, behind the ${here.name}` : ''}${done.gap > done.was && this.cornered(f) ? ', back against the wall' : ''}`;
-    const what = done.fly ? 'lands' : done.gap === 0 ? `reaches ${o.name}` : done.gap < done.was ? 'steps closer' : done.gap > done.was ? 'steps back' : 'steps across';
-    const label = `${what}${done.gap ? ` (${apart(done.gap)})` : ''}`;
-    this.history.push({ key: `step:${f.index}:${Math.round(done.time * 1000)}`, time: this.time, label: `${f.name}: ${label}`, who: f.index, kind: 'resolve', type: 'move' });
-    this.addLog(`${f.name} ${what}${where}: ${this.rangeText(done.gap)}.`, done.fly ? '' : 'dim', f.index);
-    if (done.leaves) {
+    const where = `${here ? `, behind the ${here.name}` : ''}${gap > was && this.cornered(f) ? ', back against the wall' : ''}`;
+    const what = st.fly ? 'lands' : gap === 0 ? `reaches ${o.name}` : gap < was ? 'steps closer' : gap > was ? 'steps back' : 'steps across';
+    const label = `${what}${gap ? ` (${apart(gap)})` : ''}`;
+    this.history.push({ key: `step:${f.index}:${Math.round(st.end * 1000)}`, time: this.time, label: `${f.name}: ${label}`, who: f.index, kind: 'resolve', type: 'move' });
+    this.addLog(`${f.name} ${what}${where}: ${this.rangeText(gap)}.`, st.fly ? '' : 'dim', f.index);
+    if (was === 0 && gap > 0 && !st.fly) {
       this.prompt = { kind: 'opportunity', fighter: o.index, mover: f.index };
       this.decision++;
     }
   }
 
-  // Start whatever steps the orders call for, as things stand.
-  settle() {
-    const s = this.motionReal();
-    this.startSteps(s);
-    this.commitMotion(s);
-  }
-
-  giveOrder(f, walk) {
-    const s = this.motionReal();
-    this.setOrder(s, f.index, walk);
-    this.commitMotion(s);
-  }
-
-  changeCourse(f, walk) {
-    const d = this.courseDelay(f);
-    this.giveOrder(f, walk);
-    this.delayTurn(f, d);
-    if (f.pending) {
-      f.pending = null;
-      f.nextTurn = Math.min(f.nextTurn, this.time + d);
-      this.addLog(`${f.name} gives up on the strike.`, 'dim', f.index);
-    }
-    this.addLog(`${f.name} changes course: ${this.walkText(f)} (next turn ${fmt(d)} later).`, '', f.index);
-  }
-
-  courseDelay(f) { return R.physTime(R.TIMING.reroute, this.speed(f)); }
-
-  // Push a fighter's next turn later. A strike still waiting to start keeps the push for when it does.
-  delayTurn(f, d) {
-    f.nextTurn += d;
-    if (f.pending) f.pending.delay += d;
-  }
+  // Push a fighter's next turn later.
+  delayTurn(f, d) { f.nextTurn += d; }
 
   // "Close range", or "3 steps apart (Far range)".
   rangeText(d = this.gap()) { return d ? `${apart(d)} (${R.RANGES[A.bandOf(d)]} range)` : 'Close range'; }
@@ -527,7 +311,9 @@ export class Game {
     const ok = R.inReach(spec, later.dist);
     const moved = later.dist !== now.dist;
     let warning = null;
-    if (!ok) warning = `Out of reach${moved ? ' when it lands' : ''} (${apart(later.dist)}; it reaches ${R.reachText(spec)}): wasted unless the range changes`;
+    const h = this.hypo;
+    const lunge = !ok && h && h.who === f.index && h.canStep && !h.step && R.inReach(spec, later.dist - 1) && !R.inReach(spec, later.dist + 1);
+    if (!ok) warning = `Out of reach${moved ? ' when it lands' : ''} (${apart(later.dist)}; it reaches ${R.reachText(spec)}): wasted unless the range changes${lunge ? `. A step toward ${o.name} with it would bring it into reach` : ''}`;
     else if (later.blockedBy) warning = `The ${later.blockedBy.name} is in the way${landAt > this.time + EPS && now.blockedBy !== later.blockedBy ? ' when it lands' : ''}: it hits the cover instead, unless someone moves`;
     return {
       warning,
@@ -993,54 +779,51 @@ export class Game {
   //   project   (p) => adds the expected effect on the bars to a projection
   //   apply     () => starts it: wind-ups, events, log (act pays the cost and sets nextTurn)
   //   free      a free action (dropping a stance): act applies it and the turn goes on
-  //   hypo      the course and pace it would set, for the movement forecast
-  // walk is the standing order to give alongside (see walkOrder).
-  plan(f, key, amount = 0, target = '', walk = 'keep') {
+  //   hypo      the step it would take, for previews of where everyone is when things land
+  // walk is the footwork to go with it: "stay", "toward" or "away" (see footwork).
+  plan(f, key, amount = 0, target = '', walk = 'stay') {
     const o = this.opponent(f);
     const t = this.tech(f, key);
     const kind = key === 'strike' || key === 'wait' ? key : key.startsWith('drop:') ? 'drop' : t.kind;
-    const order = this.walkOrder(f, walk);
-    const pace = this.paceFor(kind, t);
+    const foot = kind === 'drop' ? {} : this.footwork(f, walk, kind, t);
     const h = {
-      who: f.index, walk: order.error ? f.walk : order.walk, kept: !!order.kept, error: order.error || null,
-      windup: pace ? { start: this.time, end: Infinity, pace } : null, fly: null,
+      who: f.index, canStep: this.stepCost(kind, t) != null,
+      step: foot.to != null ? { from: f.cell, to: foot.to, start: this.time, end: Infinity } : null,
     };
     const prev = this.hypo;
     this.hypo = h;
     try {
-      const ctx = { key, t, amount, target, o, spd: this.speed(f), tc: target ? o.constructs.find((c) => c.id === target) : null };
-      const p = PLANS[kind](this, f, ctx);
-      p.hypo = h;
+      const ctx = {
+        key, t, amount, target, o, spd: this.speed(f), tc: target ? o.constructs.find((c) => c.id === target) : null,
+        // The ticks the step adds, and when it lands (planners say: when the action does).
+        extra: foot.to != null ? foot.extra : 0,
+        land: (at) => { if (h.step && !h.step.fly) h.step.end = at; },
+      };
+      const p = { ...PLANS[kind](this, f, ctx), hypo: h, foot, kind };
       if (p.free) return p;
-      if (h.error) return { ...p, enabled: false, reason: h.error };
-      if (p.enabled) p.lines = [...p.lines, ...this.walkLines(f, p)];
+      if (foot.error) return { ...p, enabled: false, reason: foot.error };
+      if (h.step && h.step.end === Infinity) h.step.end = p.nextTurn;
+      if (p.enabled) p.lines = [...p.lines, ...this.footLines(f, p)];
       return p;
     } finally {
       this.hypo = prev;
     }
   }
 
-  walkLines(f, p) {
-    const h = this.hypo;
+  footLines(f, p) {
+    const st = p.hypo.step;
+    if (!st || st.fly) return [];
     const o = this.opponent(f);
-    const lines = [];
-    if (h.walk) {
-      const arr = this.arrival(f, R.TIMING.waitMax);
-      const step = this.motionNow().m[f.index].step;
-      const text = this.walkText(f, h.walk);
-      if (step) lines.push(`Moving ${text}: a step every ${fmt(step.end - step.start)} ticks (${this.paceText(this.paceAt(f, this.time))} pace)${arr != null ? ` · there t=${fmt(arr)}` : ''}`);
-      else if (h.walk.gap > this.gap()) lines.push(`Backing ${text}: no room behind you`);
-      else lines.push(`Keeping ${text.replace(/^to(ward)? /, (m, w) => (w ? 'on ' : ''))}`);
-    } else if (f.walk && !h.fly) lines.push('Stays in place');
-    if (p.nextTurn != null && !h.fly) {
-      const gap = this.gap(p.nextTurn);
-      if (gap !== this.gap()) lines.push(`${this.rangeText(gap)} at your next turn, as things stand`);
-    }
-    if (h.walk && p.nextTurn != null && this.leavesClose(f, p.nextTurn)) lines.push(`Leaving Close: ${o.name} may strike you as you go`);
+    const gap = Math.abs(st.to - this.cellAt(o, st.end));
+    const lines = [`Step ${this.stepText(f, p.foot)} to ${this.spotName(st.to)}: there t=${fmt(st.end)}${p.foot.extra && p.kind !== 'wait' ? ` (the step adds ${fmt(p.foot.extra)})` : ''} · ${this.rangeText(gap)} then`];
+    if (f.cell === o.cell && gap > 0) lines.push(`Leaving Close: ${o.name} may strike you as you go`);
+    const cover = this.features.find((x) => x.kind === 'cover' && x.cell === st.to);
+    if (cover) lines.push(`Behind the ${cover.name} there: sheltered from anything more than a step away`);
+    if (!A.inLane(this.arena, st.to + (st.to - st.from)) && p.foot.way === 'away') lines.push('That puts your back to the wall');
     return lines;
   }
 
-  preview(f, key, amount = 0, target = '', walk = 'keep') {
+  preview(f, key, amount = 0, target = '', walk = 'stay') {
     const { enabled, reason, warning, lines } = this.plan(f, key, amount, target, walk);
     return { enabled, reason, warning, lines };
   }
@@ -1135,7 +918,7 @@ export class Game {
 
   // ---------- projections (hover previews) ----------
   // What a turn choice would change: bar deltas per fighter and ghost queue items.
-  project(f, key, amount = 0, target = '', walk = 'keep') {
+  project(f, key, amount = 0, target = '', walk = 'stay') {
     const p = this.plan(f, key, amount, target, walk);
     if (!p.enabled || p.free) return null;
     const prev = this.hypo;
@@ -1162,7 +945,11 @@ export class Game {
         : { time: q.time, label: `${f.name}: ${q.label}`, who: f.index, kind: 'resolve', type: q.type, ghost: true });
     }
     if (p.path) out.path = p.path;
-    else if (p.hypo.walk) out.path = this.routeAhead(f, Math.max(p.nextTurn, this.time + 1));
+    const st = p.hypo.step;
+    if (st && !st.fly) {
+      out.queue.push({ time: st.end, label: `${f.name}: steps to spot ${st.to}`, who: f.index, kind: 'resolve', type: 'move', ghost: true });
+      out.path = { who: f.index, from: st.from, to: st.to };
+    }
     // d: the distance it lands at, if not now (a strike closing in).
     const hit = (prof, hits, d = this.gap()) => {
       if (target) { out.notes[o.index] = 'aimed at a construct'; return; }
@@ -1211,6 +998,7 @@ export class Game {
     const dodgeChance = this.hitChance(att, def, a.profile, true);
     // Against an area, a dodge is a sidestep: it gets you out or it doesn't.
     const step = a.profile.area && !pulse ? this.sidestep(def, a.profile) : null;
+    const backTo = a.profile.area || pulse || a.parting || (def.step && def.step.fly) ? null : this.stepDest(def, 'away');
     return {
       take: { chance, damage: each[0] || 0, damageText: a.profile.hitDamages ? each.join(' + ') : `${each[0] || 0}` },
       dodge: {
@@ -1220,6 +1008,8 @@ export class Game {
         bonuses: Array.from({ length: a.hits }, () => bonus),
         bonus,
         sidestep: step && { steps: step.steps, aside: step.aside, escapes: step.escapes },
+        // Giving ground: a dodge that also takes a step back, so the attack is judged from further off.
+        back: backTo != null ? { to: backTo, gap: A.dist(this.pos(att), { x: backTo }), chance: this.hitChance(att, def, a.profile, true, A.dist(this.pos(att), { x: backTo })) } : null,
         reduction: step ? (step.escapes ? 1 : 0) : 0,
         delay: R.physTime(R.TIMING.dodge, this.speed(def)),
       },
@@ -1232,14 +1022,12 @@ export class Game {
     return Math.min(Math.max(0, Math.round(blockBase)), ro.block.maxBase);
   }
 
-  // walk: a change of course alongside the reaction (see walkOrder), which pushes the next turn later.
-  reactionOutcome(choice, blockBase = 0, walk = 'keep') {
+  // walk "away" with a dodge gives ground: a step back as you dodge (see reactionOptions().dodge.back).
+  reactionOutcome(choice, blockBase = 0, walk = 'stay') {
     const o = this.reactionOutcomeBase(choice, blockBase);
-    if (!walk || walk === 'keep') return o;
-    const def = this.fighters[this.prompt.fighter];
-    const r = this.walkOrder(def, walk);
-    if (r.error) return { ...o, courseError: r.error };
-    return { ...o, delay: (o.delay || 0) + this.courseDelay(def), course: r.walk, courseText: r.walk ? this.walkText(def, r.walk) : 'stop' };
+    const back = walk === 'away' && (choice === 'dodge' || choice === 'dodgeBlock') ? this.reactionOptions().dodge.back : null;
+    if (!back) return o;
+    return { ...o, chance: back.chance, chances: o.chances && o.chances.map(() => back.chance), back: back.to };
   }
 
   reactionOutcomeBase(choice, blockBase = 0) {
@@ -1297,7 +1085,7 @@ export class Game {
     };
   }
 
-  projectReaction(choice, blockBase = 0, walk = 'keep') {
+  projectReaction(choice, blockBase = 0, walk = 'stay') {
     if (!this.prompt || this.prompt.kind !== 'reaction') return null;
     const a = this.prompt.attack;
     const def = this.fighters[this.prompt.fighter];
@@ -1315,80 +1103,12 @@ export class Game {
       out.shiftTurn = def.index;
       out.queue.push({ time: def.nextTurn + o.delay, label: `${def.name}'s next turn`, who: def.index, kind: 'turn', type: 'turn', ghost: true });
     }
-    if (o.course !== undefined) out.path = this.coursePath(def, o.course);
+    if (o.back != null) out.path = { who: def.index, from: def.cell, to: o.back };
     return out;
-  }
-
-  coursePath(f, walk) {
-    if (!walk) return null;
-    const prev = this.hypo;
-    this.hypo = { who: f.index, walk, windup: null, fly: null };
-    try {
-      return this.routeAhead(f, Math.min(this.time + 6, this.arrival(f, 6) ?? this.time + 6));
-    } finally {
-      this.hypo = prev;
-    }
-  }
-
-  // ---------- changing course ----------
-  // When an area that would catch a fighter starts, they may change course (or keep it).
-  coursePreview(walk = 'keep') {
-    const p = this.prompt;
-    if (!p || p.kind !== 'course') return null;
-    const f = this.fighters[p.fighter];
-    const o = this.fighters[p.after];
-    const threat = o.windups.find((w) => w.eventId === p.threat);
-    const verdict = () => (!threat ? [] : [this.wouldCatch(o, threat) ? `Still inside ${threat.label} when it lands` : `Out of ${threat.label} when it lands`]);
-    if (!walk || walk === 'keep') {
-      return { enabled: true, reason: '', delay: 0, lines: [`${f.walk ? `Keep moving ${this.walkText(f)}` : 'Stay in place'} · no cost`, ...verdict()], path: f.walk ? this.coursePath(f, f.walk) : null };
-    }
-    const r = this.walkOrder(f, walk);
-    if (r.error) return { enabled: false, reason: r.error, delay: 0, lines: [] };
-    const d = this.courseDelay(f);
-    const prev = this.hypo;
-    this.hypo = { who: f.index, walk: r.walk, windup: null, fly: null };
-    try {
-      const next = (f.pending ? Math.min(f.nextTurn, this.time) : f.nextTurn) + d;
-      const arr = r.walk ? this.arrival(f) : null;
-      const lines = [`${r.walk ? `Move ${this.walkText(f, r.walk)} at ${this.paceText(this.paceAt(f, this.time))} pace` : 'Stay in place'} · next turn ${fmt(d)} later (t=${fmt(next)})`];
-      if (arr != null) lines.push(`There t=${fmt(arr)}`);
-      lines.push(...verdict());
-      if (f.pending) lines.push('Drops the strike you were waiting to start');
-      if (this.leavesClose(f, next)) lines.push(`Leaving Close: ${this.opponent(f).name} may strike you as you go`);
-      return { enabled: true, reason: '', delay: d, next, lines, walk: r.walk, path: this.coursePath(f, r.walk) };
-    } finally {
-      this.hypo = prev;
-    }
-  }
-
-  // The same, as a projection for the timeline and the field.
-  projectCourse(walk = 'keep') {
-    const c = this.coursePreview(walk);
-    if (!c || !c.enabled) return null;
-    const f = this.fighters[this.prompt.fighter];
-    const out = { deltas: [{}, {}], notes: ['', ''], queue: [], replacesTurn: null, shiftTurn: null, path: c.path };
-    if (c.delay) {
-      out.shiftTurn = f.index;
-      out.queue.push({ time: c.next, label: `${f.name}'s next turn`, who: f.index, kind: 'turn', type: 'turn', ghost: true });
-    }
-    return out;
-  }
-
-  course(walk = 'keep') {
-    const p = this.prompt;
-    if (!p || p.kind !== 'course') return;
-    const f = this.fighters[p.fighter];
-    if (walk && walk !== 'keep') {
-      const r = this.walkOrder(f, walk);
-      if (r.error) return;
-      this.changeCourse(f, r.walk);
-    }
-    this.prompt = null;
-    this.advance();
   }
 
   // ---------- acting ----------
-  act(key, amount = 0, target = '', walk = 'keep') {
+  act(key, amount = 0, target = '', walk = 'stay') {
     const f = this.current();
     if (!f || this.prompt.kind !== 'turn') return;
     const o = this.opponent(f);
@@ -1410,33 +1130,17 @@ export class Game {
       }
     }
     if (p.cost != null) this.spend(f, p.cost, this.path(f).selfBurn);
-    const changed = !sameOrder(f.walk, p.hypo.walk);
-    this.giveOrder(f, p.hypo.walk);
-    f.pending = null;
-    if (changed && tk.kind !== 'launch') this.addLog(f.walk ? `${f.name} moves ${this.walkText(f)}.` : `${f.name} stays in place.`, 'dim', f.index);
     f.nextTurn = p.nextTurn;
     const n = f.windups.length;
     p.apply();
-    // Wind-ups started now slow the fighter's walking while they build.
-    if (p.hypo.windup) for (const w of f.windups.slice(n)) w.pace = p.hypo.windup.pace;
-    this.prompt = null;
-    // An area that would catch the opponent as things stand: they may change course in answer
-    // (unless their own turn comes sooner than a change of course would push it).
-    const threat = f.windups.slice(n).find((w) => this.wouldCatch(f, w));
-    if (!this.result && threat && !(o.step && o.step.fly) && o.nextTurn - this.time > this.courseDelay(o) + EPS) {
-      this.prompt = { kind: 'course', fighter: o.index, after: f.index, threat: threat.eventId };
-      this.decision++;
-      return;
+    // The step rides on the wind-up just started (if any): break one and the other goes too.
+    const st = p.hypo.step;
+    if (st && !st.fly) {
+      f.step = { ...st, ev: f.windups[n] ? f.windups[n].eventId : null };
+      this.addLog(`${f.name} steps ${this.stepText(f, p.foot)}${p.kind === 'wait' ? '' : ' with it'} (${this.spotName(st.to)} at t=${fmt(st.end)}).`, 'dim', f.index);
     }
+    this.prompt = null;
     this.advance();
-  }
-
-  // Would this wind-up of f's, an area, catch the opponent when it lands, by the forecast?
-  wouldCatch(f, w) {
-    const prof = this.windupProfile(w) || (this.events.find((e) => e.id === w.eventId) || { action: {} }).action.profile;
-    if (!prof || !prof.area) return false;
-    if (prof.radius != null || prof.shape) return this.areaLands(f, prof, w.end).ok;
-    return this.reaches(prof, this.pos(f, w.end), this.pos(this.opponent(f), w.end));
   }
 
   // ---------- opportunity strikes ----------
@@ -1476,12 +1180,11 @@ export class Game {
     this.delayTurn(f, delay);
     this.addLog(`${f.name} strikes at ${mover.name} as they leave (next turn ${fmt(delay)} later).`, '', f.index);
     const profile = { ...this.attackProfile(f, 'strike'), target: '' };
-    this.askReaction(mover, { attacker: f.index, profile, hits: this.hitsAgainst(f, mover, profile) });
+    this.askReaction(mover, { attacker: f.index, profile, hits: this.hitsAgainst(f, mover, profile), parting: true });
   }
 
-  // A Launch: a step that flies, however far it goes. It ends any walk.
+  // A Launch: a step that flies, however far it goes.
   startFlight(f, plan, travel, via) {
-    f.walk = null;
     f.step = { from: f.cell, to: plan.dest, start: this.time, end: this.time + travel, fly: true };
     this.addLog(`${f.name} uses ${via} to fly ${steps(plan.length)} to ${this.spotName(plan.dest)} (lands t=${fmt(f.step.end)}).`, '', f.index);
   }
@@ -1515,7 +1218,7 @@ export class Game {
     f.windups.push({ eventId: ev.id, start: this.time, end: ev.time, madra, boost: 0, boostPerMadra: 0, ...extra, label });
   }
 
-  react(choice, blockBase = 0, walk = 'keep') {
+  react(choice, blockBase = 0, walk = 'stay') {
     if (!this.prompt || this.prompt.kind !== 'reaction') return;
     const a = this.prompt.attack;
     const att = this.fighters[a.attacker];
@@ -1529,6 +1232,7 @@ export class Game {
     const dodging = choice === 'dodge' || choice === 'dodgeBlock';
     const blocking = choice === 'block' || choice === 'dodgeBlock';
     const step = dodging && ro.dodge.sidestep ? this.sidestep(def, a.profile) : null;
+    const back = dodging && walk === 'away' ? ro.dodge.back : null;
     const m = blocking && !(step && step.escapes) ? this.blockAmount(ro, blockBase) : 0;
     const cost = m;
     const dr = R.blockReduction(m);
@@ -1556,6 +1260,9 @@ export class Game {
           this.stepTo(def, step.to);
           const how = step.aside ? 'slips aside' : step.steps ? `sidesteps ${steps(step.steps)}` : 'has nowhere to sidestep to';
           this.addLog(`${def.name} ${how}${step.escapes ? ', out of it' : step.steps || step.aside ? ', but is still inside' : ''}.`, '', def.index);
+        } else if (back) {
+          this.stepTo(def, back.to);
+          this.addLog(`${def.name} dodges back to ${this.spotName(back.to)} (+${ro.dodge.bonus} Defense; ${this.rangeText()}).`, '', def.index);
         } else this.addLog(`${def.name} dodges (+${ro.dodge.bonus} Defense).`, '', def.index);
       }
       if (m > 0) {
@@ -1563,10 +1270,6 @@ export class Game {
         this.addLog(`${def.name} blocks with ${fmt(cost)} madra (soaks up to ${fmt(dr)}${a.hits > 1 ? ` across ${a.hits} hits` : ''}).`, '', def.index);
       }
       if (!dodging && m === 0) this.addLog(`${def.name} lets it come.`, 'dim', def.index);
-    }
-    if (walk && walk !== 'keep') {
-      const r = this.walkOrder(def, walk);
-      if (!r.error) this.changeCourse(def, r.walk);
     }
     this.prompt = null;
     if (pulse) this.applyPulse(att, def, a.profile, dr);
@@ -1580,7 +1283,7 @@ export class Game {
 
   stepTo(f, to) {
     const o = this.opponent(f);
-    Object.assign(f, { walk: null, step: null, cell: to });
+    Object.assign(f, { step: null, cell: to });
     if (f.cell !== o.cell) { f.facing = Math.sign(o.cell - f.cell); o.facing = -f.facing; }
   }
 
@@ -1812,7 +1515,9 @@ export class Game {
       }
       const ids = p.eventIds || [p.eventId];
       this.events = this.events.filter((e) => !ids.includes(e.id));
-      this.addLog(`${f.name}'s ${p.label} is interrupted! ${lost}.`, 'warn', f.index, { on: f.index, kind: 'break', text: `${p.label} broken`, evs: ids });
+      const stepLost = f.step && !f.step.fly && ids.includes(f.step.ev);
+      if (stepLost) f.step = null;
+      this.addLog(`${f.name}'s ${p.label} is interrupted${stepLost ? ', and the step with it' : ''}! ${lost}.`, 'warn', f.index, { on: f.index, kind: 'break', text: `${p.label} broken`, evs: ids });
       cancelled = true;
     }
     f.windups = f.windups.filter((w) => !hit.includes(w) || this.isPlainStrike(w));
@@ -1845,10 +1550,9 @@ export class Game {
 
   advance() {
     while (!this.prompt && !this.result) {
-      this.settle();
       const ev = this.events.reduce((m, e) => (!m || e.time < m.time ? e : m), null);
       const fNext = this.fighters.reduce((m, f) => (!m || f.nextTurn < m.nextTurn ? f : m), null);
-      // Movement happens in between: a step ends (which may be someone leaving Close), a strike comes into reach.
+      // Steps land first (which may be someone leaving Close), so an action lands where its step put you.
       const trig = this.nextTrigger(Math.min(ev ? ev.time : Infinity, fNext.nextTurn));
       if (trig) {
         this.advanceTo(trig.time);
@@ -1864,16 +1568,11 @@ export class Game {
       } else {
         this.advanceTo(fNext.nextTurn);
         if (this.checkEnd()) return;
-        if (fNext.pending) {
-          this.addLog(`${fNext.name} can't close in and gives up on the strike.`, 'dim', fNext.index);
-          fNext.pending = null;
-        }
         this.prompt = { kind: 'turn', fighter: fNext.index };
         this.decision++;
       }
       if (this.checkEnd()) return;
     }
-    if (!this.result) this.settle();
   }
 
   processEvent(ev) {
@@ -2074,24 +1773,12 @@ export class Game {
     const items = [];
     for (const f of this.fighters) {
       const acting = this.prompt && this.prompt.fighter === f.index && this.prompt.kind === 'turn';
-      let time = f.nextTurn;
-      // A strike waiting to come into reach: when it would start and land, as things stand.
-      if (f.pending) {
-        const at = this.strikeStart(f, f.pending.prof, f.pending.w, f.pending.giveUp - this.time);
-        if (at != null) {
-          items.push({ key: `ps:${f.index}`, time: at + f.pending.w, label: `${f.name}: ${f.pending.prof.name} lands (closing in)`, who: f.index, kind: 'resolve', type: 'attack' });
-          time = at + f.pending.w + f.pending.delay;
-        }
-      }
+      const time = f.nextTurn;
       // Keys stay the same while an item is waiting, so the timeline can animate it between updates.
       items.push({ key: `turn:${f.index}:${Math.round(time * 1000)}`, time, label: acting ? `${f.name} acts now` : `${f.name}'s next turn`, who: f.index, kind: 'turn', type: 'turn' });
       const o = this.opponent(f);
       const st = f.step;
       if (st) items.push({ key: `step:${f.index}:${Math.round(st.end * 1000)}`, time: st.end, label: `${f.name}: ${st.fly ? 'lands on' : st.to === o.cell ? `reaches ${o.name} at` : 'steps to'} spot ${st.to}`, who: f.index, kind: 'resolve', type: 'move' });
-      if (f.walk) {
-        const arr = this.arrival(f, 20);
-        if (arr != null && !(st && arr <= st.end + EPS)) items.push({ key: `arr:${f.index}:${JSON.stringify(f.walk)}`, time: arr, label: `${f.name}: gets ${this.walkText(f).replace(/^toward /, 'to ').replace(/^away from .*/, 'as far back as there is room')}`, who: f.index, kind: 'resolve', type: 'move' });
-      }
     }
     for (const e of this.events) items.push(this.eventItem(e));
     for (const f of this.fighters) {

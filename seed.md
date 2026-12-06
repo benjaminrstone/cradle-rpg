@@ -52,7 +52,7 @@ Two tracks, and running out of either loses the fight. Spirit is separate from t
 
 ## Range and movement
 
-Fights happen on a lane, not a battlemap: a row of spots, with the fighters some steps apart. What matters is distance, the room behind you, and what the spots hold; exact positioning doesn't. Moving is a standing order (close in, back off, keep a distance, go to a spot) carried out a step at a time alongside every action, so it never costs a turn, and each step shows on the timeline. The game stops for movement only when an area is about to catch you or someone steps out of melee. Movement techniques are the fast exceptions.
+Fights happen on a lane, not a battlemap: a row of spots, with the fighters some steps apart. What matters is distance, the room behind you, and what the spots hold; exact positioning doesn't. Moving is footwork, part of the action rather than a track of its own: one step, toward or away, goes with whatever you do and lands when it does, adding a little to its time. A lunge is a strike with a step in; giving ground is a dodge with a step back. The game stops for movement only when someone steps out of melee. Movement techniques are the fast exceptions.
 
 Terrain is what a spot holds: cover, aura, a hazard. That makes ground worth fighting over, and gives Rulers something to reshape.
 

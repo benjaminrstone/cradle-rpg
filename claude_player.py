@@ -69,15 +69,9 @@ def fighter_line(f):
         lines.append(f"    zone: {z['name']}, spots {z['spots'][0]}-{z['spots'][1]}, until t={z['until']}" + (f", slows {round(z['slow'] * 100)}% inside" if z.get("slow") else ""))
     if f.get("at"):
         lines.append(f"    on spot {f['at']}" + (" (cornered: no room to back off)" if f.get("cornered") else ""))
-    w = f.get("walk")
-    if w:
-        arr = f", there t={w['arrives']}" if w.get("arrives") not in (None, -1) else ""
-        lines.append(f"    move order: {w['course']} ({w['pace']} pace{arr})")
     st = f.get("step")
     if st:
         lines.append(f"    {'flying' if st.get('fly') else 'stepping'} to spot {st['to']}, there t={st['ends']}")
-    if f.get("closingIn"):
-        lines.append(f"    closing in to strike: it starts once it would land in reach (gives up t={f['closingIn']['givesUp']})")
     return "\n".join(lines)
 
 
@@ -121,6 +115,12 @@ def describe(s, served_version=None):
                 out.append("      can target: " + ", ".join(f"@{t['id']} {t['label']}" for t in o["targets"]))
             for line in o["preview"]:
                 out.append(f"      {line}")
+            for way, w in (o.get("steps") or {}).items():
+                if not w["enabled"]:
+                    out.append(f"      walk {way}: no ({w['reason']})")
+                else:
+                    warn = f" (warning: {w['warning']})" if w.get("warning") else ""
+                    out.append(f"      walk {way}: " + " / ".join(w["preview"]) + warn)
             if o.get("point"):
                 if o["point"].get("line"):
                     out.append(f"      aim: @them or @away, or a spot in the direction you want (e.g. {o['key']} @7)")
@@ -153,6 +153,8 @@ def describe(s, served_version=None):
                 f"  dodge: {'slip aside' if st.get('aside') else 'sidestep ' + str(st['steps']) + ' step(s)'}, {'gets you out of it' if st['escapes'] else 'still inside'}; next turn +{d['delay']}" if st
                 else f"  dodge: {pct(d['chance'])} to hit on every hit (+{d['bonus']} Defense), next turn +{d['delay']}"
             )
+            if d.get("back"):
+                out.append(f"  dodge with walk away: give ground, a step back to spot {d['back']['to']} as you dodge: {pct(d['back']['chance'])} to hit on every hit from there, and you're out of Close with no strike for them as you go")
         b = r["block"]
         out.append(
             f"  block N: costs N madra and soaks {b['soakPerMadra']}N damage in all, across every hit (N up to {b['maxMadra']}; {b['zeroAt']} soaks everything), next turn +{b['delay']}"
@@ -163,14 +165,6 @@ def describe(s, served_version=None):
         rd = r.get("redirect") or {}
         if rd.get("shown"):
             out.append(f"  redirect: throw it back for {rd['cost']} madra" + ("" if rd.get("available") else " (not enough madra)"))
-    if s.get("course"):
-        c = s["course"]
-        out.append(f"{c['after']} has just acted: {' '.join(c['did']) or '(see the log)'}")
-        out.append(f"That would catch you as things stand. You can change course (you're {c['now']}): changing it pushes your next turn {c['delay']} later. Answer with key keep, or key course and a walk.")
-        for way, w in c["ways"].items():
-            status = "" if w["enabled"] else f" (unavailable: {w['reason']})"
-            out.append(f"  {way}{status}: " + " / ".join(w["preview"]))
-        out.append('  or any spot as walk, e.g. "3"')
     if s.get("opportunity"):
         op = s["opportunity"]
         st = op["strike"]
@@ -184,14 +178,13 @@ def describe(s, served_version=None):
 
 INSTRUCTIONS = """You are playing Cradle Duel, a dueling game set in Will Wight's Cradle, against a human. You control one fighter; play to win.
 
-Each time your fighter has a decision, you get the board as text: both fighters, the shared initiative queue, the recent log, and what you're deciding: your options (on your turn), an incoming attack (a reaction), a chance to move out of an area the opponent has just started, or a chance to strike an opponent leaving Close range. The numbers on the board and in each option's preview come from the game itself; trust them over anything in the design docs below. The docs explain the rules and the thinking behind them.
+Each time your fighter has a decision, you get the board as text: both fighters, the shared initiative queue, the recent log, and what you're deciding: your options (on your turn), an incoming attack (a reaction), or a chance to strike an opponent leaving Close range. The numbers on the board and in each option's preview come from the game itself; trust them over anything in the design docs below. The docs explain the rules and the thinking behind them.
 
 Answer every decision by calling make_move once. Each action has a key, an amount, a target and a walk:
 - On your turn, the key is an option key from the Options list. amount is the slider value (e.g. madra to commit) when the option has a slider, else 0.
 - target is for options that need one, and is what follows "@" on the board without the "@": a construct id ("c12"), a spot on the lane by its number ("5"), "toward" / "away" for a Launch, or "them" to aim an area at the opponent (an area's centre, or a beam's direction; a beam also takes "away"). Leave it "" when there's nothing to aim.
-- walk is your move order, which goes on while you do anything else and until you change it: "keep" (the order you already have), "stop", "toward" (close in: follow the opponent onto their spot), "away" (back off for as long as there is room behind you), "hold:N" (keep N steps from the opponent wherever they go, closing or backing off as needed, e.g. "hold:2"), or a spot's number ("3"). The arena is a lane of numbered spots; you move a step at a time, and each step takes about as long as a strike. Each option's preview assumes "keep". To just move, give the order with a wait. A strike chosen out of reach closes in and starts once it would land in reach.
-- In a reaction, the key is take, dodge, block (amount N), dodgeBlock (amount N), or redirect when it's shown; walk can change course at the same time (it pushes your next turn later).
-- When the opponent starts an area that would catch you, you may change course: key "keep", or key "course" with the new walk.
+- walk is your footwork: "stay", "toward" or "away". The arena is a lane of numbered spots, and one step can go with your action: toward the opponent (on past them if you share a spot) or away. The step lands when the action does, so a strike with walk "toward" from one step away is a lunge that lands at Close, and it adds to the action's time (a little for a strike or a stance, more for a Striker technique; Forger and Ruler techniques and Launch take no step). Until it lands you are still on the old spot. To just move, wait with a step. Each option's preview assumes "stay"; the "walk toward" / "walk away" lines under it say what a step would add. Stepping off a spot you share with the opponent lets them strike you as you go.
+- In a reaction, the key is take, dodge, block (amount N), dodgeBlock (amount N), or redirect when it's shown. walk "away" with a dodge or dodgeBlock gives ground when the board offers it: you step back as you dodge, so the attack is judged from a step further off. Otherwise walk is "stay".
 - When the opponent moves out of Close range, you get the chance to strike as they go: the key is strike or let.
 - You can send several actions in order, e.g. dropping a stance ("drop:burningCloak") and then striking.
 - offerDraw or withdrawDraw can go alongside any move. A draw happens only when both sides offer.
@@ -219,10 +212,10 @@ MOVE_TOOL = {
                     "additionalProperties": False,
                     "required": ["key", "amount", "target", "walk"],
                     "properties": {
-                        "key": {"type": "string", "description": "An option key, a reaction (take, dodge, block, dodgeBlock, redirect), keep or course, strike or let, offerDraw or withdrawDraw."},
+                        "key": {"type": "string", "description": "An option key, a reaction (take, dodge, block, dodgeBlock, redirect), strike or let, offerDraw or withdrawDraw."},
                         "amount": {"type": "number", "description": "Slider value or block size; 0 when there is none."},
                         "target": {"type": "string", "description": "Construct id, a spot number, toward or away, them, or \"\"."},
-                        "walk": {"type": "string", "description": "Move order: keep, stop, toward, away, hold:N, or a spot number."},
+                        "walk": {"type": "string", "description": "Footwork: stay, toward or away (one step with the action)."},
                     },
                 },
             },

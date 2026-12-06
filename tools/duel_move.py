@@ -7,11 +7,11 @@ Usage:
   python tools/duel_move.py block 4                        (reactions: take, dodge, block N, dodgeBlock N)
   python tools/duel_move.py offerDraw , wait 2               (offerDraw / withdrawDraw can go with any move)
   python tools/duel_move.py hollowSpear 10 @c12              (aim a single-target attack at a construct)
-  python tools/duel_move.py wait 3 ~3                        (just move: a wait with a standing order)
+  python tools/duel_move.py wait ~toward                     (just move: a wait with a step)
   python tools/duel_move.py launch @away                     (Launch: where to land, a spot like @3, @toward or @away)
   python tools/duel_move.py myArea 12 @5                     (an area set at a spot: its centre; or @them)
-  python tools/duel_move.py hollowSpear 10 ~hold:2           (standing order: ~keep ~stop ~toward ~away ~hold:N ~spot)
-  python tools/duel_move.py keep                             (an area would catch you: keep your course, or: course ~away)
+  python tools/duel_move.py strike ~toward                   (footwork: one step with the action, ~toward or ~away)
+  python tools/duel_move.py dodge ~away                      (give ground: a step back as you dodge)
   python tools/duel_move.py redirect                         (Hollow King's Mantle reaction)
   python tools/duel_move.py strike                           (when the opponent steps out of Close: strike as they go, or: let)
   python tools/duel_move.py --remote strike                  (play on the hosted site; see tools/duelsync.py)
@@ -33,7 +33,7 @@ def parse(args):
         if not current:
             continue
         target = next((c[1:] for c in current if c.startswith("@")), "")
-        walk = next((c[1:] for c in current if c.startswith("~")), "keep")
+        walk = next((c[1:] for c in current if c.startswith("~")), "stay")
         plain = [c for c in current if c[0] not in "@~"]
         amount = float(plain[1]) if len(plain) > 1 else 0
         actions.append({"key": plain[0], "amount": amount, "target": target, "walk": walk})
@@ -59,7 +59,7 @@ def main():
     (DUEL / "handled").write_text(f"{state['gameId']}:{state['decision']}", encoding="utf-8")
     print(f"Sent for decision {state['decision']}: " + ", ".join(
         a["key"] + (f" {a['amount']:g}" if a["amount"] else "") + (f" @{a['target']}" if a["target"] else "")
-        + (f" ~{a['walk']}" if a["walk"] != "keep" else "") for a in actions))
+        + (f" ~{a['walk']}" if a["walk"] != "stay" else "") for a in actions))
 
 
 if __name__ == "__main__":

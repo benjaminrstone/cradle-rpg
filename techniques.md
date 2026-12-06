@@ -36,7 +36,7 @@ Numbers are for a typical fighter in units of their own stage (see stats.md): He
 
 Everyone can strike, dodge, block, move, and wait. The rest come from a fighter's Path.
 
-- **Moving** is a standing order that goes alongside every action: close in, back off, keep a distance, go to a spot, or stay in place. It is carried out a step at a time, each step taking a strike's time at the pace the action allows (full for physical actions and stances, ⅔ for Striker techniques, ⅓ for Forger and Ruler ones). It never takes a turn (battlefield.md).
+- **Moving** is footwork: one step, toward the opponent or away, taken with an action and landing when it does. It adds to the action's time: a little for a strike, an Enforcer's blow or a stance, more for a Striker technique, and Forger and Ruler techniques take no step at all. A wait with a step is how you just move (battlefield.md).
 - **Wait:** pass for as many ticks as you choose. To just move, give the order and wait.
 
 | Template | Type | Role | Madra | Wind-up | Damage | Notes |

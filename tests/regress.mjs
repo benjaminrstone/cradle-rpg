@@ -110,7 +110,7 @@ function pointsFor(game, f, o, rnd) {
 }
 
 function walksFor(game, f, rnd) {
-  return ['keep', 'stop', 'toward', 'away', `hold:${1 + Math.round(rnd() * 4)}`, spot(game, rnd)];
+  return ['stay', 'toward', 'away'];
 }
 
 function variants(game, f, o, rnd) {
@@ -148,12 +148,12 @@ function playFight(defs, seed) {
       const weighted = choices.filter(([k]) => !(k.startsWith('drop:') || k === 'wait') || rnd() < 0.15);
       const pool = weighted.length ? weighted : choices;
       const [k, a, t] = pool[Math.floor(rnd() * pool.length)];
-      // Walk somewhere alongside, some of the time.
+      // A step alongside, some of the time.
       const walks = walksFor(game, f, rnd);
       const w = walks[Math.floor(rnd() * walks.length)];
-      if (w !== 'keep') step('walkPreview', { k, a, t, w, pv: game.preview(f, k, a, t, w), pj: game.project(f, k, a, t, w) });
+      if (w !== 'stay') step('walkPreview', { k, a, t, w, pv: game.preview(f, k, a, t, w), pj: game.project(f, k, a, t, w) });
       if (rnd() < 0.02) game.setDrawOffer(f.index, !game.drawOffers[f.index]);
-      game.act(k, a, t, game.preview(f, k, a, t, w).enabled ? w : 'keep');
+      game.act(k, a, t, game.preview(f, k, a, t, w).enabled ? w : 'stay');
       step('act', { k, a, t, w });
     } else if (p.kind === 'reaction') {
       const ro = game.reactionOptions();
@@ -172,17 +172,10 @@ function playFight(defs, seed) {
       }
       const c = legal[Math.floor(rnd() * legal.length)];
       const b = blocks[Math.floor(rnd() * blocks.length)];
-      const w = rnd() < 0.25 ? walksFor(game, game.fighters[p.fighter], rnd)[1 + Math.floor(rnd() * 5)] : 'keep';
-      if (w !== 'keep') step('reactWalk', { w, out: game.reactionOutcome(c, b, w), pj: game.projectReaction(c, b, w) });
+      const w = rnd() < 0.25 ? 'away' : 'stay';
+      if (w !== 'stay') step('reactWalk', { w, out: game.reactionOutcome(c, b, w), pj: game.projectReaction(c, b, w) });
       game.react(c, b, w);
       step('react', { c, b, w });
-    } else if (p.kind === 'course') {
-      const f = game.fighters[p.fighter];
-      const walks = walksFor(game, f, rnd);
-      for (const w of walks) step('course', { w, pv: game.coursePreview(w), pj: game.projectCourse(w) });
-      const w = rnd() < 0.6 ? 'keep' : walks[Math.floor(rnd() * walks.length)];
-      game.course(game.coursePreview(w).enabled ? w : 'keep');
-      step('courseChoice', { w });
     } else if (p.kind === 'opportunity') {
       step('opportunity', game.opportunityOptions());
       const c = rnd() < 0.6 ? 'strike' : 'let';

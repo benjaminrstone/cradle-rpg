@@ -182,11 +182,12 @@ function drawHoverAt(arena) {
     hoverValue = spot;
     return;
   }
-  const order = game.walkOrder(f, spot);
-  mark(h.cell, !!order.error);
-  if (order.error) { say(order.error, true); return; }
-  const far = Math.abs(h.cell - f.cell);
-  say(far ? `${steps(far)} · click to move here` : 'click to stay here');
+  // Otherwise the next spot either way is a step there, with whatever you do this turn.
+  if (game.prompt.kind !== 'turn') return;
+  const way = game.footFor(f, h.cell);
+  if (!way) { if (h.cell !== f.cell) say('one step at a time: the next spot either way'); return; }
+  mark(h.cell, false);
+  say(`step ${way === 'toward' ? (f.cell === o.cell ? `past ${o.name}` : `toward ${o.name}`) : 'back'} with your action · click to choose`);
   hoverValue = spot;
 }
 
@@ -255,10 +256,7 @@ export function renderField(game, opts = {}) {
     marks.push(line, end);
   };
   for (const f of game.fighters) {
-    if (!f.walk && !f.step) continue;
-    const arr = f.step && f.step.fly ? f.step.end : game.arrival(f, 10);
-    const r = game.routeAhead(f, arr ?? game.time + 10);
-    if (r) route(f.index, r.from, r.to, f.step && f.step.fly ? 'fly' : '', `${f.name}: ${f.step && f.step.fly ? 'flying' : `moving ${game.walkText(f)}`}${arr != null ? `, there t=${fmt(arr)}` : ''}`);
+    if (f.step) route(f.index, f.step.from, f.step.to, f.step.fly ? 'fly' : '', `${f.name}: ${f.step.fly ? 'flying' : 'stepping'} to spot ${f.step.to}, there t=${fmt(f.step.end)}`);
     if (f.step) {
       const chev = div(`lstep theme-${f.theme}`, f.step.to > f.step.from ? '›››' : '‹‹‹');
       chev.style.left = centre(game, (f.step.from + Math.sign(f.step.to - f.step.from) * 0.5));

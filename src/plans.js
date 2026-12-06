@@ -1,7 +1,7 @@
 // Turn plans, one per kind of action (see Game.plan in engine.js).
 import * as R from './rules.js';
 import * as A from './arena.js';
-import { fmt, pct, steps, apart } from './format.js';
+import { fmt, pct, steps } from './format.js';
 
 const EPS = 1e-9;
 const { STAR } = R;
@@ -11,43 +11,19 @@ export const TURN = { turn: true }; // a plan's queue entry for the fighter's ne
 const notEnough = { enabled: false, reason: 'Not enough madra', lines: [] };
 
 export const PLANS = {
-  // A strike chosen out of reach follows the opponent (unless told to walk elsewhere) and waits
-  // to start until it would land in reach, as things stand; it gives up after chaseMax ticks.
-  strike(g, f, { target, spd, tc, o }) {
+  strike(g, f, { target, spd, tc, extra, land }) {
     const prof = { ...g.attackProfile(f, 'strike'), target };
-    const w = R.physTime(R.TIMING.strikeWindup, spd);
-    if (!tc && !g.strikeLands(f, prof, w, g.time)) {
-      const h = g.hypo;
-      if (h.kept && !g.closingIn(h.walk)) h.walk = { gap: 0 };
-      const at = g.strikeStart(f, prof, w);
-      const giveUp = g.time + R.TIMING.chaseMax;
-      const lands = at != null ? at + w : null;
-      return {
-        enabled: true, reason: '',
-        warning: at == null ? `Out of reach, and not within reach in ${fmt(R.TIMING.chaseMax)} ticks as things stand: you'd give up at t=${fmt(giveUp)}` : null,
-        lines: [
-          `${g.gap() ? 'Out of reach' : `${o.name} is stepping away`}: ${at != null ? `you close in, and the strike starts t=${fmt(at)}, as soon as it would land in reach · lands t=${fmt(lands)} · next turn then` : `you close in, giving up at t=${fmt(giveUp)} if it never would land in reach`}`,
-          g.attackLines(f, prof, prof.hits, null, 0),
-          'It starts on its own when it would land in reach, wherever they go; once started, backing off far enough makes it land short',
-        ],
-        nextTurn: lands ?? giveUp,
-        queue: lands != null ? [{ time: lands, label: `${prof.name} lands`, type: 'attack' }, TURN] : [TURN],
-        project: (p) => { if (at != null) p.hit(prof, prof.hits, 0); },
-        apply: () => {
-          f.pending = { prof, w, delay: 0, giveUp };
-          f.nextTurn = giveUp;
-          g.addLog(`${f.name} closes in to strike.`, '', f.index);
-        },
-      };
-    }
+    const w = R.physTime(R.TIMING.strikeWindup, spd) + extra;
+    land(g.time + w);
+    const d = g.gap(g.time + w);
     const gate = tc ? g.constructGate(f, prof, tc) : g.rangeGate(f, prof, g.time + w);
-    const lines = [`Wind-up ${fmt(w)} · next turn in ${fmt(w)}`, g.attackLines(f, prof, prof.hits, tc)];
+    const lines = [`Wind-up ${fmt(w)} · next turn in ${fmt(w)}`, g.attackLines(f, prof, prof.hits, tc, d)];
     if (gate.note) lines.push(gate.note);
     return {
       enabled: true, reason: '', warning: gate.warning, lines,
       nextTurn: g.time + w,
       queue: [{ time: g.time + w, label: `${prof.name} lands`, type: 'attack' }, TURN],
-      project: (p) => p.hit(prof, prof.hits),
+      project: (p) => p.hit(prof, prof.hits, d),
       apply: () => {
         g.startWindup(f, w, { kind: 'attack', profile: prof }, 0);
         g.addLog(`${f.name} winds up a strike${g.aimedAt(f, target)}.`, '', f.index);
@@ -55,14 +31,14 @@ export const PLANS = {
     };
   },
 
-  wait(g, f, { amount }) {
-    const t = R.waitTime(amount);
-    const arr = g.hypo.walk ? g.arrival(f, R.TIMING.waitMax) : null;
+  // Waiting with a step is how you just move: the step takes its full time, and the wait is at least that long.
+  wait(g, f, { amount, extra, land }) {
+    const t = Math.max(R.waitTime(amount), extra);
+    if (extra) land(g.time + extra);
     return {
-      enabled: true, reason: '', lines: [`Next turn in ${fmt(t)}`],
+      enabled: true, reason: '', lines: [`Next turn in ${fmt(t)}${extra > R.waitTime(amount) + EPS ? ' (the step takes that long)' : ''}`],
       nextTurn: g.time + t,
-      arrival: arr,
-      queue: [...g.forecast(g.time + t).steps.filter((s) => s.who === f.index && s.time <= g.time + t + EPS).map((s) => ({ time: s.time, label: `steps to spot ${s.to}`, type: 'move' })), TURN],
+      queue: [TURN],
       apply: () => g.addLog(`${f.name} waits ${fmt(t)} ticks.`, 'dim', f.index),
     };
   },
@@ -79,9 +55,10 @@ export const PLANS = {
     };
   },
 
-  stance(g, f, { t }) {
+  stance(g, f, { t, extra, land }) {
     const locked = f.lockedUntil[t.id] && f.lockedUntil[t.id] > g.time + EPS;
-    const w = g.twind(t, R.TIMING.stanceWindup, f.stats.control);
+    const w = g.twind(t, R.TIMING.stanceWindup, f.stats.control) + extra;
+    land(g.time + w);
     const enough = f.madra >= t.raiseCost;
     return {
       enabled: !locked && enough,
@@ -100,7 +77,6 @@ export const PLANS = {
     };
   },
 
-  // A flight that ends any walk.
   launch(g, f, { t, target, o }) {
     const reach = g.launchReach(t);
     const plan = g.planMove(f, target, { reach });
@@ -108,15 +84,13 @@ export const PLANS = {
     const head = `Costs ${t.fixedCost} madra · flies up to ${steps(reach)} either way in ${fmt(t.travel)} ticks, past ${o.name} if you like`;
     if (plan.error) return { enabled: false, reason: plan.error, lines: [head] };
     const land = g.time + t.travel;
-    g.hypo.walk = null;
-    g.hypo.fly = { from: plan.from, to: plan.dest, start: g.time, end: land, fly: true };
+    g.hypo.step = { from: plan.from, to: plan.dest, start: g.time, end: land, fly: true };
     const gap = Math.abs(plan.dest - g.pos(o, land).x);
     return {
       enabled: enough, reason: enough ? '' : 'Not enough madra',
       lines: [head,
         `To ${g.spotName(plan.dest)}: lands t=${fmt(land)} · next turn in ${fmt(t.travel + t.recovery)}`,
-        `${g.rangeText(gap)} then${o.step ? ', counting their step' : ''}`,
-        'Ends your move order: you stand where you land'],
+        `${g.rangeText(gap)} then${o.step ? ', counting their step' : ''}`],
       cost: t.fixedCost,
       nextTurn: g.time + t.travel + t.recovery,
       queue: [{ time: land, label: `lands on spot ${plan.dest}`, type: 'move' }, TURN],
@@ -155,10 +129,11 @@ export const PLANS = {
     };
   },
 
-  pulse(g, f, { t, amount, o }) {
+  pulse(g, f, { t, amount, o, extra, land }) {
     if (g.maxMadra(f, t) < t.minMadra) return notEnough;
     const madra = g.madraFor(f, t, amount);
-    const w = g.scaledWindup(f, t, madra);
+    const w = g.scaledWindup(f, t, madra) + extra;
+    land(g.time + w);
     const gate = g.rangeGate(f, t, g.time + w);
     const targets = g.pulseTargets(o, madra, t.ranges);
     const lines = [
@@ -183,16 +158,17 @@ export const PLANS = {
     };
   },
 
-  disrupt(g, f, { t, o }) {
+  disrupt(g, f, { t, o, extra, land }) {
     const enough = f.madra >= t.fixedCost;
-    const w = g.twind(t, t.windup, f.stats.control);
+    const w = g.twind(t, t.windup, f.stats.control) + extra;
+    land(g.time + w);
     const bands = R.reachText(g.specOf(t));
     const gate = g.rangeGate(f, t, g.time + w);
     const prof = g.disruptProfile(f, t);
     const lines = [`Costs ${t.fixedCost} madra · wind-up ${fmt(w)} (lands t=${fmt(g.time + w)}) · next turn in ${fmt(w)}`];
     lines.push(t.area
       ? `Breaks ${o.name}'s wind-ups, stances${t.destroysConstructs ? ' and constructs' : ''} within ${bands} · no roll`
-      : `If it hits, breaks ${o.name}'s wind-ups and stances · ${g.hitText(f, o, prof)}`);
+      : `If it hits, breaks ${o.name}'s wind-ups and stances · ${g.hitText(f, o, prof, g.gap(g.time + w))}`);
     if (gate.note) lines.push(gate.note);
     return {
       enabled: enough, reason: enough ? '' : 'Not enough madra', warning: gate.warning, lines,
@@ -325,22 +301,24 @@ export const PLANS = {
       };
     }
     const gate = tc ? g.constructGate(f, prof, tc) : g.rangeGate(f, prof, g.time + w);
-    const lines = [timing, g.attackLines(f, prof, tc ? 1 : g.hitsAgainst(f, o, prof), tc)];
+    const d = g.gap(g.time + w);
+    const lines = [timing, g.attackLines(f, prof, tc ? 1 : g.hitsAgainst(f, o, prof), tc, d)];
     if (gate.note) lines.push(gate.note);
     return {
       enabled: true, reason: '', warning: gate.warning, lines: [...lines, ...notes],
       cost, nextTurn, queue,
-      project: (p) => p.hit(prof, g.hitsAgainst(f, o, prof)),
+      project: (p) => p.hit(prof, g.hitsAgainst(f, o, prof), d),
       apply: () => start(g.aimedAt(f, target)),
     };
   },
 };
 
 // The shared part of techniques that scale with madra. Null if there isn't enough madra.
-function scaled(g, f, { t, amount }) {
+function scaled(g, f, { t, amount, extra, land }) {
   if (g.maxMadra(f, t) < (t.minMadra || 1)) return null;
   const madra = g.madraFor(f, t, amount);
-  const w = g.scaledWindup(f, t, madra);
+  const w = g.scaledWindup(f, t, madra) + extra;
+  land(g.time + w);
   const next = t.ruler ? R.TIMING.actWhileBuilding : w;
   const timing = `${t.costMult ? `Costs ${fmt(madra * t.costMult)} madra · ` : ''}Wind-up ${fmt(w)} (lands t=${fmt(g.time + w)}) · next turn in ${fmt(next)}${t.ruler ? ' (Ruler: act while it builds)' : ''}`;
   return { madra, w, cost: madra * (t.costMult || 1), timing };

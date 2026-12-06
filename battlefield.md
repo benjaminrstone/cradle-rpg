@@ -22,30 +22,32 @@ Each attack has a reach (how far it gets at all) and a best distance, and takes 
 
 ## Movement
 
-Moving is a standing order that runs alongside everything else. On your turn you pick an action and, if you like, a new move order; you keep following it while the action plays out and after, until you change it. Moving never takes a turn of its own: to just move, give the order and wait.
+Moving is footwork: one step that goes with whatever you do on your turn. There are no move orders and no separate movement track. On your turn you pick an action and, if you like, a step toward the opponent or away; the step lands when the action does.
 
-- **Orders:** close in (follow the opponent onto their spot); back off (step away for as long as there is room); keep a distance (that many steps from the opponent wherever they go, closing or backing off as needed); go to a spot; or stay in place.
-- **Steps:** an order is carried out a step at a time, and each step shows on the timeline. A step takes 2 ticks at Speed 100, the same as a strike, × (100 / Speed)² like other physical actions, ÷ your pace. You stand on the old spot until the step ends. How long a step takes is fixed when it starts.
+- **The step:** toward the opponent (onto their spot from a step away; on past them if you already share one) or away from them. Until it lands you stand on the old spot, so everything that lands before it finds you there.
+- **It lands with the action,** and before it on the same tick: a strike with a step toward, from one step away, lands at Close (a lunge); an Endless Sword with a step toward goes off around the spot you arrive on; a strike with a step back from Close lands short.
+- **It adds to the action's time.** The cost is a physical time, so it shrinks with Speed (× (100 / Speed)²) like a strike's.
 
-| Doing | Pace | A step takes |
-| --- | --- | --- |
-| Nothing, waiting, strikes and other physical actions, raising a stance | Full | 2 |
-| Striker techniques, and anything else not Forger or Ruler | ⅔ | 3 |
-| Forger and Ruler techniques | ⅓ | 6 |
+| Stepping with | Adds (at Speed 100) |
+| --- | --- |
+| A strike, an Enforcer's blow, raising a stance | 1 |
+| A Striker technique, a Madra Pulse | 1.5 |
+| A wait (just moving) | 2: the step is all you're doing, and the wait is at least that long |
+| Forger and Ruler techniques, Launch | No step: they're worked standing still |
 
-- **Building while you move:** techniques that build while you act (Ruler techniques, barriers, Crown stars) hold you to ⅓ until your next turn comes, then ⅔ for the rest of the build.
-- **Changing your order** is free on your turn. A new order drops the step you're in the middle of, unless it's the step the new order would take anyway. You can also change it as a reaction: when the opponent starts an area that would catch you as things stand, and when you react to an attack. A reaction change pushes your next turn 0.5 ticks later (a physical action, so it shrinks with Speed) and drops a strike waiting to start. It doesn't give the opponent a reaction of their own.
-- **Strike when in reach:** a strike chosen out of reach closes in and starts on its own at the first moment it would land in reach, given where everyone is headed, so it lands as you arrive. Once started it's committed: if they step off the spot before it lands, it lands short. If it hasn't started after 6 ticks you give up and your next turn comes.
-- **Fighters don't block each other.** You can step onto the opponent's spot and on past it. Two fighters closing on each other from a step apart don't swap places: the second one waits.
-- **Launch** (Oathsign) flies you up to 2 steps either way in 0.5 ticks, past the opponent if you like. It ends your move order.
+- **Where everyone will be** when an action lands is known when you choose it: your step and any step the opponent has already begun. Previews use that, so "out of reach when it lands" means exactly that.
+- **Fighters don't block each other.** You can step onto the opponent's spot and on past it. Two fighters closing on each other from a step apart don't swap places: the second can't step toward.
+- **If the action is broken, the step goes with it.** A wind-up that's interrupted takes its step down too; an empowered strike broken down to a plain one keeps its step.
+- **Giving ground:** when you dodge an attack that rolls to hit, you can step back as you dodge, if there's room. The attack is judged from the new distance (−1 to hit for each step past its best), you're on the new spot at once, and the opponent gets no strike as you go. It costs what the dodge costs, drops a step of your own that hadn't landed, and spends the room behind you.
+- **Launch** (Oathsign) flies you up to 2 steps either way in 0.5 ticks, past the opponent if you like.
 
 ### Leaving Close
 
-Stepping off a spot you share with the opponent lets them strike you as you go. They choose: the strike lands at once (you react to it as usual), and their next turn comes later by the strike's time. Launch is too fast to catch. Keeping distance is free; getting out of melee costs something.
+Stepping off a spot you share with the opponent lets them strike you as you go. They choose: the strike lands at once (you react to it as usual), and their next turn comes later by the strike's time. Launch is too fast to catch, and giving ground is a dodge, not a walk away. You can't give ground from the strike itself. Keeping distance is free; getting out of melee costs something.
 
 ### Room
 
-Backing off from an opponent as fast as you are holds the gap, but spends the room behind you. At the wall there is nowhere left to back off to: you are cornered, and the only ways out are through them (a step onto their spot and off the far side, which they can strike) or over them (a Launch). A sidestep out of an area needs room too.
+Stepping back from an opponent who keeps stepping in holds the gap, but spends the room behind you, and so does giving ground. At the wall there is nowhere left to back off to: you are cornered, and the only ways out are through them (a step onto their spot and off the far side, which they can strike) or over them (a Launch). A sidestep out of an area needs room too.
 
 ## Terrain
 
@@ -69,7 +71,7 @@ Where the centre goes depends on the technique's aim:
 - **Around you:** centred on the attacker, wherever they are when it lands. Endless Sword and Void Dragon's Dance work this way.
 - **Set at a spot:** you pick a spot within the technique's reach that you can see. It forms there however anyone moves afterwards, so the opponent can get out before it lands.
 
-The defender can step out (a new order on their turn, or as a reaction when it starts), sidestep at the last moment (a dodge), or block. A sidestep is one step straight away from the centre (two at Speed 142, three at 174), so it gets you out only from the edge, and only if there is room. Madra Pulse is a burst around you that reaches your own spot.
+The defender can step out on their turn (a step with whatever they do, if it lands first), sidestep at the last moment (a dodge), or block. A sidestep is one step straight away from the centre (two at Speed 142, three at 174), so it gets you out only from the edge, and only if there is room. Madra Pulse is a burst around you that reaches your own spot.
 
 ### Lines
 
@@ -80,7 +82,7 @@ A line is a beam along the lane from the spot the attacker stands on when they s
 A zone is an area that stays where it formed for a number of ticks: the Ruler's way of reshaping the lane. It's visible while it winds up, and it pulses when it forms and every few ticks after:
 
 - **Each pulse** hits whoever of the opponent's is inside then, with no roll and no reaction: damage reduction and barriers apply, a block doesn't. All its pulses together deal 1.5× what a one-off area attack of the same madra would, so standing in it the whole time costs more than one blast, and leaving early costs less.
-- **A slow** cuts the Speed of an opponent standing in it (Paralytic Cloud: 2% per madra, up to 50%), which makes each step out of it take longer too.
+- **A slow** cuts the Speed of an opponent standing in it (Paralytic Cloud: 2% per madra, up to 50%), which makes a step out of it take longer too.
 - **Madra Pulse** disperses a zone its user stands in, if the zone cost at most half the pulse's madra.
 
 You can't attack a zone; you leave it, or wait it out.

@@ -5,11 +5,10 @@ export const RANGES = ['Close', 'Mid', 'Far'];
 export const TIMING = {
   // Physical times shrink with Speed squared; technique times with Control.
   strikeWindup: 2,
-  step: 2,               // ticks to walk one step
-  paceStriker: 2 / 3,
-  paceSlow: 1 / 3,       // Forger and Ruler wind-ups
-  reroute: 0.5,          // a change of course as a reaction
-  chaseMax: 6,           // a strike waiting to come into reach gives up
+  // A step taken with an action adds to its time (a physical time, like a strike's).
+  step: 2,               // with a wait: the step is all you're doing
+  stepPhysical: 1,       // with a strike, an Enforcer's blow or raising a stance
+  stepTechnique: 1.5,     // with a Striker technique or a pulse (Forger and Ruler techniques: no step)
   dodge: 2,
   sidestep: 2,           // metres aside, out of a beam
   blockDelay: 1,
