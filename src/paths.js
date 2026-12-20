@@ -18,14 +18,14 @@ const MAX_R = (def = 1) => pick('maxRange', 'Farthest range', RANGE_OPTS, def);
 const GROW = (def) => num('growEvery', 'One segment more per this much madra (0: fixed)', 0, 20, 1, def);
 const AREA_KNOBS = [
   pick('aim', 'Aim', [['self', 'Around you'], ['set', 'Set on a segment']], 'self'),
-  num('spread', 'Segments each side', 0, 3, 1, 1),
+  num('spread', 'Segments each side', 0, 2, 1, 1),
   GROW(8),
   bool('fills', 'Fills its area (cover doesn\u2019t help)'),
 ];
 const areaFields = (k) => ({ aim: k.aim === 'set' ? 'set' : undefined, spread: k.spread, growEvery: k.growEvery || undefined, fills: k.fills || undefined });
 const segs = (n) => `${n} segment${n === 1 ? '' : 's'}`;
 const areaText = (k) => {
-  const size = `${k.spread ? `and ${segs(k.spread)} each side` : 'only'}${k.growEvery ? `, one more per ${k.growEvery} madra (up to 3 each side)` : ''}`;
+  const size = `${k.spread ? `and ${segs(k.spread)} each side` : 'only'}${k.growEvery ? `, one more per ${k.growEvery} madra (up to 2 each side)` : ''}`;
   const cover = k.fills ? ', in cover or not' : ', but not someone in cover 2 or more segments from its centre';
   if (k.aim === 'set') return `set on a segment you pick, ${span(k.minRange, k.maxRange)} from you: everything in that segment ${size}${cover}, wherever anyone moves`;
   return `centred on you: everything in your segment ${size}${cover}`;

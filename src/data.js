@@ -55,7 +55,7 @@ export const PATHS = {
       {
         id: 'voidDragonsDance', name: "Void Dragon's Dance", kind: 'attack', type: 'Ruler',
         divisor: 2, toHit: 0, ranges: [0, 1], area: true, spread: 1, growEvery: 8, boostPerMadra: 0.5, ruler: true, fills: true,
-        desc: 'Finisher: a long build-up, then a wide blast. Ruler: up to twice your channel cap, and your next turn comes 1.5 ticks after you start, so you keep acting while it builds. Area attack centred on you, no roll: the fire and destruction aura around you ignites, hitting everything in your segment and the one each side, one segment further per 8 madra (up to 3 each side), in cover or not. +0.5 damage per Black Flame madra you spend while it winds up.',
+        desc: 'Finisher: a long build-up, then a wide blast. Ruler: up to twice your channel cap, and your next turn comes 1.5 ticks after you start, so you keep acting while it builds. Area attack centred on you, no roll: the fire and destruction aura around you ignites, hitting everything in your segment and the one each side, two each side from 8 madra, in cover or not. +0.5 damage per Black Flame madra you spend while it winds up.',
       },
     ],
   },
@@ -70,7 +70,7 @@ export const PATHS = {
       {
         id: 'endlessSword', name: 'Endless Sword', kind: 'attack', type: 'Striker / Ruler',
         divisor: 4, costMult: 1.5, toHit: 0, ranges: [0, 1], area: true, spread: 1, growEvery: 8, bladeHits: true, fills: true,
-        desc: 'An area attack centred on you, no roll: the sword aura around you resonates, slashing everything in your segment and the one each side, one segment further per 8 points of power (up to 3 each side), in cover or not. One extra hit per other blade close to the target. It costs 1.5 madra per point of power.',
+        desc: 'An area attack centred on you, no roll: the sword aura around you resonates, slashing everything in your segment and the one each side, two each side from 8 points of power, in cover or not. One extra hit per other blade close to the target. It costs 1.5 madra per point of power.',
       },
       {
         id: 'ripplingSword', name: 'Rippling Sword', kind: 'attack', type: 'Striker',
@@ -178,7 +178,7 @@ PATHS.sandviper = {
       id: 'paralyticCloud', name: 'Paralytic Cloud', kind: 'attack', type: 'Ruler',
       divisor: 2, ruler: true, area: true, aim: 'set', ranges: [0, 1], spread: 1, growEvery: 12, fills: true,
       zone: { duration: 8, every: 4, slowPerMadra: 0.02 },
-      desc: 'A Ruler technique that fills the air with toxic green gas. Set it on a segment up to 2 away: after its wind-up it settles on that segment and the one each side (one further per 12 madra, up to 3 each side) and stays 8 ticks, in cover or not. Anyone of your opponent\u2019s inside is slowed by 2% Speed per madra (up to 50%), and it pulses when it forms and every 4 ticks after. Ruler: up to twice your channel cap, and your next turn comes 1.5 ticks after you start.',
+      desc: 'A Ruler technique that fills the air with toxic green gas. Set it on a segment up to 2 away: after its wind-up it settles on that segment and the one each side (two each side from 12 madra) and stays 8 ticks, in cover or not. Anyone of your opponent\u2019s inside is slowed by 2% Speed per madra (up to 50%), and it pulses when it forms and every 4 ticks after. Ruler: up to twice your channel cap, and your next turn comes 1.5 ticks after you start.',
     },
   ],
 };

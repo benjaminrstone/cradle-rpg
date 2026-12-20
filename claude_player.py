@@ -62,7 +62,7 @@ def fighter_line(f):
         where = ""
         if area:
             kind = "a beam" if area.get("shape") == "line" else "an area that fills (cover doesn't help)" if area.get("fills") else "a burst"
-            aim = ", centred on them when it lands" if area.get("aim") == "self" else ""
+            aim = ", centred on whoever is winding it up when it lands" if area.get("aim") == "self" else ""
             where = f", {kind} over {span_text(area)}{aim}"
             if area.get("zone"):
                 where += ", a zone that stays and pulses"
@@ -144,11 +144,12 @@ def describe(s, served_version=None):
         if r.get("pulse"):
             pu = r["pulse"]
             broken = ", ".join(f"{x['name']} ({x['cost']})" for x in pu["breaks"]) or "nothing"
-            out.append(f"  pulse of {pu['madra']} madra: cancels things costing up to {pu['madra'] / 2} -> breaks {broken}; 'block N' takes 1.5N off its strength")
+            out.append(f"  pulse of {pu['madra']} madra: cancels things costing up to {pu['madra'] / 2} -> breaks {broken}; 'block N' takes {r['block']['soakPerMadra']:g}N off its strength")
         if r.get("construct"):
             cn = r["construct"]
             out.append(f"  aimed at {cn['name']} ({cn['hp']} HP): no dodge; 'block N' reinforces it")
-        out.append(f"  take: {pct(r['take']['chance'])} to hit, {r['take']['damageEach']} damage after reduction (and any barrier)")
+        each = " on each hit" if a["hits"] > 1 and "+" not in str(r["take"]["damageEach"]) else ""
+        out.append(f"  take: {pct(r['take']['chance'])} to hit, {r['take']['damageEach']} damage{each} after reduction (and any barrier)")
         d = r["dodge"]
         if d.get("available") is not False:
             st = d.get("step")
@@ -159,10 +160,15 @@ def describe(s, served_version=None):
             else:
                 out.append(f"  dodge: {pct(d['chance'])} to hit on every hit (+{d['bonus']} Defense), next turn +{d['delay']}")
         b = r["block"]
-        out.append(
-            f"  block N: costs N madra and soaks {b['soakPerMadra']}N damage in all, across every hit (N up to {b['maxMadra']}; {b['zeroAt']} soaks everything), next turn +{b['delay']}"
-        )
-        out.append("  dodgeBlock N: both at once (the dodge's effect and time, plus the block; a step that gets you out saves the block)")
+        if b["maxMadra"] <= 0:
+            out.append("  block: not possible, no madra to spend")
+        else:
+            most = f"{b['zeroAt']} soaks everything" if b.get("zeroAt") is not None else f"even {b['maxMadra']} lets some through"
+            out.append(
+                f"  block N: costs N madra and soaks {b['soakPerMadra']}N damage in all, across every hit (N up to {b['maxMadra']}; {most}), next turn +{b['delay']}"
+            )
+            if d.get("available") is not False:
+                out.append("  dodgeBlock N: both at once (the dodge's effect and time, plus the block; a step that gets you out saves the block)")
         if r.get("effect") == "disrupt":
             out.append("  (no damage: if it hits, it breaks your wind-ups and stances)")
         rd = r.get("redirect") or {}
@@ -186,7 +192,7 @@ Each time your fighter has a decision, you get the board as text: both fighters,
 Answer every decision by calling make_move once. Each action has a key, an amount and a target:
 - On your turn, the key is an option key from the Options list. amount is the slider value (e.g. madra to commit) when the option has a slider, else 0.
 - target is for options that need one, and is what follows "@" on the board without the "@": a construct id ("c12"); for move and Launch, "toward", "away", "left", "right" or a segment number ("4"); for an area set at a point, its centre segment number or "them"; for a beam, "left", "right" or "them". Leave it "" when there's nothing to aim.
-- Moving is its own action: the move option takes you one segment, and you are there when it finishes. Techniques don't move you. A strike reaches your own segment or the next one, and from the next one it carries you into the opponent's segment as it lands.
+- Moving is its own action: the move option takes you one segment, and you are there when it finishes. Techniques don't move you. A strike reaches your own segment or the next one, and from the next one it carries you into the opponent's segment as it lands. If they have got further away by then it lands short, and you still go one segment after them.
 - In a reaction, the key is take, dodge, block (amount N), dodgeBlock (amount N), or redirect when it's shown.
 - When the opponent moves out of a segment you share, you get the chance to strike as they go: the key is strike or let.
 - You can send several actions in order, e.g. dropping a stance ("drop:burningCloak") and then striking.

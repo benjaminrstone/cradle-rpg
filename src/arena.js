@@ -12,7 +12,7 @@ export const ARENA = {
 };
 
 // The most segments an area can spread to each side of its centre, and the longest beam.
-export const SPREAD_MAX = 3;
+export const SPREAD_MAX = 2;
 export const LINE_MAX = 6;
 // Crown stars hang overhead: they count as this many segments further away.
 export const STAR_HEIGHT = 3;

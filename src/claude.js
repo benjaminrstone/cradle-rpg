@@ -266,11 +266,14 @@ function whyNot(game, a) {
 }
 
 const r1 = (n) => Math.round(n * 10) / 10;
+// Chances and other fractions keep three places, so 72% doesn't read as 70%.
+const r3 = (n) => Math.round(n * 1000) / 1000;
 // Segments are numbered from 1 for players.
 const seg = (s) => s + 1;
 const span = (sh) => ({ from: seg(sh.lo), to: seg(sh.hi) });
 
-function snapshot(game) {
+// side and error default to the app's own; tools/duel_table.mjs passes them to show each side its own board.
+export function snapshot(game, side = state.side, error = state.error) {
   const p = game.prompt;
   const cur = game.current();
   const fighters = game.fighters.map((f) => ({
@@ -295,7 +298,7 @@ function snapshot(game) {
     }),
     segment: seg(f.seg),
     inCover: game.covered(game.opponent(f), f),
-    zones: (f.zones || []).map((z) => ({ name: z.name, until: r1(z.until), slow: r1(z.slow || 0), ...span(z.shape) })),
+    zones: (f.zones || []).map((z) => ({ name: z.name, until: r1(z.until), slow: r3(z.slow || 0), ...span(z.shape) })),
     moving: f.moving && { to: seg(f.moving.to), arrives: r1(f.moving.end), flight: f.moving.flight },
   }));
 
@@ -331,10 +334,10 @@ function snapshot(game) {
     reaction = {
       attacker: game.fighters[a.attacker].name,
       attack: { name: a.profile.name, damage: a.profile.hitDamages ? a.profile.hitDamages.map(r1).join(' + ') : r1(a.profile.damage), dtype: a.profile.dtype, hits: a.hits, area: a.profile.area, sharpness: a.profile.sharpness, toHit: a.profile.toHit },
-      take: { chance: r1(ro.take.chance), damageEach: ro.take.damageText },
+      take: { chance: r3(ro.take.chance), damageEach: ro.take.damageText },
       dodge: {
-        available: ro.dodge.available, chance: r1(ro.dodge.chance), bonus: ro.dodge.bonus, delay: r1(ro.dodge.delay),
-        step: ro.dodge.step && { escapes: ro.dodge.step.escapes, to: ro.dodge.step.to == null ? null : seg(ro.dodge.step.to), reduction: r1(ro.dodge.reduction) },
+        available: ro.dodge.available, chance: r3(ro.dodge.chance), bonus: ro.dodge.bonus, delay: r1(ro.dodge.delay),
+        step: ro.dodge.step && { escapes: ro.dodge.step.escapes, to: ro.dodge.step.to == null ? null : seg(ro.dodge.step.to), reduction: r3(ro.dodge.reduction) },
       },
       block: { maxMadra: ro.block.maxBase, soakPerMadra: ro.block.soakPerMadra, zeroAt: ro.block.zeroAt, delay: ro.block.delay },
       redirect: ro.redirect,
@@ -349,19 +352,19 @@ function snapshot(game) {
   let opportunity = null;
   if (p && p.kind === 'opportunity') {
     const op = game.opportunityOptions();
-    opportunity = { mover: op.mover, strike: { chance: r1(op.strike.chance), damage: op.strike.damageText, delay: r1(op.strike.delay), interrupts: op.strike.interrupts } };
+    opportunity = { mover: op.mover, strike: { chance: r3(op.strike.chance), damage: op.strike.damageText, delay: r1(op.strike.delay), interrupts: op.strike.interrupts } };
   }
 
   return {
     gameId: game.id,
-    codeVersion: document.documentElement.dataset.codeVersion || null,
+    codeVersion: typeof document === 'undefined' ? null : document.documentElement.dataset.codeVersion || null,
     decision: game.decision,
-    claudeSide: state.side == null ? null : game.fighters[state.side].name,
+    claudeSide: side == null ? null : game.fighters[side].name,
     claudeVia: state.via,
     lastMoveId: state.lastMoveId,
     claudeToAct: claudeToAct(game),
     drawOffers: game.fighters.filter((f) => game.drawOffers[f.index]).map((f) => f.name),
-    error: state.error,
+    error,
     time: r1(game.time),
     range: RANGES[game.band()],
     gap: game.gap(),

@@ -18,14 +18,14 @@ Distance is the number of segments between two fighters. Each attack has a reach
 
 So "any range, best at Mid" reaches anywhere and is accurate within 2 segments: −1 at 3, −2 at 4, and so on.
 
-**Strikes step in.** A strike or other Close-only physical blow reaches the next segment as well as your own. From the next segment it carries you into the target's segment as it lands, with no penalty. If the target has got further away by then, it lands short and you stay where you were.
+**Strikes step in.** A strike or other Close-only physical blow reaches the next segment as well as your own. From the next segment it carries you into the target's segment as it lands, with no penalty. If the target has got further away by then, it lands short, and you still follow through one segment toward them.
 
 ## Movement
 
-- **Move** is an action: one segment left or right, 2 ticks at Speed 100 (a physical action, so × (100 / Speed)²). You're in your old segment until it finishes, and in the new one from then. Your next turn comes when you arrive.
+- **Move** is an action: one segment left or right, 1.5 ticks at Speed 100 (a physical action, so × (100 / Speed)²). You're in your old segment until it finishes, and in the new one from then. Your next turn comes when you arrive.
 - **Nothing else moves you.** Techniques, stances and waiting leave you where you are. The exceptions are stepping in with a strike, stepping out of an area with a dodge, and Launch.
 - **Fighters don't block each other.** Two can share a segment, and one can move past the other.
-- **Leaving a shared segment** lets the opponent strike you as you go. They choose when your Move finishes: the strike lands at once (you react to it as usual), and their next turn comes later by the strike's time. Keeping distance is free; getting out of melee costs something.
+- **Leaving a shared segment** lets the opponent strike you as you go, if they were already in it when your Move began. They choose when your Move finishes: the strike lands at once (you react to it as usual), and their next turn comes later by the strike's time. Keeping distance is free; getting out of melee costs something.
 - **Launch** (Oathsign) flies you up to 2 segments in 0.5 ticks. It's too fast to strike at as it leaves.
 
 ## Cover
@@ -41,7 +41,7 @@ A fighter standing in a cover segment is sheltered from anyone 2 or more segment
 
 An area attack doesn't roll, so its counterplay is position: it's fixed in place before the defender can react, and it shows on the strip while it winds up. It covers a run of segments, and hits the opponent and their constructs inside it, never the attacker.
 
-Each area either **emanates** from its centre (a burst: Madra Pulse), so cover shelters you from it, or **fills** its segments (aura set alight or set resonating: Void Dragon's Dance, Endless Sword, a gas cloud), so it reaches behind cover too. Its spread, the number of segments it covers each side of its centre, grows with the madra put in, at a rate set by the technique (Endless Sword and Void Dragon's Dance: 1 segment each side, +1 per 8 madra), up to 3.
+Each area either **emanates** from its centre (a burst: Madra Pulse), so cover shelters you from it, or **fills** its segments (aura set alight or set resonating: Void Dragon's Dance, Endless Sword, a gas cloud), so it reaches behind cover too. Its spread, the number of segments it covers each side of its centre, grows with the madra put in, at a rate set by the technique (Endless Sword and Void Dragon's Dance: 1 segment each side, +1 from 8 madra), up to 2.
 
 Where the centre goes depends on the technique's aim:
 

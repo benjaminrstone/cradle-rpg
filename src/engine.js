@@ -203,7 +203,7 @@ export class Game {
     const what = c ? c.name : o.name;
     if (!R.inReach(spec, later)) {
       const where = later === 0 ? 'in your segment' : `${R.distText(later)} away`;
-      return { warning: `Out of reach${later !== now ? ' when it lands' : ''}: ${what} is ${where}, and it reaches ${R.reachText(spec)}. Wasted unless the range changes`, note: null };
+      return { warning: `Out of reach${later !== now ? ' when it lands' : ''}: ${what} is ${where}, and it reaches ${R.reachText(spec)}. ${spec.lunge && !c ? 'It lands short and only carries you one segment closer' : 'Wasted'} unless the range changes`, note: null };
     }
     const notes = [];
     if (later !== now) notes.push(`${what} will be ${R.distText(later)} away when it lands`);
@@ -239,7 +239,7 @@ export class Game {
 
   // A Move or a Launch sets off: the fighter is in the new segment when the event resolves.
   startMove(f, plan, travel, via = null) {
-    const ev = { id: this.nextId++, time: this.time + travel, type: 'resolve', actor: f.index, action: { kind: 'move', to: plan.dest, via } };
+    const ev = { id: this.nextId++, time: this.time + travel, type: 'resolve', actor: f.index, action: { kind: 'move', to: plan.dest, via, shared: this.opponent(f).seg === f.seg } };
     this.events.push(ev);
     f.moving = { start: this.time, end: ev.time, from: f.seg, to: plan.dest, flight: !!via };
   }
@@ -841,11 +841,15 @@ export class Game {
     const a = p.attack;
     const att = this.fighters[a.attacker];
     const def = this.fighters[p.fighter];
-    // zeroAt: the block that would soak everything that gets through.
-    const block = (chance, total = 0) => ({
-      chance, factor: 1, hits: a.hits, maxBase: this.maxMadra(def), delay: R.TIMING.blockDelay,
-      soakPerMadra: R.blockReduction(1), zeroAt: Math.min(this.maxMadra(def), Math.ceil(total / R.blockReduction(1) - EPS)),
-    });
+    // zeroAt: the block that would soak everything that gets through, or null when the most
+    // the defender can channel falls short of that.
+    const block = (chance, total = 0) => {
+      const need = Math.ceil(total / R.blockReduction(1) - EPS);
+      return {
+        chance, factor: 1, hits: a.hits, maxBase: this.maxMadra(def), delay: R.TIMING.blockDelay,
+        soakPerMadra: R.blockReduction(1), zeroAt: need <= this.maxMadra(def) ? need : null,
+      };
+    };
     const c = a.construct ? def.constructs.find((x) => x.id === a.construct) : null;
     if (c) {
       // Defending a construct: no dodge or redirect, only reinforcing it with madra (a block).
@@ -1421,8 +1425,9 @@ export class Game {
     const o = this.opponent(f);
     const a = ev.action;
     if (a.kind === 'move') {
-      // Leaving a segment shared with the opponent (not by Launch) lets them strike as you go.
-      const leaves = !a.via && o.seg === f.seg;
+      // Leaving a segment shared with the opponent (not by Launch) lets them strike as you go,
+      // if they were already there when the Move began.
+      const leaves = !a.via && a.shared && o.seg === f.seg;
       f.seg = a.to;
       f.moving = null;
       this.addLog(`${f.name} ${a.via ? 'lands' : 'arrives'} in ${A.segName(f.seg)}${A.isCover(this.arena, f.seg) ? ' (cover)' : ''}: ${this.rangeText()}.`, '', f.index);
@@ -1475,6 +1480,12 @@ export class Game {
       const d = this.gap();
       if (!R.inReach(this.specOf(profile0), d)) {
         this.addLog(`${f.name}'s ${profile0.name} lands short: ${o.name} is ${R.distText(d)} away.`, 'miss', f.index, { on: o.index, kind: 'miss', text: 'out of reach' });
+        // A lunge that falls short still carries the attacker one segment after its target.
+        if (this.specOf(profile0).lunge) {
+          this.cancelMove(f);
+          f.seg += Math.sign(o.seg - f.seg);
+          this.addLog(`${f.name} follows through, into ${A.segName(f.seg)}: ${this.rangeText()}.`, 'dim', f.index);
+        }
         return;
       }
       this.stepIn(f, o, profile0);
