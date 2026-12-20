@@ -46,6 +46,36 @@ const progress = (game, w) => Math.min(1, Math.max(0, (game.time - w.start) / Ma
 const xOf = (game, seg) => `${((seg + 0.5) / game.arena.segments) * 100}%`;
 const ROW = ['40%', '72%'];
 
+// ---------- what just happened ----------
+// Hits, misses and breaks float up from the fighter they landed on; a technique shown for the
+// first time gets a banner.
+export function showFx(game, list) {
+  const arena = document.querySelector('#field .arena');
+  if (!arena || !list.length) return;
+  const n = [0, 0];
+  for (const fx of list) {
+    const f = game.fighters[fx.on];
+    if (fx.kind === 'reveal') {
+      const el = div(`reveal theme-${f.theme}`, `<span>${f.name} shows</span><b>${fx.text}</b>`);
+      arena.querySelector('.reveals').appendChild(el);
+      setTimeout(() => el.remove(), 2600);
+      continue;
+    }
+    const token = arena.querySelector(`.ftoken[data-key="${fx.on}"]`);
+    if (!token) continue;
+    const el = div(`fx fx-${fx.kind}`, fx.text);
+    const delay = n[fx.on]++ * 280;
+    el.style.animationDelay = `${delay}ms`;
+    token.appendChild(el);
+    setTimeout(() => el.remove(), delay + 1700);
+    if (fx.kind === 'hit' || fx.kind === 'spirit') {
+      token.classList.remove('struck');
+      requestAnimationFrame(() => token.classList.add('struck'));
+      setTimeout(() => token.classList.remove('struck'), 600);
+    }
+  }
+}
+
 // A band across the segments a shape covers.
 function band(game, shape, cls, label = '') {
   const n = game.arena.segments;
@@ -75,9 +105,9 @@ function build(root, game) {
   root.innerHTML = `<div class="field-head"><span class="label">${game.arena.name}</span><span class="rng"></span><span class="field-info"></span></div>
     <div class="arena-wrap"><div class="arena strip" style="--aspect:${n / 2.4}">
       <div class="cells">${cells}</div><div class="bands"></div><div class="hover"></div><div class="marks"></div>
-      <div class="arena-tip" hidden></div></div></div>`;
+      <div class="arena-tip" hidden></div><div class="reveals"></div></div></div>`;
   const arena = root.querySelector('.arena');
-  arena.dataset.layout = `strip:${n}:${game.arena.cover.join(',')}`;
+  arena.dataset.layout = `strip2:${n}:${game.arena.cover.join(',')}`;
 
   const segAt = (e) => {
     const r = arena.getBoundingClientRect();
@@ -173,7 +203,7 @@ export function renderField(game, opts = {}) {
   view.onHover = opts.onHover || null;
   // A new decision: report the segment under the mouse afresh.
   if (view.decision !== game.decision) { view.decision = game.decision; lastHover = 'none'; }
-  const layout = `strip:${game.arena.segments}:${game.arena.cover.join(',')}`;
+  const layout = `strip2:${game.arena.segments}:${game.arena.cover.join(',')}`;
   if (root.querySelector('.arena')?.dataset.layout !== layout) build(root, game);
   const arena = root.querySelector('.arena');
   const [a, b] = game.fighters;

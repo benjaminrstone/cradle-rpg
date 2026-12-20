@@ -1,7 +1,4 @@
-// Fight engine: one shared initiative queue, wind-ups, reactions, upkeep, interrupts,
-// Forged constructs, and three damage types (physical, technique, spiritual).
-// Defense comes in three kinds: take it (reduction, stances, barriers), dodge (time), block (madra).
-// Turn choices are worked out in plans.js.
+// The fight engine. Turn choices are worked out in plans.js.
 import * as R from './rules.js';
 import * as A from './arena.js';
 import { PATHS } from './data.js';
@@ -9,6 +6,8 @@ import { fmt, pct } from './format.js';
 import { PLANS, TURN } from './plans.js';
 
 const EPS = 1e-9;
+// Bump when saved fights stop making sense under the current rules.
+const SAVE = 3;
 const { STAR, CONSTRUCT_DEFENSE } = R;
 
 export class Game {
@@ -49,16 +48,15 @@ export class Game {
   // Everything but the dice is plain data, so a fight survives a page reload.
   serialize() {
     const { rng, ...state } = this;
-    return JSON.parse(JSON.stringify(state));
+    return JSON.parse(JSON.stringify({ ...state, save: SAVE }));
   }
 
   // Rebuild a saved fight with the current code. Each fighter's fixed details (stats, Path,
   // traits, weapon) come from the current data, so rule and number changes apply from here on;
   // health, madra, stances, wind-ups and the queue carry over.
-  // A save too old to restore (from before the strip, the fight history or technique tracking)
-  // throws, and the app starts a new fight instead.
+  // A save from other rules throws, and the app starts a new fight instead.
   static restore(state, defs, rng = Math.random) {
-    if (!state.arena || state.arena.kind !== 'strip' || !state.history || state.fighters.some((f) => !f.seen)) throw new Error('This fight was saved by an older version of the game.');
+    if (state.save !== SAVE) throw new Error('This fight was saved under other rules.');
     const g = Object.create(Game.prototype);
     Object.assign(g, state, { rng, arena: A.ARENA });
     g.fighters = state.fighters.map((f) => {
@@ -67,10 +65,8 @@ export class Game {
       out.health = Math.min(out.health, out.stats.health);
       out.spirit = Math.min(out.spirit, out.stats.spirit);
       out.madra = Math.min(out.madra, out.stats.pool);
-      out.zones = out.zones || [];
       return out;
     });
-    // Drop stances whose technique no longer exists.
     for (const f of g.fighters) {
       for (const id of Object.keys(f.stances)) if (!g.tech(f, id)) delete f.stances[id];
     }
@@ -85,10 +81,14 @@ export class Game {
   techList(f) { return f.techniques || this.path(f).techniques; }
   tech(f, id) { return this.techList(f).find((t) => t.id === id.split(':')[0]); }
 
-  // Technique wind-up, including a build's Quickness refinement.
   twind(t, nominal, control) { return R.techWindup(nominal, control) * ((t && t.windupMult) || 1); }
 
-  // The fighter's Crown technique (for star accuracy and size), if they have one.
+  // An empowered strike is a strike with a technique riding on it: the strike's time, plus the technique's.
+  scaledWindup(f, t, madra) {
+    if (t.strike) return R.physTime(R.TIMING.strikeWindup, this.speed(f)) + this.twind(t, R.windup(madra, t.divisor), f.stats.control);
+    return this.twind(t, Math.max(R.WINDUP_MIN, R.windup(madra, t.divisor)), f.stats.control);
+  }
+
   crownTech(f) { return this.techList(f).find((t) => t.kind === 'forge'); }
   current() { return this.prompt ? this.fighters[this.prompt.fighter] : null; }
   hasTrait(f, t) { return f.traits.includes(t); }
@@ -108,7 +108,6 @@ export class Game {
     return Math.floor((t - st.raisedAt) / def.buildUp.every + EPS);
   }
 
-  // When a building stance gains its next build-up.
   nextBuildUp(f, def) {
     const st = f.stances[def.id];
     if (!def.buildUp || !st) return null;
@@ -271,7 +270,6 @@ export class Game {
     return Math.min(A.SPREAD_MAX, this.grown(t.spread ?? 1, t, madra));
   }
 
-  // The area fields of an attack profile.
   areaFields(t, madra) {
     const zone = t.zone ? { zone: { duration: t.zone.duration, every: t.zone.every, slow: Math.min(R.ZONE_SLOW_MAX, (t.zone.slowPerMadra || 0) * madra) } } : {};
     if (t.shape === 'line') return { shape: 'line', aim: 'line', length: Math.min(A.LINE_MAX, this.grown(t.length ?? 1, t, madra)), ...zone };
@@ -339,7 +337,6 @@ export class Game {
     return shape.lo === shape.hi ? A.segName(shape.lo) : `segments ${shape.lo + 1}–${shape.hi + 1}`;
   }
 
-  // Would an area attack landing at time t catch the opponent?
   areaLands(f, prof, t) {
     const o = this.opponent(f);
     const shape = this.areaShape(f, prof, t);
@@ -412,7 +409,7 @@ export class Game {
       if (this.inArea(zone.shape, o.seg).inside) {
         const res = this.hitResult(f, o, zone.pulse);
         const soak = res.absorbed ? ` (barrier soaks ${fmt(res.absorbed)})` : '';
-        this.addLog(`${f.name}'s ${zone.name} washes over ${o.name} for ${res.dmg}${res.track === 'spirit' ? ' spirit' : ''}${soak}.`, 'hit', f.index);
+        this.addLog(`${f.name}'s ${zone.name} washes over ${o.name} for ${res.dmg}${res.track === 'spirit' ? ' spirit' : ''}${soak}.`, 'hit', f.index, this.hitFx(o, res));
         this.applyHit(o, res);
       }
       this.areaConstructHits(f, o, zone.pulse, 1, zone.shape);
@@ -428,8 +425,9 @@ export class Game {
   }
 
   // ---------- log ----------
-  addLog(text, cls = '', who = null) {
-    this.log.push({ time: this.time, text, cls, who });
+  // fx: what the board should show for this line: { on: fighter index, kind, text }.
+  addLog(text, cls = '', who = null, fx = null) {
+    this.log.push({ time: this.time, text, cls, who, ...(fx ? { fx } : {}) });
   }
 
   // ---------- madra ----------
@@ -444,12 +442,10 @@ export class Game {
     }
   }
 
-  // Most actions are limited by channel cap; Ruler techniques draw on aura over their long
-  // build-up and are limited only by the madra you have.
   // The most madra-power a technique can be used at. A technique with costMult spends that many
   // madra per point of power, and what it spends is what the channel cap limits.
   maxMadra(f, t = null) {
-    const limit = t && t.ruler ? f.madra : Math.min(f.stats.cap, f.madra);
+    const limit = Math.min(f.stats.cap * (t && t.ruler ? R.RULER_CAP : 1), f.madra);
     return Math.max(0, Math.floor(limit / ((t && t.costMult) || 1)));
   }
 
@@ -471,9 +467,8 @@ export class Game {
     }
     const t = this.tech(f, key);
     const p = this.path(f);
-    const nominal = R.nominalWindup(madra, t.divisor);
-    let damage = madra * (R.efficiency(madra, nominal) + (t.effBonus || 0)) * p.efficiencyMult * (t.effMult || 1) * (t.area ? R.AREA_EFFICIENCY : 1);
-    if (t.base) damage += t.base + (t.physical ? this.physBonus(f) : 0) + (t.weaponBonus ? this.weaponDamage(f) : 0);
+    let damage = madra * (R.efficiency(madra, t.divisor) + (t.effBonus || 0)) * p.efficiencyMult * (t.effMult || 1) * (t.area ? R.AREA_EFFICIENCY : 1);
+    if (t.strike) damage += R.STRIKE_DAMAGE + this.weaponDamage(f) + this.physBonus(f);
     return {
       name: t.name,
       damage,
@@ -537,8 +532,6 @@ export class Game {
     return hits;
   }
 
-  // Defense against rolled attacks: 6 + Perception + the speed modifier, and a dodge adds its
-  // bonus to every hit of the attack.
   defense(attacker, defender, dodging) {
     const sm = R.speedMod(this.speed(defender), this.speed(attacker));
     let d = 6 + defender.stats.perception + sm;
@@ -626,7 +619,6 @@ export class Game {
     });
   }
 
-  // Damage a hit does to a construct: no reduction; spiritual hits do double.
   constructDamage(prof, raw = prof.damage) {
     return Math.round(raw * (prof.dtype === 'spiritual' ? 2 : 1));
   }
@@ -653,11 +645,10 @@ export class Game {
       { key: 'move', label: 'Move', group: 'basic', point: { reach: 1 } },
       {
         key: 'wait', label: 'Wait', group: 'basic',
-        slider: { label: 'Ticks', min: R.TIMING.waitMin, max: R.TIMING.waitMax, step: 0.5, initial: R.TIMING.waitDefault },
+        slider: { label: 'Ticks', min: R.TIMING.waitMin, max: R.TIMING.waitMax, step: 0.1, initial: R.TIMING.waitDefault },
       },
     ];
-    // Single-target attacks can be aimed at the opponent or one of their (non-barrier) constructs
-    // that the attack can reach.
+    // Single-target attacks can also be aimed at the opponent's constructs in reach (not barriers).
     const withTargets = (opt, reach) => {
       const targets = o.constructs.filter((c) => c.kind !== 'barrier' && this.reaches(reach, f, o, c))
         .map((c) => ({ id: c.id, label: `${o.name}'s ${c.name} (${fmt(c.hp)} HP, ${c.kind === 'star' ? 'overhead, ' : ''}${R.distText(this.distTo(f, o, c))} away)` }));
@@ -696,8 +687,6 @@ export class Game {
   }
 
   // ---------- turn plans ----------
-  // Everything about one turn choice, worked out once: what the preview says, what it costs,
-  // when the fighter's next turn comes, what goes on the queue, and what it starts.
   // preview(), project() and act() all read from the same plan (one planner per kind, PLANS below).
   //   enabled, reason, warning, lines  the preview
   //   cost      madra spent up front (Black Flame burns its user for it)
@@ -722,7 +711,6 @@ export class Game {
     return { enabled, reason, warning, lines };
   }
 
-  // The madra a scaling technique would use for a slider amount.
   madraFor(f, t, amount) {
     return Math.min(Math.max(t.minMadra || 1, Math.round(amount)), this.maxMadra(f, t));
   }
@@ -742,7 +730,6 @@ export class Game {
     return `${hits > 1 ? hits + ' hits × ' : ''}${fmt(prof.damage)} damage (${res.dmg}${where} after reduction${soak}) · ${this.hitText(f, o, prof)}`;
   }
 
-  // The end of an attack's preview: sharpness, Black Flame boost, and the burn.
   attackNotes(f, t, prof, madra) {
     const lines = [];
     if (prof.sharpness) lines.push(`Sharpness ${prof.sharpness}`);
@@ -799,7 +786,7 @@ export class Game {
     for (const x of targets.filter((x) => x.kind === 'stance')) this.breakStance(def, x.ref);
     for (const x of targets.filter((x) => x.kind === 'construct')) {
       def.constructs = def.constructs.filter((c) => c !== x.ref);
-      this.addLog(`${def.name}'s ${x.name} is dispersed.`, 'warn', def.index);
+      this.addLog(`${def.name}'s ${x.name} is dispersed.`, 'warn', def.index, { on: def.index, kind: 'break', text: `${x.name} dispersed` });
     }
     for (const x of targets.filter((x) => x.kind === 'zone')) this.endZone(def, x.ref, 'is dispersed');
   }
@@ -849,16 +836,12 @@ export class Game {
   }
 
   // ---------- reactions ----------
-  // The defender's options against an attack that is landing. Every defense is one of three:
-  //   take it (static defenses: reduction, stances, barrier), dodge (time), block (madra);
-  // plus whatever a stance adds (the Mantle's redirect). Dodge and block can go together.
   reactionOptions() {
     const p = this.prompt;
     const a = p.attack;
     const att = this.fighters[a.attacker];
     const def = this.fighters[p.fighter];
-    // A block soaks 1.5 damage per madra, in all, across the attack's hits. zeroAt: the block
-    // that would soak everything that gets through.
+    // zeroAt: the block that would soak everything that gets through.
     const block = (chance, total = 0) => ({
       chance, factor: 1, hits: a.hits, maxBase: this.maxMadra(def), delay: R.TIMING.blockDelay,
       soakPerMadra: R.blockReduction(1), zeroAt: Math.min(this.maxMadra(def), Math.ceil(total / R.blockReduction(1) - EPS)),
@@ -905,7 +888,6 @@ export class Game {
     };
   }
 
-  // The madra put into a block, within what the defender can channel.
   blockAmount(ro, blockBase) {
     return Math.min(Math.max(0, Math.round(blockBase)), ro.block.maxBase);
   }
@@ -1005,7 +987,11 @@ export class Game {
     this.history.push({ key: `turn:${f.index}:${Math.round(f.nextTurn * 1000)}`, time: this.time, label: `${f.name}: ${what}`, who: f.index, kind: 'turn', type: 'turn' });
     if (!['strike', 'move', 'wait'].includes(key)) {
       const id = key.split(':')[0];
-      if (!f.seen.includes(id)) f.seen.push(id);
+      if (!f.seen.includes(id)) {
+        f.seen.push(id);
+        const name = tk.card && tk.label ? `${tk.cardTitle || tk.name}: ${tk.label}` : tk.name;
+        this.addLog(`${f.name} shows ${name} for the first time.`, 'first', f.index, { on: f.index, kind: 'reveal', text: name });
+      }
     }
     if (p.cost != null) this.spend(f, p.cost, this.path(f).selfBurn);
     f.nextTurn = p.nextTurn;
@@ -1108,7 +1094,7 @@ export class Game {
       this.spend(def, ro.redirect.cost, false);
       const back = { ...a.profile, name: `${a.profile.name} (redirected)`, target: '', redirected: true };
       this.events.push({ id: this.nextId++, time: this.time + 1, type: 'resolve', actor: def.index, action: { kind: 'attack', profile: back } });
-      this.addLog(`${def.name} catches ${att.name}'s ${a.profile.name} in the Mantle and throws it back (${ro.redirect.cost} madra, lands t=${fmt(this.time + 1)}).`, 'hit', def.index);
+      this.addLog(`${def.name} catches ${att.name}'s ${a.profile.name} in the Mantle and throws it back (${ro.redirect.cost} madra, lands t=${fmt(this.time + 1)}).`, 'hit', def.index, { on: def.index, kind: 'miss', text: 'thrown back' });
     } else if (pulse) {
       if (m > 0) {
         payBlock();
@@ -1141,7 +1127,7 @@ export class Game {
     if (pulse) this.applyPulse(att, def, a.profile, dr);
     else if (c) this.resolveConstructAttack(att, def, a.profile, c, dr);
     else if (step && step.escapes) {
-      this.addLog(`${att.name}'s ${a.profile.name} misses ${def.name}.`, 'miss', att.index);
+      this.addLog(`${att.name}'s ${a.profile.name} misses ${def.name}.`, 'miss', att.index, { on: def.index, kind: 'miss', text: 'out of it' });
       if (a.profile.area) this.areaConstructHits(att, def, a.profile, a.hits);
     } else if (choice !== 'redirect') this.resolveAttack(att, def, a.profile, a.hits, dodging && !step, dr, step ? ro.dodge.reduction : 0);
     this.advance();
@@ -1168,12 +1154,12 @@ export class Game {
         const roll = this.rollHit(att, this.defense(att, def, dodging), hp, this.shot(att, def, hp));
         rollText = roll.text;
         if (!roll.hit) {
-          this.addLog(`${att.name}'s ${label} misses. ${rollText}`, 'miss', att.index);
+          this.addLog(`${att.name}'s ${label} misses. ${rollText}`, 'miss', att.index, { on: def.index, kind: 'miss', text: dodging ? 'dodged' : 'miss' });
           continue;
         }
       }
       if (prof.effect === 'disrupt') {
-        this.addLog(`${att.name}'s ${label} hits ${def.name}. ${rollText}`, 'hit', att.index);
+        this.addLog(`${att.name}'s ${label} hits ${def.name}. ${rollText}`, 'hit', att.index, { on: def.index, kind: 'break', text: 'sealed' });
         this.disrupt(def, prof);
         continue;
       }
@@ -1181,12 +1167,15 @@ export class Game {
       blockLeft -= res.blocked;
       const soaked = [res.absorbed ? `barrier soaks ${fmt(res.absorbed)}` : '', res.blocked ? `block soaks ${fmt(res.blocked)}` : ''].filter(Boolean);
       const soak = soaked.length ? ` (${soaked.join(', ')})` : '';
-      this.addLog(`${att.name}'s ${label} hits ${def.name} for ${res.dmg}${res.track === 'spirit' ? ' spirit' : ''}${soak}. ${rollText}`, 'hit', att.index);
+      this.addLog(`${att.name}'s ${label} hits ${def.name} for ${res.dmg}${res.track === 'spirit' ? ' spirit' : ''}${soak}. ${rollText}`, 'hit', att.index, this.hitFx(def, res));
       this.applyHit(def, res);
     }
-    // Area attacks also hit the defender's constructs in range (barriers only soak).
     if (prof.area && prof.effect !== 'disrupt') this.areaConstructHits(att, def, prof, hits);
     this.checkEnd();
+  }
+
+  hitFx(def, res) {
+    return res.dmg > 0 ? { on: def.index, kind: res.track === 'spirit' ? 'spirit' : 'hit', text: `−${res.dmg}` } : { on: def.index, kind: 'soak', text: 'soaked' };
   }
 
   applyHit(def, res) {
@@ -1195,7 +1184,7 @@ export class Game {
       b.hp -= res.absorbed;
       if (b.hp < 0.5) {
         def.constructs = def.constructs.filter((c) => c !== b);
-        this.addLog(`${def.name}'s ${b.name} shatters.`, 'warn', def.index);
+        this.addLog(`${def.name}'s ${b.name} shatters.`, 'warn', def.index, { on: def.index, kind: 'break', text: `${b.name} shatters` });
       }
     }
     def[res.track] -= res.dmg;
@@ -1209,7 +1198,7 @@ export class Game {
 
   breakStance(f, s, reason = 'is broken and drops') {
     this.dropStance(f, s.id);
-    this.addLog(`${f.name}'s ${s.name} ${reason}.`, 'warn', f.index);
+    this.addLog(`${f.name}'s ${s.name} ${reason}.`, 'warn', f.index, { on: f.index, kind: 'break', text: `${s.name} breaks` });
   }
 
   // However a stance comes down (dropped, broken, or out of madra), it can't be raised again
@@ -1232,14 +1221,14 @@ export class Game {
 
   damageConstruct(owner, c, amount, source, note = '') {
     c.hp -= amount;
-    this.addLog(`${source} hits ${owner.name}'s ${c.name} for ${fmt(amount)}${c.hp < 0.5 ? ' and destroys it' : ` (${fmt(c.hp)} HP left)`}.${note ? ` ${note}` : ''}`, 'hit', 1 - owner.index);
+    this.addLog(`${source} hits ${owner.name}'s ${c.name} for ${fmt(amount)}${c.hp < 0.5 ? ' and destroys it' : ` (${fmt(c.hp)} HP left)`}.${note ? ` ${note}` : ''}`, 'hit', 1 - owner.index,
+      { on: owner.index, kind: 'break', text: c.hp < 0.5 ? `${c.name} destroyed` : `${c.name} −${fmt(amount)}` });
     if (c.hp < 0.5) {
       owner.constructs = owner.constructs.filter((x) => x !== c);
     }
   }
 
-  // What a queued event would do to its target if it landed now: damage after reduction,
-  // chance to hit, and whether it breaks wind-ups or stances. Shown when hovering a wind-up.
+  // What a queued event would do to its target if it landed now. Shown when hovering a wind-up.
   describeEvent(e) {
     if (!e) return '';
     const f = this.fighters[e.actor];
@@ -1284,9 +1273,7 @@ export class Game {
     return `${dmg} to ${o.name} after reduction · ${roll}${breaks(each)}${out}`;
   }
 
-  // What a queued event would do to its target's bars if it landed now, as a projection like
-  // project() makes: damage after reduction (as if every hit lands) and a short note. Null for
-  // events that don't hit anyone (moves, stances, constructs forming).
+  // The same as a projection for the bars; null for events that don't hit anyone.
   projectEvent(id) {
     const e = this.events.find((x) => x.id === Number(id));
     if (!e) return null;
@@ -1339,12 +1326,10 @@ export class Game {
     return hit(this.hitResults(f, o, boosted, hits), boosted.area ? 'no roll' : `if ${hits > 1 ? 'all hit' : 'it hits'} (${pct(this.hitChance(f, o, boosted))}${hits > 1 ? ' each' : ''})`);
   }
 
-  // The same, for one of a fighter's wind-ups.
   describeWindup(w) {
     return this.describeEvent(this.events.find((e) => e.id === w.eventId));
   }
 
-  // The attack a wind-up will deliver, if it is one.
   windupProfile(w) {
     const ev = this.events.find((e) => e.id === w.eventId);
     return ev && ev.action.kind === 'attack' ? ev.action.profile : null;
@@ -1356,7 +1341,6 @@ export class Game {
   isEnforcedStrike(w) { const p = this.windupProfile(w); return !!p && p.dtype === 'physical' && p.madra > 0; }
 
   // Breaks wind-ups: all of them, or only the ones given (Madra Pulse picks the cheap ones).
-  // Plain strikes can't be broken; a broken enforced strike drops to a plain strike.
   interrupt(f, only = null) {
     const hit = (only || f.windups).filter((w) => !this.isPlainStrike(w));
     if (!hit.length) return;
@@ -1365,11 +1349,13 @@ export class Game {
       const frac = Math.max(0, (p.end - this.time) / (p.end - p.start));
       const kept = p.madra * frac;
       f.madra = Math.min(f.stats.pool, f.madra + kept);
+      // Madra that comes back was never spent, so it feeds nothing.
+      for (const w of f.windups) if (w !== p && w.boostPerMadra) w.boost = Math.max(0, w.boost - kept * w.boostPerMadra);
       const lost = `${fmt(p.madra - kept)} madra lost${kept > 0 ? `, ${fmt(kept)} kept` : ''}`;
       if (this.isEnforcedStrike(p)) {
         const ev = this.events.find((e) => e.id === p.eventId);
         ev.action.profile = { ...this.attackProfile(f, 'strike'), target: ev.action.profile.target || '' };
-        this.addLog(`${f.name}'s ${p.label} is broken down to a plain strike! ${lost}.`, 'warn', f.index);
+        this.addLog(`${f.name}'s ${p.label} is broken down to a plain strike! ${lost}.`, 'warn', f.index, { on: f.index, kind: 'break', text: `${p.label} broken` });
         p.label = ev.action.profile.name;
         p.madra = 0;
         p.boost = 0;
@@ -1378,7 +1364,7 @@ export class Game {
       }
       const ids = p.eventIds || [p.eventId];
       this.events = this.events.filter((e) => !ids.includes(e.id));
-      this.addLog(`${f.name}'s ${p.label} is interrupted! ${lost}.`, 'warn', f.index);
+      this.addLog(`${f.name}'s ${p.label} is interrupted! ${lost}.`, 'warn', f.index, { on: f.index, kind: 'break', text: `${p.label} broken`, evs: ids });
       cancelled = true;
     }
     f.windups = f.windups.filter((w) => !hit.includes(w) || this.isPlainStrike(w));
@@ -1401,6 +1387,7 @@ export class Game {
             this.spend(f, cost, this.path(f).selfBurn);
           }
         }
+        f.madra = Math.min(f.stats.pool, f.madra + R.REGEN * f.stats.pool * step);
       }
       this.time += step;
       remaining -= step;
@@ -1487,7 +1474,7 @@ export class Game {
     if (!profile0.target && !profile0.overhead) {
       const d = this.gap();
       if (!R.inReach(this.specOf(profile0), d)) {
-        this.addLog(`${f.name}'s ${profile0.name} lands short: ${o.name} is ${R.distText(d)} away.`, 'miss', f.index);
+        this.addLog(`${f.name}'s ${profile0.name} lands short: ${o.name} is ${R.distText(d)} away.`, 'miss', f.index, { on: o.index, kind: 'miss', text: 'out of reach' });
         return;
       }
       this.stepIn(f, o, profile0);
@@ -1552,7 +1539,6 @@ export class Game {
     return { ...prof, damage: prof.damage + boost };
   }
 
-  // An area attack lands: find its centre, then hit everything inside with a clear line from it.
   // The opponent gets to react if they're inside; constructs inside are hit either way.
   landArea(f, o, profile0, boost) {
     const l = this.areaLands(f, profile0, this.time);
@@ -1563,7 +1549,7 @@ export class Game {
     }
     const where = ` on ${this.shapeText(l.shape)}`;
     if (!l.ok) {
-      this.addLog(`${f.name}'s ${profile.name} lands${where}, but ${l.why}.`, 'miss', f.index);
+      this.addLog(`${f.name}'s ${profile.name} lands${where}, but ${l.why}.`, 'miss', f.index, { on: o.index, kind: 'miss', text: 'out of it' });
       this.areaConstructHits(f, o, profile, 1);
       this.checkEnd();
       return;
@@ -1574,7 +1560,7 @@ export class Game {
   resolveConstructAttack(att, owner, prof, c, block) {
     const roll = this.rollHit(att, CONSTRUCT_DEFENSE, prof, this.shot(att, owner, prof, c));
     if (!roll.hit) {
-      this.addLog(`${att.name}'s ${prof.name} misses ${owner.name}'s ${c.name}. ${roll.text}`, 'miss', att.index);
+      this.addLog(`${att.name}'s ${prof.name} misses ${owner.name}'s ${c.name}. ${roll.text}`, 'miss', att.index, { on: owner.index, kind: 'miss', text: 'miss' });
       return;
     }
     const total = Math.max(0, Math.round(this.constructDamage(prof) * prof.hits - block));
@@ -1592,7 +1578,7 @@ export class Game {
     this.addLog(`${f.name}'s ${b.name} builds: ${fmt(b.hp)} HP (piece ${n}/${of}).`, n === of ? '' : 'dim', f.index);
   }
 
-  // Offer or withdraw a draw. When both fighters are offering at once, the fight ends in a draw.
+  // When both fighters are offering at once, the fight ends in a draw.
   setDrawOffer(index, on) {
     if (this.result || this.drawOffers[index] === on) return;
     const f = this.fighters[index];
