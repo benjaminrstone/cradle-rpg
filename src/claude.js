@@ -4,8 +4,8 @@
 // asks the Claude API for each move; see claude_player.py) or from a chat (Claude runs the
 // scripts in tools/).
 import { fmt } from './engine.js';
-import { RANGES } from './rules.js';
-import { BANDS } from './arena.js';
+import { RANGES, RANGE_SEGS } from './rules.js';
+import { COVER_FROM, COVER_PENALTY, STAR_HEIGHT } from './arena.js';
 
 const state = { side: loadSide(), via: loadVia(), lastMoveId: null, takeOver: null, error: '', poll: null, post: null, api: null, statusFor: null };
 let getGame = () => null;
@@ -89,11 +89,7 @@ export function waitingPanel(game) {
     const att = game.fighters[a.attacker];
     incoming = `<div class="incoming theme-${att.theme}"><b>${att.name}'s ${a.profile.name}</b> is landing on ${f.name}${a.hits > 1 ? ` (${a.hits} hits)` : ''}.</div>`;
   }
-  if (p.kind === 'course') {
-    const after = game.fighters[p.after];
-    incoming = `<div class="incoming theme-${after.theme}">${after.name} has just acted: ${f.name} can change course.</div>`;
-  }
-  const what = p.kind === 'reaction' ? 'reaction' : p.kind === 'course' ? 'choice of course' : 'move';
+  const what = p.kind === 'reaction' ? 'reaction' : 'move';
   const api = state.via === 'api' ? state.api : null;
   // Through the API, the server says whether it can play and whether anything went wrong.
   const trouble = api && (api.problem || (!api.thinking && api.error));
@@ -150,7 +146,7 @@ function renderMind(game) {
   const f = game.fighters[state.side];
   const busy = api.thinking && claudeToAct(game);
   document.getElementById('claude-mind-count').textContent = busy ? 'thinking…' : thoughts.length ? `${thoughts.length} recent` : '';
-  const what = { turn: 'turn', reaction: 'reaction', opportunity: 'opportunity', course: 'course' };
+  const what = { turn: 'turn', reaction: 'reaction', opportunity: 'opportunity' };
   const rows = thoughts.slice().reverse().map((t) => `
     <div class="thought">
       <div class="th-head">t=${t.time == null ? '?' : fmt(t.time)} · ${what[t.kind] || 'decision'} → <b>${esc(t.move)}</b></div>
@@ -244,10 +240,9 @@ async function pollMove() {
     why = whyNot(game, a);
     if (why) break;
     try {
-      if (game.prompt.kind === 'reaction') game.react(a.key, a.amount || 0, a.walk || 'keep');
+      if (game.prompt.kind === 'reaction') game.react(a.key, a.amount || 0);
       else if (game.prompt.kind === 'opportunity') game.opportunity(a.key);
-      else if (game.prompt.kind === 'course') game.course(courseOf(a));
-      else if (game.prompt.kind === 'turn') game.act(a.key, a.amount || 0, a.target || '', a.walk || 'keep');
+      else if (game.prompt.kind === 'turn') game.act(a.key, a.amount || 0, a.target || '');
     } catch (e) {
       why = `${a.key}: ${e.message}`;
       break;
@@ -255,41 +250,28 @@ async function pollMove() {
   }
   const stuck = !onlyDraw && !game.result && decisionKey(game) === before;
   state.error = stuck
-    ? `Claude's move (${(move.actions || []).map((a) => a.key + (a.amount ? ' ' + a.amount : '') + (a.target ? ' @' + a.target : '') + (a.walk && a.walk !== 'keep' ? ' ~' + a.walk : '')).join(', ')}) wasn't valid${why ? `: ${why}` : ''}. Waiting for another.`
+    ? `Claude's move (${(move.actions || []).map((a) => a.key + (a.amount ? ' ' + a.amount : '') + (a.target ? ' @' + a.target : '')).join(', ')}) wasn't valid${why ? `: ${why}` : ''}. Waiting for another.`
     : '';
   rerender();
 }
 
 const REACTIONS = ['take', 'dodge', 'block', 'dodgeBlock', 'redirect'];
 
-// A change-of-course answer: "keep", or "course" with a walk (a walk on its own works too).
-function courseOf(a) {
-  if (a.key === 'keep') return 'keep';
-  return a.key === 'course' ? a.walk || 'keep' : a.walk || a.key;
-}
-
 // Why an action can't be taken right now, or '' if it can.
 function whyNot(game, a) {
-  const walkWhy = (f) => {
-    if (!a.walk || a.walk === 'keep') return '';
-    const r = game.walkOrder(f, a.walk);
-    return r.error ? `walk ${a.walk}: ${r.error}` : '';
-  };
-  if (game.prompt.kind === 'reaction') return REACTIONS.includes(a.key) ? walkWhy(game.current()) : `"${a.key}" isn't a reaction`;
+  if (game.prompt.kind === 'reaction') return REACTIONS.includes(a.key) ? '' : `"${a.key}" isn't a reaction`;
   if (game.prompt.kind === 'opportunity') return a.key === 'strike' || a.key === 'let' ? '' : 'the choices are strike or let';
-  if (game.prompt.kind === 'course') {
-    const c = game.coursePreview(courseOf(a));
-    return c && c.enabled ? '' : `course: ${(c && c.reason) || 'not a course'}`;
-  }
   if (game.prompt.kind !== 'turn') return '';
   const cur = game.current();
   if (!game.turnOptions(cur).some((o) => o.key === a.key)) return `there's no option "${a.key}"`;
-  const pv = game.preview(cur, a.key, a.amount || 0, a.target || '', a.walk || 'keep');
+  const pv = game.preview(cur, a.key, a.amount || 0, a.target || '');
   return pv.enabled ? '' : `${a.key}: ${pv.reason || 'not available'}`;
 }
 
 const r1 = (n) => Math.round(n * 10) / 10;
-const pt = (p) => ({ x: r1(p.x), y: r1(p.y) });
+// Segments are numbered from 1 for players.
+const seg = (s) => s + 1;
+const span = (sh) => ({ from: seg(sh.lo), to: seg(sh.hi) });
 
 function snapshot(game) {
   const p = game.prompt;
@@ -310,17 +292,14 @@ function snapshot(game) {
     stances: game.activeStances(f).map((d) => ({ name: d.name, buildUp: game.buildUp(f, d), nextBuildUp: d.buildUp ? r1(game.nextBuildUp(f, d)) : null, upkeep: r1(game.upkeepRate(f, d)) })),
     windups: f.windups.map((w) => {
       const prof = game.windupProfile(w);
-      const sh = prof && (prof.radius != null || prof.shape) ? game.areaShape(f, prof, w.end) : null;
-      const area = sh && (sh.shape === 'line'
-        ? { shape: 'line', from: pt(sh.from), to: pt(sh.to), width: sh.width, zone: !!prof.zone }
-        : { shape: 'circle', centre: pt(sh.centre), radius: r1(sh.radius), aim: prof.aim, zone: !!prof.zone });
+      const sh = prof && prof.shape ? game.areaShape(f, prof, w.end) : null;
+      const area = sh && { ...span(sh), shape: sh.shape, aim: prof.aim, fills: !!sh.fills, zone: !!prof.zone };
       return { label: w.label, madra: w.madra, lands: r1(w.end), boost: r1(w.boost || 0), area };
     }),
-    at: pt(game.pos(f)),
-    zones: (f.zones || []).map((z) => ({ name: z.name, until: r1(z.until), slow: r1(z.slow || 0), shape: z.shape.shape === 'line' ? { from: pt(z.shape.from), to: pt(z.shape.to), width: z.shape.width } : { centre: pt(z.shape.centre), radius: r1(z.shape.radius) } })),
-    walk: f.walk && { course: game.walkText(f), to: f.walk.to ? pt(f.walk.to) : null, arrives: f.walk.to ? r1(game.arrival(f, 20) ?? -1) : null, pace: game.paceText(game.paceAt(f, game.time)) },
-    flight: f.flight && { to: pt(f.flight.to), lands: r1(f.flight.end) },
-    closingIn: f.pending ? { givesUp: r1(f.pending.giveUp) } : null,
+    segment: seg(f.seg),
+    inCover: game.covered(game.opponent(f), f),
+    zones: (f.zones || []).map((z) => ({ name: z.name, until: r1(z.until), slow: r1(z.slow || 0), ...span(z.shape) })),
+    moving: f.moving && { to: seg(f.moving.to), arrives: r1(f.moving.end), flight: f.moving.flight },
   }));
 
   let options = null;
@@ -329,11 +308,12 @@ function snapshot(game) {
     options = game.turnOptions(cur).map((o) => {
       const amount = o.slider ? o.slider.initial : 0;
       const pv = game.preview(cur, o.key, amount);
-      // Moves need a destination: show where heading straight toward or away would take you.
-      // Areas set at a point need a centre: show putting it on the opponent.
-      const ways = o.point ? Object.fromEntries((o.point.area ? ['them'] : ['toward', 'away']).map((w) => {
+      // Moves and Launch need a destination: show each direction. Areas set at a point need a
+      // centre, and beams a direction: show aiming at the opponent.
+      const tries = !o.point ? [] : o.point.line ? ['them', 'left', 'right'] : o.point.area ? ['them'] : ['toward', 'away', 'left', 'right'];
+      const ways = o.point ? Object.fromEntries(tries.map((w) => {
         const wp = game.preview(cur, o.key, amount, w);
-        return [w, { enabled: wp.enabled, reason: wp.reason, preview: wp.lines.filter(Boolean) }];
+        return [w, { enabled: wp.enabled, reason: wp.reason, warning: wp.warning || null, preview: wp.lines.filter(Boolean) }];
       })) : null;
       return {
         key: o.key,
@@ -344,7 +324,7 @@ function snapshot(game) {
         reason: pv.reason,
         warning: pv.warning || null,
         preview: pv.lines.filter(Boolean),
-        point: o.point ? { reach: o.point.reach, area: !!o.point.area, ways } : null,
+        point: o.point ? { reach: o.point.reach ?? null, area: !!o.point.area, line: !!o.point.line, ways } : null,
       };
     });
   }
@@ -357,7 +337,7 @@ function snapshot(game) {
       take: { chance: r1(ro.take.chance), damageEach: ro.take.damageText },
       dodge: {
         available: ro.dodge.available, chance: r1(ro.dodge.chance), bonus: ro.dodge.bonus, delay: r1(ro.dodge.delay),
-        sidestep: ro.dodge.sidestep && { metres: r1(ro.dodge.sidestep.metres), escapes: ro.dodge.sidestep.escapes },
+        step: ro.dodge.step && { escapes: ro.dodge.step.escapes, to: ro.dodge.step.to == null ? null : seg(ro.dodge.step.to), reduction: r1(ro.dodge.reduction) },
       },
       block: { maxMadra: ro.block.maxBase, soakPerMadra: ro.block.soakPerMadra, zeroAt: ro.block.zeroAt, delay: ro.block.delay },
       redirect: ro.redirect,
@@ -366,23 +346,6 @@ function snapshot(game) {
       pulse: a.profile.effect === 'pulse'
         ? { madra: a.profile.madra, breaks: game.reactionOutcome('take').pulse.targets.map((x) => ({ name: x.name, cost: r1(x.cost) })) }
         : null,
-    };
-  }
-
-  let course = null;
-  if (p && p.kind === 'course') {
-    const f = game.fighters[p.fighter];
-    const after = game.fighters[p.after];
-    const ways = Object.fromEntries(['keep', 'toward', 'away', 'stop'].map((w) => {
-      const c = game.coursePreview(w);
-      return [w, { enabled: c.enabled, reason: c.reason, preview: c.lines }];
-    }));
-    course = {
-      after: after.name,
-      did: game.log.filter((l) => l.who === after.index && Math.abs(l.time - game.time) < 1e-9).map((l) => l.text),
-      now: f.walk ? `walking ${game.walkText(f)}` : 'standing',
-      delay: r1(game.courseDelay(f)),
-      ways,
     };
   }
 
@@ -404,16 +367,18 @@ function snapshot(game) {
     error: state.error,
     time: r1(game.time),
     range: RANGES[game.band()],
-    gap: r1(game.gap()),
-    lineBlockedBy: game.sight(game.pos(game.fighters[0]), game.pos(game.fighters[1])).blockedBy?.name || null,
-    arena: { name: game.arena.name, width: game.arena.width, height: game.arena.height, bands: { closeUpTo: BANDS[0], midUpTo: BANDS[1] }, obstacles: game.arena.obstacles.map((o) => ({ name: o.name, x: o.x, y: o.y, w: o.w, h: o.h })) },
+    gap: game.gap(),
+    arena: {
+      name: game.arena.name, segments: game.arena.segments, cover: game.arena.cover.map(seg),
+      bands: { midUpTo: RANGE_SEGS[1], farUpTo: RANGE_SEGS[2] },
+      coverFrom: COVER_FROM, coverPenalty: COVER_PENALTY, starHeight: STAR_HEIGHT,
+    },
     prompt: p && { kind: p.kind, fighter: p.fighter != null ? game.fighters[p.fighter].name : null },
     result: game.result && (game.result.draw ? 'draw' : `${game.fighters[game.result.winner].name} wins`),
     fighters,
     options,
     reaction,
     opportunity,
-    course,
     queue: game.upcoming().slice(0, 8).map((i) => ({ time: r1(i.time), label: i.label })),
     log: game.log.slice(-14).map((l) => `t=${fmt(l.time)} ${l.text}`),
   };

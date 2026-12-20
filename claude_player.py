@@ -41,6 +41,10 @@ def pct(p):
     return f"{round(p * 100)}%"
 
 
+def span_text(a):
+    return f"segment {a['from']}" if a["from"] == a["to"] else f"segments {a['from']}-{a['to']}"
+
+
 def fighter_line(f):
     lines = [
         f"{f['name']} ({f['path']}): health {f['health']}/{f['maxHealth']}, spirit {f['spirit']}/{f['maxSpirit']}, "
@@ -56,44 +60,39 @@ def fighter_line(f):
     for p in f.get("windups", []):
         boost = f", boosted +{p['boost']}" if p.get("boost") else ""
         area = p.get("area")
-        if not area:
-            where = ""
-        elif area.get("shape") == "line":
-            where = f", a {area['width']} m beam from ({area['from']['x']}, {area['from']['y']}) to ({area['to']['x']}, {area['to']['y']})"
-        else:
-            where = f", area {area['radius']} m around ({area['centre']['x']}, {area['centre']['y']}) [{area.get('aim')}]"
-        if area and area.get("zone"):
-            where += ", a zone that stays and pulses"
+        where = ""
+        if area:
+            kind = "a beam" if area.get("shape") == "line" else "an area that fills (cover doesn't help)" if area.get("fills") else "a burst"
+            aim = ", centred on them when it lands" if area.get("aim") == "self" else ""
+            where = f", {kind} over {span_text(area)}{aim}"
+            if area.get("zone"):
+                where += ", a zone that stays and pulses"
         lines.append(f"    winding up: {p['label']} ({p['madra']} madra{boost}{where}), lands t={p['lands']}")
     for z in f.get("zones", []):
-        sh = z["shape"]
-        where = f"beam ({sh['from']['x']}, {sh['from']['y']})-({sh['to']['x']}, {sh['to']['y']})" if "from" in sh else f"{sh['radius']} m around ({sh['centre']['x']}, {sh['centre']['y']})"
-        lines.append(f"    zone: {z['name']}, {where}, until t={z['until']}" + (f", slows {round(z['slow'] * 100)}% inside" if z.get("slow") else ""))
-    if f.get("at"):
-        lines.append(f"    at ({f['at']['x']}, {f['at']['y']})")
-    w = f.get("walk")
-    if w:
-        arr = f", arrives t={w['arrives']}" if w.get("arrives") not in (None, -1) else ""
-        lines.append(f"    walking {w['course']} at {w['pace']} pace{arr}")
-    if f.get("flight"):
-        to = f["flight"]["to"]
-        lines.append(f"    flying to ({to['x']}, {to['y']}), lands t={f['flight']['lands']}")
-    if f.get("closingIn"):
-        lines.append(f"    closing in to strike: it starts once it would land in reach (gives up t={f['closingIn']['givesUp']})")
+        lines.append(f"    zone: {z['name']} over {span_text(z)}, until t={z['until']}" + (f", slows {round(z['slow'] * 100)}% inside" if z.get("slow") else ""))
+    if f.get("segment") is not None:
+        lines.append(f"    in segment {f['segment']}" + (" (in cover from the opponent)" if f.get("inCover") else ""))
+    m = f.get("moving")
+    if m:
+        lines.append(f"    {'flying' if m.get('flight') else 'moving'} to segment {m['to']}, there at t={m['arrives']} (in segment {f.get('segment')} until then)")
     return "\n".join(lines)
 
 
 def describe(s, served_version=None):
     """The board as text. Pass served_version to warn when the app tab runs older code."""
-    out = [f"=== t={s['time']}  range {s['range']} ({s.get('gap', '?')} m)  decision {s['decision']}  (Claude plays {s['claudeSide']}) ==="]
+    gap = s.get("gap")
+    apart = "sharing a segment" if gap == 0 else f"{gap} segment{'' if gap == 1 else 's'} apart"
+    out = [f"=== t={s['time']}  range {s['range']} ({apart})  decision {s['decision']}  (Claude plays {s['claudeSide']}) ==="]
     ar = s.get("arena")
     if ar:
         bd = ar.get("bands") or {}
-        b = [bd.get("closeUpTo", 2), bd.get("midUpTo", 14)]
-        obs = ", ".join(f"{o['name']} x {o['x']}-{o['x'] + o['w']}, y {o['y']}-{o['y'] + o['h']}" for o in ar["obstacles"])
-        out.append(f"Arena {ar['name']}: {ar['width']} x {ar['height']} m (x right, y down). Close up to {b[0]} m, Mid up to {b[1]} m, Far beyond. Obstacles: {obs}")
-        if s.get("lineBlockedBy"):
-            out.append(f"The line between the fighters is blocked by a {s['lineBlockedBy']}: attacks can't land through it.")
+        cover = ", ".join(str(c) for c in ar.get("cover", []))
+        out.append(
+            f"Arena {ar['name']}: a strip of segments 1-{ar['segments']} in a row, a wall at each end. Close is the same segment, "
+            f"Mid up to {bd.get('midUpTo', 2)} segments away, Far up to {bd.get('farUpTo', 5)}. Cover in segments {cover}: whoever stands there takes "
+            f"-{ar.get('coverPenalty', 2)} to be hit from {ar.get('coverFrom', 2)}+ segments away, and bursts and beams from that far don't reach them. "
+            f"Crown stars count as {ar.get('starHeight', 3)} segments further away."
+        )
     if served_version is not None and s.get("codeVersion") != served_version:
         out.append("WARNING: the app tab is running old code; ask the user to reload (Ctrl+Shift+R).")
     if s.get("result"):
@@ -119,20 +118,23 @@ def describe(s, served_version=None):
                 slider = f" [{sl['label']} {sl['min']}-{sl['max']}, preview at {sl['previewAt']}]"
             status = f"  (unavailable: {o['reason']})" if not o["enabled"] else f"  (warning: {o['warning']})" if o.get("warning") else ""
             if o.get("point") and not o["enabled"]:
-                status = "  (give it a centre)" if o["point"].get("area") else "  (give it a destination)"
+                status = "  (give it a direction)" if o["point"].get("line") else "  (give it a centre segment)" if o["point"].get("area") else "  (give it a destination)"
             out.append(f"  {o['key']}: {o['label']}{slider}{status}")
             if o.get("targets"):
                 out.append("      can target: " + ", ".join(f"@{t['id']} {t['label']}" for t in o["targets"]))
             for line in o["preview"]:
                 out.append(f"      {line}")
             if o.get("point"):
-                if o["point"].get("area"):
-                    out.append(f"      aim: @x:y (e.g. {o['key']} @20:12), or @them: the centre of a circle, or the direction of a beam")
+                if o["point"].get("line"):
+                    out.append(f"      direction: @left, @right, or @them (toward the opponent), e.g. {o['key']} @them")
+                elif o["point"].get("area"):
+                    out.append(f"      centre: a segment number (e.g. {o['key']} @6), or @them for the opponent's segment now")
                 else:
-                    out.append(f"      destination: @x:y (e.g. {o['key']} @12:8), or @toward / @away")
+                    out.append(f"      destination: @toward, @away, @left, @right, or a segment number (e.g. {o['key']} @4)")
                 for way, w in (o["point"].get("ways") or {}).items():
                     status = "" if w["enabled"] else f" (unavailable: {w['reason']})"
-                    out.append(f"      @{way}{status}: " + " / ".join(w["preview"][:2]))
+                    warn = f" (warning: {w['warning']})" if w.get("warning") else ""
+                    out.append(f"      @{way}{status}{warn}: " + " / ".join(w["preview"][:3]))
     if s.get("reaction"):
         r = s["reaction"]
         a = r["attack"]
@@ -150,33 +152,27 @@ def describe(s, served_version=None):
         out.append(f"  take: {pct(r['take']['chance'])} to hit, {r['take']['damageEach']} damage after reduction (and any barrier)")
         d = r["dodge"]
         if d.get("available") is not False:
-            st = d.get("sidestep")
-            out.append(
-                f"  dodge: sidestep {st['metres']} m, {'gets you out of it' if st['escapes'] else 'still inside'}; next turn +{d['delay']}" if st
-                else f"  dodge: {pct(d['chance'])} to hit on every hit (+{d['bonus']} Defense), next turn +{d['delay']}"
-            )
+            st = d.get("step")
+            if st and st.get("escapes"):
+                out.append(f"  dodge: you're on its edge, so you step out of it into segment {st['to']} and it misses; next turn +{d['delay']}")
+            elif st:
+                out.append(f"  dodge: no way out of it from here, so it only cuts the damage by {pct(st['reduction'])}; next turn +{d['delay']}")
+            else:
+                out.append(f"  dodge: {pct(d['chance'])} to hit on every hit (+{d['bonus']} Defense), next turn +{d['delay']}")
         b = r["block"]
         out.append(
             f"  block N: costs N madra and soaks {b['soakPerMadra']}N damage in all, across every hit (N up to {b['maxMadra']}; {b['zeroAt']} soaks everything), next turn +{b['delay']}"
         )
-        out.append("  dodgeBlock N: both at once (the dodge's effect and time, plus the block; a sidestep that gets you out saves the block)")
+        out.append("  dodgeBlock N: both at once (the dodge's effect and time, plus the block; a step that gets you out saves the block)")
         if r.get("effect") == "disrupt":
             out.append("  (no damage: if it hits, it breaks your wind-ups and stances)")
         rd = r.get("redirect") or {}
         if rd.get("shown"):
             out.append(f"  redirect: throw it back for {rd['cost']} madra" + ("" if rd.get("available") else " (not enough madra)"))
-    if s.get("course"):
-        c = s["course"]
-        out.append(f"{c['after']} has just acted: {' '.join(c['did']) or '(see the log)'}")
-        out.append(f"You can change course (you're {c['now']}): changing it pushes your next turn {c['delay']} later. Answer with key keep, or key course and a walk.")
-        for way, w in c["ways"].items():
-            status = "" if w["enabled"] else f" (unavailable: {w['reason']})"
-            out.append(f"  {way}{status}: " + " / ".join(w["preview"]))
-        out.append('  or any spot as walk "x:y"')
     if s.get("opportunity"):
         op = s["opportunity"]
         st = op["strike"]
-        out.append(f"{op['mover']} is walking out of Close range. Strike as they go? Lands at once: {pct(st['chance'])} to hit, {st['damage']} damage;"
+        out.append(f"{op['mover']} is moving out of the segment you share. Strike as they go? Lands at once: {pct(st['chance'])} to hit, {st['damage']} damage;"
                    f" your next turn comes {st['delay']} later{' (breaks their wind-ups)' if st['interrupts'] else ''}.")
         out.append("  strike / let")
     return "\n".join(out)
@@ -187,15 +183,14 @@ def describe(s, served_version=None):
 
 INSTRUCTIONS = """You are playing Cradle Duel, a dueling game set in Will Wight's Cradle, against a human. You control one fighter; play to win.
 
-Each time your fighter has a decision, you get the board as text: both fighters, the shared initiative queue, the recent log, and what you're deciding: your options (on your turn), an incoming attack (a reaction), a chance to change course after the opponent acts, or a chance to strike an opponent leaving Close range. The numbers on the board and in each option's preview come from the game itself; trust them over anything in the design docs below. The docs explain the rules and the thinking behind them.
+Each time your fighter has a decision, you get the board as text: both fighters, the shared initiative queue, the recent log, and what you're deciding: your options (on your turn), an incoming attack (a reaction), or a chance to strike an opponent who moves out of the segment you share. The numbers on the board and in each option's preview come from the game itself; trust them over anything in the design docs below. The docs explain the rules and the thinking behind them.
 
-Answer every decision by calling make_move once. Each action has a key, an amount, a target and a walk:
+Answer every decision by calling make_move once. Each action has a key, an amount and a target:
 - On your turn, the key is an option key from the Options list. amount is the slider value (e.g. madra to commit) when the option has a slider, else 0.
-- target is for options that need one, and is what follows "@" on the board without the "@": a construct id ("c12"), a spot on the arena as "x:y" in metres ("12.5:8"), "toward" / "away" for moves, or "them" to aim an area at the opponent (a circle's centre, or a beam's direction). Leave it "" when there's nothing to aim.
-- walk is where to walk alongside the action, since walking goes on while you do anything else: "keep" (your current course), "stop", "toward" (follow the opponent, stopping 1.5 m away), "away", or a spot "x:y". Each option's preview assumes "keep". For the move option, the destination can go in target or walk. A strike chosen out of reach follows the opponent and starts once it would land in reach.
-- In a reaction, the key is take, dodge, block (amount N), dodgeBlock (amount N), or redirect when it's shown; walk can change course at the same time (it pushes your next turn later).
-- When the opponent has just acted, you may change course: key "keep", or key "course" with the new walk.
-- When the opponent walks out of Close range, you get the chance to strike as they go: the key is strike or let.
+- target is for options that need one, and is what follows "@" on the board without the "@": a construct id ("c12"); for move and Launch, "toward", "away", "left", "right" or a segment number ("4"); for an area set at a point, its centre segment number or "them"; for a beam, "left", "right" or "them". Leave it "" when there's nothing to aim.
+- Moving is its own action: the move option takes you one segment, and you are there when it finishes. Techniques don't move you. A strike reaches your own segment or the next one, and from the next one it carries you into the opponent's segment as it lands.
+- In a reaction, the key is take, dodge, block (amount N), dodgeBlock (amount N), or redirect when it's shown.
+- When the opponent moves out of a segment you share, you get the chance to strike as they go: the key is strike or let.
 - You can send several actions in order, e.g. dropping a stance ("drop:burningCloak") and then striking.
 - offerDraw or withdrawDraw can go alongside any move. A draw happens only when both sides offer.
 
@@ -220,12 +215,11 @@ MOVE_TOOL = {
                 "items": {
                     "type": "object",
                     "additionalProperties": False,
-                    "required": ["key", "amount", "target", "walk"],
+                    "required": ["key", "amount", "target"],
                     "properties": {
-                        "key": {"type": "string", "description": "An option key, a reaction (take, dodge, block, dodgeBlock, redirect), keep or course, strike or let, offerDraw or withdrawDraw."},
+                        "key": {"type": "string", "description": "An option key, a reaction (take, dodge, block, dodgeBlock, redirect), strike or let, offerDraw or withdrawDraw."},
                         "amount": {"type": "number", "description": "Slider value or block size; 0 when there is none."},
-                        "target": {"type": "string", "description": "Construct id, \"x:y\", toward, away, them, or \"\"."},
-                        "walk": {"type": "string", "description": "Where to walk alongside: keep, stop, toward, away, or \"x:y\"."},
+                        "target": {"type": "string", "description": "Construct id, toward, away, left, right, them, a segment number, or \"\"."},
                     },
                 },
             },

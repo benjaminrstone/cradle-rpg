@@ -15,19 +15,21 @@ const DTYPE = pick('dtype', 'Damage type', [['technique', 'Technique'], ['spirit
 const RANGE_OPTS = [[0, 'Close'], [1, 'Mid'], [2, 'Far']];
 const MIN_R = (def = 0) => pick('minRange', 'Closest range', RANGE_OPTS, def);
 const MAX_R = (def = 1) => pick('maxRange', 'Farthest range', RANGE_OPTS, def);
-// Area attacks: where the circle goes, and how big it is.
+// Area attacks: where the area goes, and how many segments it covers.
+const GROW = (def) => num('growEvery', 'One segment more per this much madra (0: fixed)', 0, 20, 1, def);
 const AREA_KNOBS = [
-  pick('aim', 'Aim', [['self', 'Around you'], ['set', 'Set at a point']], 'self'),
-  num('radius', 'Radius (m)', 1, 8, 0.5, 4),
-  num('radiusPerMadra', 'Radius per madra (m)', 0, 1, 0.05, 0.5),
+  pick('aim', 'Aim', [['self', 'Around you'], ['set', 'Set on a segment']], 'self'),
+  num('spread', 'Segments each side', 0, 3, 1, 1),
+  GROW(8),
   bool('fills', 'Fills its area (cover doesn\u2019t help)'),
 ];
-const areaFields = (k) => ({ aim: k.aim === 'set' ? 'set' : undefined, radius: k.radius, radiusPerMadra: k.radiusPerMadra, fills: k.fills || undefined });
+const areaFields = (k) => ({ aim: k.aim === 'set' ? 'set' : undefined, spread: k.spread, growEvery: k.growEvery || undefined, fills: k.fills || undefined });
+const segs = (n) => `${n} segment${n === 1 ? '' : 's'}`;
 const areaText = (k) => {
-  const size = `${k.radius} m${k.radiusPerMadra ? ` + ${k.radiusPerMadra} m per madra` : ''}`;
-  const cover = k.fills ? ', behind cover too' : ' that it reaches in a straight line';
-  if (k.aim === 'set') return `set at a spot you pick, ${span(k.minRange, k.maxRange)} from you and in sight: everything within ${size} of it (up to 14 m)${cover}, wherever anyone moves`;
-  return `centred on you: everything within ${size} of you (up to 14 m)${cover}`;
+  const size = `${k.spread ? `and ${segs(k.spread)} each side` : 'only'}${k.growEvery ? `, one more per ${k.growEvery} madra (up to 3 each side)` : ''}`;
+  const cover = k.fills ? ', in cover or not' : ', but not someone in cover 2 or more segments from its centre';
+  if (k.aim === 'set') return `set on a segment you pick, ${span(k.minRange, k.maxRange)} from you: everything in that segment ${size}${cover}, wherever anyone moves`;
+  return `centred on you: everything in your segment ${size}${cover}`;
 };
 
 // Each template: what it is, its knobs, and how knobs become technique fields and a description.
@@ -46,9 +48,9 @@ export const TEMPLATES = {
   },
   line: {
     label: 'Line (beam)', type: 'Striker',
-    knobs: [DTYPE, num('effMult', 'Damage ×', 0.6, 1.4, 0.05, 1), num('length', 'Length (m)', 2, 12, 1, 6), num('lengthPerMadra', 'Length per madra (m)', 0, 2, 0.25, 1), num('width', 'Width (m)', 0.5, 4, 0.25, 1.5)],
-    make: (k) => ({ kind: 'attack', divisor: 4, area: true, shape: 'line', dtype: k.dtype === 'spiritual' ? 'spiritual' : undefined, effMult: k.effMult, length: k.length, lengthPerMadra: k.lengthPerMadra, width: k.width, ranges: [0, 1, 2] }),
-    describe: (k) => `A straight beam from you toward a point you pick: ${k.length} m${k.lengthPerMadra ? ` + ${k.lengthPerMadra} m per madra` : ''} long (up to 24 m), ${k.width} m wide, stopping at the first obstacle. No roll: it hits everything in its path${k.effMult !== 1 ? `, ${k.effMult}× damage` : ''}${k.dtype === 'spiritual' ? ', spiritual damage' : ''}; wind-up madra ÷ 4.`,
+    knobs: [DTYPE, num('effMult', 'Damage ×', 0.6, 1.4, 0.05, 1), num('beam', 'Segments past yours', 1, 6, 1, 1), GROW(4)],
+    make: (k) => ({ kind: 'attack', divisor: 4, area: true, shape: 'line', dtype: k.dtype === 'spiritual' ? 'spiritual' : undefined, effMult: k.effMult, length: k.beam, growEvery: k.growEvery || undefined, ranges: [0, 1, 2] }),
+    describe: (k) => `A straight beam from your segment, left or right: it reaches ${segs(k.beam)} past yours${k.growEvery ? `, one more per ${k.growEvery} madra (up to 6)` : ''}. No roll: it hits everything in its path, but not someone in cover 2 or more segments from you${k.effMult !== 1 ? `, ${k.effMult}× damage` : ''}${k.dtype === 'spiritual' ? ', spiritual damage' : ''}; wind-up madra ÷ 4.`,
   },
   zone: {
     label: 'Zone (lingering Ruler field)', type: 'Ruler',
@@ -61,7 +63,7 @@ export const TEMPLATES = {
     label: 'Empowered strike', type: 'Enforcer',
     knobs: [num('effMult', 'Damage ×', 0.6, 1.4, 0.05, 1), num('toHit', 'To hit', -2, 2, 1, 0)],
     make: (k) => ({ kind: 'attack', divisor: 3, dtype: 'physical', base: 10, physical: true, weaponBonus: true, ranges: [0], bestRange: 0, effMult: k.effMult, toHit: k.toHit }),
-    describe: (k) => `A physical blow powered by madra: 10 + weapon + madra × efficiency${k.effMult !== 1 ? ` (× ${k.effMult})` : ''}${k.toHit ? `, ${k.toHit > 0 ? '+' : ''}${k.toHit} to hit` : ''}. Close range only; if broken, it still lands as a plain strike.`,
+    describe: (k) => `A physical blow powered by madra: 10 + weapon + madra × efficiency${k.effMult !== 1 ? ` (× ${k.effMult})` : ''}${k.toHit ? `, ${k.toHit > 0 ? '+' : ''}${k.toHit} to hit` : ''}. Your own segment, or the next one (you step in as it lands); if broken, it still lands as a plain strike.`,
   },
   ruler: {
     label: 'Ruler technique', type: 'Ruler',
@@ -116,13 +118,13 @@ export const TEMPLATES = {
     label: 'Launch (movement)', type: 'Forger',
     knobs: [num('fixedCost', 'Madra', 2, 8, 1, 4), num('recovery', 'Next turn after landing', 0.5, 2, 0.5, 1)],
     make: (k) => ({ kind: 'launch', fixedCost: k.fixedCost, travel: 0.5, recovery: k.recovery }),
-    describe: (k) => `Flings you up to 7 m in a straight line in 0.5 ticks for ${k.fixedCost} madra; your next turn comes ${k.recovery} tick${k.recovery === 1 ? '' : 's'} after you land.`,
+    describe: (k) => `Flings you up to 2 segments in 0.5 ticks for ${k.fixedCost} madra, too fast to be struck as you leave; your next turn comes ${k.recovery} tick${k.recovery === 1 ? '' : 's'} after you land.`,
   },
   pulse: {
     label: 'Madra pulse', type: 'Striker / Ruler',
     knobs: [num('divisor', 'Wind-up: madra ÷', 4, 8, 1, 6)],
     make: (k) => ({ kind: 'pulse', divisor: k.divisor, minMadra: 2, area: true, ranges: [0] }),
-    describe: (k) => `At Close range, cancels the opponent's wind-ups, stances and constructs that cost at most half the madra put in (wind-up madra ÷ ${k.divisor}). They can block it. No damage, no roll.`,
+    describe: (k) => `In your own segment, cancels the opponent's wind-ups, stances and constructs that cost at most half the madra put in (wind-up madra ÷ ${k.divisor}). They can block it. No damage, no roll.`,
   },
 };
 

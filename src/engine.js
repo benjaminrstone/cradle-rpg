@@ -10,10 +10,6 @@ import { PLANS, TURN } from './plans.js';
 
 const EPS = 1e-9;
 const { STAR, CONSTRUCT_DEFENSE } = R;
-// The movement forecast steps this many ticks at a time, at most this many steps ahead.
-const DT = 0.05;
-const MAX_SAMPLES = 1200;
-const lerp = (a, b, u) => (u <= 0 ? a : { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
 
 export class Game {
   constructor(defs, rng = Math.random) {
@@ -28,8 +24,6 @@ export class Game {
     this.decision = 0; // counts every new decision point, so outside moves can't be applied twice
     this.drawOffers = [false, false]; // the fight ends in a draw when both fighters are offering one
     this.history = [];                // turns taken and events resolved, for the whole-fight queue view
-    this.fc = null;                   // the movement forecast (see positions), not saved
-    this.hypo = null;                 // a turn choice being previewed, for the forecast
     this.fighters = defs.map((d, i) => ({
       ...d,
       stats: { ...d.stats },
@@ -41,62 +35,32 @@ export class Game {
       stances: {},        // id -> { raisedAt }
       lockedUntil: {},    // id -> time a dropped stance can be raised again
       windups: [],        // own wind-ups in progress; a hit over the threshold breaks them all
-      pos: { ...this.arena.starts[i] }, // where the fighter stands now
-      walk: null,         // course: null (standing), { to } (a spot) or { follow: true } (toward the opponent)
-      flight: null,       // a Launch in the air: { start, end, from, to }
-      pending: null,      // a strike waiting until it would land in reach: { prof, w, delay, giveUp }
+      seg: this.arena.starts[i], // the segment of the strip the fighter stands in
+      moving: null,       // a Move or Launch under way: { start, end, from, to, flight }
       constructs: [],     // Forged constructs: { id, kind, name, hp, maxHp, madra? }
       zones: [],          // areas this fighter has left lingering on the field (see zones)
       seen: [],           // technique ids this fighter has used, so the opponent can look them up
     }));
-    this.addLog(`The fight begins in the ${this.arena.name}, ${fmt(this.gap())} m apart (${R.RANGES[this.band()]} range).`, 'system');
+    this.addLog(`The fight begins in the ${this.arena.name}: ${this.rangeText()}.`, 'system');
     this.advance();
   }
 
   // ---------- save and restore ----------
   // Everything but the dice is plain data, so a fight survives a page reload.
   serialize() {
-    const { rng, fc, hypo, ...state } = this;
+    const { rng, ...state } = this;
     return JSON.parse(JSON.stringify(state));
   }
 
   // Rebuild a saved fight with the current code. Each fighter's fixed details (stats, Path,
   // traits, weapon) come from the current data, so rule and number changes apply from here on;
   // health, madra, stances, wind-ups and the queue carry over.
-  // A save too old to restore (from before the arena, the fight history or technique tracking)
+  // A save too old to restore (from before the strip, the fight history or technique tracking)
   // throws, and the app starts a new fight instead.
   static restore(state, defs, rng = Math.random) {
-    if (!state.arena || !state.history || state.fighters.some((f) => !f.seen)) throw new Error('This fight was saved by an older version of the game.');
+    if (!state.arena || state.arena.kind !== 'strip' || !state.history || state.fighters.some((f) => !f.seen)) throw new Error('This fight was saved by an older version of the game.');
     const g = Object.create(Game.prototype);
-    Object.assign(g, state, { rng, fc: null, hypo: null });
-    // Fights saved before walking went alongside actions: a move in progress becomes a course
-    // to the same spot (a Launch stays a flight), from where the fighter is now.
-    for (const f of state.fighters) {
-      if (f.moving) {
-        const m = f.moving;
-        const k = Math.min(1, Math.max(0, (state.time - m.start) / Math.max(EPS, m.end - m.start)));
-        const land = state.events.find((e) => e.actor === f.index && e.action.kind === 'move' && e.action.via);
-        const end = m.path[m.path.length - 1];
-        if (land) f.flight = { start: m.start, end: m.end, from: m.from, to: { ...end } };
-        else f.walk = { to: { ...end } };
-        f.pos = A.along(m.from, m.path, k * A.pathLength(m.from, m.path));
-      }
-      delete f.moving;
-      f.walk = f.walk || null;
-      f.flight = f.flight || null;
-      f.pending = f.pending || null;
-    }
-    g.events = g.events.filter((e) => !(e.action.kind === 'move' && !e.action.via));
-    // Fights saved on an older arena layout: stand the fighters on the current arena's start
-    // line, as far apart as they were, and drop any walk or flight.
-    if (JSON.stringify(g.arena) !== JSON.stringify(A.ARENA)) {
-      const gap = Math.min(30, A.dist(state.fighters[0].pos, state.fighters[1].pos));
-      g.arena = A.ARENA;
-      const [a, b] = g.arena.starts;
-      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      state.fighters.forEach((f, i) => { f.pos = { x: mid.x + (i ? 1 : -1) * gap / 2, y: mid.y }; f.walk = null; f.flight = null; });
-      g.events = g.events.filter((e) => e.action.kind !== 'move');
-    }
+    Object.assign(g, state, { rng, arena: A.ARENA });
     g.fighters = state.fighters.map((f) => {
       const def = defs.find((d) => d.id === f.id);
       const out = def ? { ...f, ...def, stats: { ...def.stats } } : f;
@@ -151,17 +115,15 @@ export class Game {
     return st.raisedAt + (this.buildUp(f, def) + 1) * def.buildUp.every;
   }
 
-  // extra: Speed from a ring that isn't formed yet, for previews. at: { t, p } for Speed at a
-  // later time and place (the movement forecast); otherwise now, where the fighter stands.
-  speed(f, extra = 0, at = null) {
-    const t = at ? at.t : this.time;
+  // extra: Speed from a ring that isn't formed yet, for previews.
+  speed(f, extra = 0) {
     let s = f.stats.speed + extra + this.rings(f).reduce((sum, c) => sum + c.speedBonus, 0);
     for (const def of this.activeStances(f)) {
       if (def.speedMult) s *= def.speedMult;
-      if (def.buildUp) s *= 1 + def.buildUp.speed * this.buildUp(f, def, t);
+      if (def.buildUp) s *= 1 + def.buildUp.speed * this.buildUp(f, def);
     }
     // The opponent's zones slow you while you stand in them.
-    for (const z of this.zoneAt(this.opponent(f), at ? at.p : f.pos, t)) s *= 1 - (z.slow || 0);
+    for (const z of this.zoneAt(this.opponent(f), f.seg)) s *= 1 - (z.slow || 0);
     return s;
   }
 
@@ -194,383 +156,136 @@ export class Game {
   stars(f) { return f.constructs.filter((c) => c.kind === 'star'); }
   rings(f) { return f.constructs.filter((c) => c.kind === 'ring'); }
 
-  // ---------- positions and walking ----------
-  // Walking runs alongside every action (battlefield.md). A fighter's course (f.walk) is null
-  // (standing), { to } (a spot) or { follow: true } (toward the opponent, stopping TOWARD_GAP
-  // short). A Launch is a flight (f.flight). Where everyone will be is a forecast: both fighters
-  // stepped forward together, DT at a time, at the pace their wind-ups allow, so following
-  // someone who is moving works. The forecast is redone whenever anything it reads changes,
-  // and time moving on (advanceTo) takes positions from it, so previews and play agree.
+  // ---------- positions ----------
+  // Each fighter stands in one segment of the strip (f.seg). A Move or a Launch changes it when
+  // it finishes (f.moving), so anything that lands first finds the fighter where they were.
+  // Where a fighter will be at time t, as things stand.
   pos(f, t = this.time) {
-    if (t <= this.time + EPS) return f.pos;
-    return this.forecastAt(t).p[f.index];
-  }
-
-  // Everything the forecast depends on, as a key: when it changes, the forecast is redone.
-  motionKey() {
-    return JSON.stringify([this.time, this.hypo, this.fighters.map((f) => [f.pos, f.walk, f.flight,
-      f.windups.map((w) => [w.start, w.end, w.pace || 0]), Object.keys(f.stances), this.rings(f).length, f.zones.map((z) => z.id), f.stats.speed])]);
-  }
-
-  // The forecast, stepped at least as far as `until`.
-  forecast(until) {
-    const key = this.motionKey();
-    if (!this.fc || this.fc.key !== key) this.fc = { key, t0: this.time, samples: [this.motionNow()] };
-    const fc = this.fc;
-    const need = Math.min(MAX_SAMPLES, Math.ceil((until - fc.t0) / DT - 1e-6));
-    while (fc.samples.length - 1 < need) {
-      const k = fc.samples.length - 1;
-      fc.samples.push(this.stepMotion(fc.samples[k], fc.t0 + k * DT, DT));
-    }
-    return fc;
-  }
-
-  // Where both fighters are at time t, by the forecast (between steps, in a straight line).
-  forecastAt(t) {
-    const fc = this.forecast(t);
-    const x = (t - fc.t0) / DT;
-    const last = fc.samples.length - 1;
-    const k = Math.min(last, Math.floor(x + 1e-6));
-    const a = fc.samples[k];
-    const b = fc.samples[Math.min(k + 1, last)];
-    const u = k >= last ? 0 : Math.min(1, Math.max(0, x - k));
-    return { p: a.p.map((p, i) => lerp(p, b.p[i], u)), m: a.m };
-  }
-
-  // The exact motion state at time t: the forecast step before it, then a partial step.
-  motionAt(t) {
-    const fc = this.forecast(t);
-    const k = Math.min(fc.samples.length - 1, Math.floor((t - fc.t0) / DT + 1e-6));
-    const tk = fc.t0 + k * DT;
-    return t - tk > 1e-7 ? this.stepMotion(fc.samples[k], tk, t - tk) : fc.samples[k];
-  }
-
-  // The motion state now. A turn choice being previewed (this.hypo) brings its own course.
-  motionNow() {
-    const h = this.hypo;
-    return {
-      p: this.fighters.map((f) => f.pos),
-      m: this.fighters.map((f) => {
-        const mine = h && h.who === f.index;
-        return { walk: mine ? h.walk : f.walk, flight: mine && h.flight ? h.flight : f.flight, route: null, n: 0 };
-      }),
-    };
-  }
-
-  // One forecast step of dt ticks from time t: flights fly, walkers walk at their pace.
-  stepMotion(s, t, dt) {
-    const out = { p: [...s.p], m: s.m.map((m) => ({ ...m })) };
-    for (const f of this.fighters) {
-      const i = f.index;
-      const m = out.m[i];
-      const p = s.p[i];
-      if (m.flight) {
-        const fl = m.flight;
-        const k = (t + dt - fl.start) / Math.max(EPS, fl.end - fl.start);
-        if (k >= 1 - 1e-9) { out.p[i] = { ...fl.to }; m.flight = null; } else out.p[i] = lerp(fl.from, fl.to, Math.max(0, k));
-        continue;
-      }
-      if (!m.walk) continue;
-      const d = this.walkRate(f, t, p) * dt;
-      if (m.walk.follow) {
-        const there = s.p[1 - i];
-        if (A.dist(p, there) <= A.TOWARD_GAP + 0.02) { m.route = null; continue; }
-        // Re-route around obstacles now and then; in between, only the end of the route moves.
-        m.route = !m.route || m.n % 5 === 0 ? A.route(this.arena, p, there) || [there] : [...m.route.slice(0, -1), there];
-        m.n += 1;
-        const len = A.pathLength(p, m.route);
-        const r = A.walkAlong(p, m.route, Math.min(d, Math.max(0, len - A.TOWARD_GAP)));
-        out.p[i] = r.p;
-        m.route = r.rest.length ? r.rest : null;
-      } else {
-        const route = m.route || A.route(this.arena, p, m.walk.to);
-        if (!route) { m.walk = null; continue; }
-        const r = A.walkAlong(p, route, d);
-        out.p[i] = r.p;
-        m.route = r.rest;
-        if (!r.rest.length) { m.walk = null; m.route = null; }
-      }
-    }
-    return out;
-  }
-
-  // Metres per tick a fighter walks at time t from p: Speed squared, times their pace.
-  walkRate(f, t, p) {
-    return R.TIMING.moveRate * (this.speed(f, 0, { t, p }) / 100) ** 2 * this.paceAt(f, t);
-  }
-
-  // How much of a fighter's walking pace their wind-ups leave them at time t (the slowest counts).
-  paceAt(f, t) {
-    const h = this.hypo;
-    const list = h && h.who === f.index && h.windup ? [...f.windups, h.windup] : f.windups;
-    let pace = 1;
-    for (const w of list) {
-      if (!w.pace || t < w.start - EPS || t >= w.end - EPS) continue;
-      pace = Math.min(pace, w.pace.until != null && t < w.pace.until - EPS ? w.pace.early : w.pace.late);
-    }
-    return pace;
-  }
-
-  // The pace a technique leaves you while it winds up, or null for full pace: physical actions
-  // and stances full; Forger and Ruler techniques a third (those that build while you act, a
-  // third until your next turn, then two thirds); everything else two thirds.
-  paceFor(kind, t) {
-    if (!t || ['strike', 'move', 'wait', 'drop', 'stance', 'launch', 'command'].includes(kind) || t.dtype === 'physical') return null;
-    const { paceStriker, paceSlow } = R.TIMING;
-    if (!(t.ruler || /Forger/.test(t.type || ''))) return { early: paceStriker, late: paceStriker };
-    if (t.ruler || kind === 'forge' || kind === 'construct') return { early: paceSlow, until: this.time + R.TIMING.actWhileBuilding, late: paceStriker };
-    return { early: paceSlow, late: paceSlow };
-  }
-
-  paceText(p) {
-    if (p >= 1 - EPS) return 'full';
-    if (Math.abs(p - R.TIMING.paceStriker) < 0.01) return '⅔';
-    if (Math.abs(p - R.TIMING.paceSlow) < 0.01) return '⅓';
-    return pct(p);
-  }
-
-  // A course from a choice: "keep" (as you are), "stop", "toward" (follow the opponent), "away"
-  // (straight back AWAY_STEP), or a spot "x:y". Returns { walk, kept } or { error }.
-  walkOrder(f, walk) {
-    if (walk == null || walk === '' || walk === 'keep') return { walk: f.walk, kept: true };
-    if (walk === 'stop') return { walk: null };
-    if (walk === 'toward') return { walk: { follow: true } };
-    const from = this.pos(f);
-    const dest = walk === 'away' ? A.spotFrom(this.arena, from, this.pos(this.opponent(f)), 'away') : typeof walk === 'string' ? A.parsePoint(walk) : walk;
-    if (!dest) return { error: 'Choose where to walk: click the field' };
-    if (!A.standable(this.arena, dest)) return { error: "Can't stand there" };
-    if (A.dist(from, dest) < 0.05) return { walk: null };
-    if (!A.route(this.arena, from, dest)) return { error: 'No way through' };
-    return { walk: { to: { x: dest.x, y: dest.y } } };
-  }
-
-  walkText(f, walk = f.walk) {
-    if (!walk) return 'standing';
-    if (walk.follow) return `toward ${this.opponent(f).name}`;
-    return `to (${fmt(walk.to.x)}, ${fmt(walk.to.y)})`;
-  }
-
-  // When a fighter's course gets them where it's going (for following: within reach of the
-  // opponent), by the forecast, up to `horizon` ticks ahead; null if not by then or not walking.
-  arrival(f, horizon = R.TIMING.waitMax) {
-    const fc = this.forecast(this.time + horizon);
-    const i = f.index;
-    for (let k = 0; k < fc.samples.length; k++) {
-      const s = fc.samples[k];
-      const m = s.m[i];
-      if (m.flight) continue;
-      if (!m.walk || (m.walk.follow && A.dist(s.p[i], s.p[1 - i]) <= A.TOWARD_GAP + 0.05)) return k ? fc.t0 + k * DT : null;
-    }
-    return null;
-  }
-
-  // The route a fighter's course takes from now until `until`, for the field: { who, from, path }.
-  routeAhead(f, until) {
-    const fc = this.forecast(until);
-    const n = Math.min(fc.samples.length - 1, Math.ceil((until - fc.t0) / DT - 1e-6));
-    const pts = [];
-    for (let k = 4; k < n; k += 4) pts.push(fc.samples[k].p[f.index]);
-    if (n > 0) pts.push(fc.samples[n].p[f.index]);
-    const from = f.pos;
-    const path = pts.filter((p, j) => A.dist(p, j ? pts[j - 1] : from) > 0.02);
-    return path.length ? { who: f.index, from, path } : null;
-  }
-
-  // Did someone walk out of Close range between two forecast steps? The one whose own step
-  // widened the gap (not a flight: Launch is too fast to catch). Their index, or null.
-  leaverBetween(a, b) {
-    const close = R.RANGE_METRES[0] + EPS;
-    const g0 = A.dist(a.p[0], a.p[1]);
-    if (!(g0 <= close && A.dist(b.p[0], b.p[1]) > close)) return null;
-    let best = null;
-    let gain = EPS;
-    for (const i of [0, 1]) {
-      if (!a.m[i].walk || a.m[i].flight) continue;
-      const solo = A.dist(b.p[i], a.p[1 - i]) - g0;
-      if (solo > gain) { gain = solo; best = i; }
-    }
-    return best;
-  }
-
-  // Would f walk out of Close range before `until`, by the forecast?
-  leavesClose(f, until) {
-    const fc = this.forecast(until);
-    for (let k = 1; k < fc.samples.length && fc.t0 + k * DT <= until + EPS; k++) {
-      if (this.leaverBetween(fc.samples[k - 1], fc.samples[k]) === f.index) return true;
-    }
-    return false;
-  }
-
-  // Would a strike started at time t land in reach, by the forecast?
-  strikeLands(f, prof, w, t) {
-    return this.reaches(prof, this.pos(f, t + w), this.pos(this.opponent(f), t + w));
-  }
-
-  // When a strike started now or later would first land in reach, within the chase limit; null if never.
-  strikeStart(f, prof, w, limit = R.TIMING.chaseMax) {
-    for (let k = 0; k * DT <= limit + EPS; k++) {
-      const t = this.time + k * DT;
-      if (this.strikeLands(f, prof, w, t)) return t;
-    }
-    return null;
-  }
-
-  // The next thing walking makes happen before `until`: someone walking out of Close range, or
-  // a strike that is waiting coming into reach. { time, kind: 'leave' | 'strike', who } or null.
-  nextTrigger(until) {
-    const pending = this.fighters.filter((f) => f.pending);
-    if (!pending.length && !this.fighters.some((f) => f.walk)) return null;
-    const fc = this.forecast(until + Math.max(0, ...pending.map((f) => f.pending.w)));
-    for (let k = 0; k < fc.samples.length; k++) {
-      const t = fc.t0 + k * DT;
-      if (t > until + EPS) break;
-      if (k > 0) {
-        const who = this.leaverBetween(fc.samples[k - 1], fc.samples[k]);
-        if (who != null) return { time: t, kind: 'leave', who };
-      }
-      for (const f of pending) if (this.strikeLands(f, f.pending.prof, f.pending.w, t)) return { time: t, kind: 'strike', who: f.index };
-    }
-    return null;
-  }
-
-  fireTrigger(trig) {
-    const f = this.fighters[trig.who];
-    if (trig.kind === 'strike') {
-      const pd = f.pending;
-      f.pending = null;
-      this.startWindup(f, pd.w, { kind: 'attack', profile: pd.prof }, 0);
-      f.nextTurn = this.time + pd.w + pd.delay;
-      this.addLog(`${f.name} closes in and strikes (lands t=${fmt(this.time + pd.w)}).`, '', f.index);
-      return;
-    }
-    this.prompt = { kind: 'opportunity', fighter: this.opponent(f).index, mover: f.index };
-    this.decision++;
-  }
-
-  // Changing course as a reaction: it pushes the next turn later, and drops a strike waiting to start.
-  changeCourse(f, walk) {
-    const d = this.courseDelay(f);
-    f.walk = walk;
-    this.delayTurn(f, d);
-    if (f.pending) {
-      f.pending = null;
-      f.nextTurn = Math.min(f.nextTurn, this.time + d);
-      this.addLog(`${f.name} gives up on the strike.`, 'dim', f.index);
-    }
-    this.addLog(`${f.name} changes course: ${this.walkText(f)} (next turn ${fmt(d)} later).`, '', f.index);
-  }
-
-  courseDelay(f) { return R.physTime(R.TIMING.reroute, this.speed(f)); }
-
-  // Push a fighter's next turn later. A strike still waiting to start keeps the push for when it does.
-  delayTurn(f, d) {
-    f.nextTurn += d;
-    if (f.pending) f.pending.delay += d;
+    const m = f.moving;
+    return m && t >= m.end - EPS ? m.to : f.seg;
   }
 
   gap(t = this.time) { return A.dist(this.pos(this.fighters[0], t), this.pos(this.fighters[1], t)); }
-  band(t = this.time) { return A.bandOf(this.gap(t)); }
+  band(t = this.time) { return R.bandOf(this.gap(t)); }
 
-  // Where a construct is. Crown stars hang high over their owner (always Far, over every obstacle);
-  // barriers and rings sit on their owner.
-  constructPos(owner, c, t = this.time) {
-    const p = this.pos(owner, t);
-    return c.kind === 'star' ? { x: p.x, y: p.y, z: A.STAR_HEIGHT } : p;
+  // How the range between the fighters reads: "Mid range, 2 segments apart".
+  rangeText(d = this.gap()) {
+    return d === 0 ? 'Close range, sharing a segment' : `${R.RANGES[R.bandOf(d)]} range, ${d} segment${d === 1 ? '' : 's'} apart`;
   }
 
   ownerOf(c) { return this.fighters.find((f) => f.constructs.includes(c)); }
 
-  // From one point to another: the distance, its range band, and the obstacle in the way, if any.
-  sight(from, to) {
-    const dist = A.dist(from, to);
-    return { dist, band: A.bandOf(dist), blockedBy: A.blocker(this.arena, from, to) };
+  // How far `att` is from `def`, or from one of def's constructs: barriers and rings sit on their
+  // owner; Crown stars hang overhead and count as further away.
+  distTo(att, def, c = null, t = this.time) {
+    return A.dist(this.pos(att, t), this.pos(def, t)) + (c && c.kind === 'star' ? A.STAR_HEIGHT : 0);
   }
 
-  // What something reaches, in metres ({ min, max, best }): a technique, an attack profile, or a
-  // list of range bands.
-  specOf(x) { return R.rangeSpec(Array.isArray(x) ? { ranges: x } : x); }
+  // Is def in cover from att: standing in a cover segment, with att far enough away?
+  covered(att, def, t = this.time) {
+    return A.isCover(this.arena, this.pos(def, t)) && A.dist(this.pos(att, t), this.pos(def, t)) >= A.COVER_FROM;
+  }
 
-  // Can something with this reach get from `from` to `to`? Overhead attacks (Crown stars) always can.
-  reaches(x, from, to) {
-    if (x.overhead) return true;
-    const s = this.sight(from, to);
-    return R.inReach(this.specOf(x), s.dist) && !s.blockedBy;
+  // What something reaches, in segments ({ min, max, best, lunge }): a technique or an attack profile.
+  specOf(x) { return R.rangeSpec(x); }
+
+  // Can att's attack get to def (or def's construct c)? Overhead attacks (Crown stars) always can.
+  reaches(x, att, def, c = null, t = this.time) {
+    return !!x.overhead || R.inReach(this.specOf(x), this.distTo(att, def, c, t));
   }
 
   // Range check for an attack: what counts is where both fighters are when it lands. An attack
   // that won't reach can still be chosen; it just gets a warning.
-  rangeGate(f, x, landAt) {
+  rangeGate(f, x, landAt, c = null) {
     const o = this.opponent(f);
     const spec = this.specOf(x);
-    const now = this.sight(this.pos(f), this.pos(o));
-    const later = this.sight(this.pos(f, landAt), this.pos(o, landAt));
-    const ok = R.inReach(spec, later.dist);
-    const moved = Math.abs(later.dist - now.dist) > 0.05;
-    let warning = null;
-    if (!ok) warning = `Out of reach${moved ? ' when it lands' : ''} (${fmt(later.dist)} m; it reaches ${R.reachText(spec)}): wasted unless the range changes`;
-    else if (later.blockedBy) warning = `A ${later.blockedBy.name} is in the way${landAt > this.time + EPS && now.blockedBy !== later.blockedBy ? ' when it lands' : ''}: wasted unless someone moves`;
-    return {
-      warning,
-      note: moved && ok ? `${o.name} will be ${fmt(later.dist)} m away when it lands` : null,
-    };
+    const now = this.distTo(f, o, c);
+    const later = this.distTo(f, o, c, landAt);
+    const what = c ? c.name : o.name;
+    if (!R.inReach(spec, later)) {
+      const where = later === 0 ? 'in your segment' : `${R.distText(later)} away`;
+      return { warning: `Out of reach${later !== now ? ' when it lands' : ''}: ${what} is ${where}, and it reaches ${R.reachText(spec)}. Wasted unless the range changes`, note: null };
+    }
+    const notes = [];
+    if (later !== now) notes.push(`${what} will be ${R.distText(later)} away when it lands`);
+    if (spec.lunge && later === 1) notes.push(`You step into ${o.name}'s segment as it lands`);
+    return { warning: null, note: notes.join(' · ') || null };
   }
 
-  constructGate(f, x, c) {
-    const spec = this.specOf(x);
-    const s = this.sight(this.pos(f), this.constructPos(this.ownerOf(c), c));
-    const warning = !R.inReach(spec, s.dist) ? `Out of reach of ${c.name} (${fmt(s.dist)} m; it reaches ${R.reachText(spec)})`
-      : s.blockedBy ? `A ${s.blockedBy.name} is in the way of ${c.name}` : null;
-    return { warning, note: null };
-  }
-
-  // The route a move would take: walking (around obstacles) or a straight flight up to `reach`.
-  // `to` is a point ("x:y") or "toward" / "away" (from the opponent).
-  planMove(f, to, { reach = Infinity, flight = false } = {}) {
-    const from = this.pos(f);
+  // Where a Move or a Launch would take a fighter. `to` is a direction ("toward", "away", "left",
+  // "right") or a segment number; `reach` is how many segments it can cover. Toward stops in the
+  // opponent's segment; the other directions go as far as they can.
+  planMove(f, to, reach = 1, flight = false) {
     const o = this.opponent(f);
-    const dest = to === 'toward' || to === 'away' ? A.spotFrom(this.arena, from, this.pos(o), to, reach, flight) : typeof to === 'string' ? A.parsePoint(to) : to;
-    if (!dest) return { error: 'Choose where to go: click the field' };
-    if (!A.standable(this.arena, dest)) return { error: "Can't stand there", dest };
-    if (A.dist(from, dest) < 0.05) return { error: 'Already there', dest };
-    const path = flight ? A.straight(this.arena, from, dest) : A.route(this.arena, from, dest);
-    if (!path) return { error: flight ? 'An obstacle is in the way of a straight flight' : 'No way through', dest };
-    const length = A.pathLength(from, path);
-    if (length > reach + EPS) return { error: `Too far: it reaches ${fmt(reach)} m (that's ${fmt(length)} m)`, dest };
-    return { from, path, dest, length, flight };
+    const from = f.seg;
+    const them = this.pos(o);
+    let dest = A.parseSeg(to);
+    const picked = dest != null;
+    if (!picked) {
+      if (!['toward', 'away', 'left', 'right'].includes(to)) return { error: 'Choose where to go' };
+      const dir = A.dirOf(to, from, them);
+      if (!dir) return { error: to === 'toward' ? `Already in ${o.name}'s segment` : `Sharing a segment with ${o.name}: choose left or right` };
+      const want = to === 'toward' ? Math.min(reach, A.dist(from, them)) : reach;
+      dest = Math.min(this.arena.segments - 1, Math.max(0, from + dir * want));
+    }
+    if (!A.inside(this.arena, dest)) return { error: 'Outside the arena' };
+    if (dest === from) return { error: picked ? 'Already there' : 'The wall is in the way', dest };
+    const length = A.dist(from, dest);
+    if (length > reach) return { error: reach === 1 ? 'A Move goes one segment' : `Too far: it reaches ${reach} segments`, dest };
+    return { from, dest, length, flight, leaves: !flight && from === them };
+  }
+
+  // Push a fighter's next turn later.
+  delayTurn(f, d) { f.nextTurn += d; }
+
+  // A Move or a Launch sets off: the fighter is in the new segment when the event resolves.
+  startMove(f, plan, travel, via = null) {
+    const ev = { id: this.nextId++, time: this.time + travel, type: 'resolve', actor: f.index, action: { kind: 'move', to: plan.dest, via } };
+    this.events.push(ev);
+    f.moving = { start: this.time, end: ev.time, from: f.seg, to: plan.dest, flight: !!via };
+  }
+
+  // A Move under way is dropped: the fighter stays where they are.
+  cancelMove(f) {
+    if (!f.moving) return;
+    f.moving = null;
+    this.events = this.events.filter((e) => !(e.actor === f.index && e.action.kind === 'move'));
   }
 
   // ---------- area attacks ----------
-  // An area attack is a shape fixed in place before anyone can react to it, hitting everything
-  // inside it with no roll:
-  //   circle, aim self: centred on the attacker, wherever they are when it lands (the default);
-  //   circle, aim set:  centred on a spot picked when it starts, within reach, in sight;
-  //   line:             a beam from where the attacker stands when it starts, toward a point
-  //                     picked then; it stops at the first obstacle or wall.
-  // A circle either emanates from its centre, so cover shelters you from it, or fills its area
-  // (`fills`: Endless Sword's resonance, a gas cloud) and reaches behind cover too.
-  // Circles grow with madra up to AREA_MAX; lines grow in
-  // length up to LINE_MAX and have a fixed width. An area with `zone` stays where it formed for a
-  // while and pulses (see zones below) instead of landing once.
-  areaRadius(t, madra) {
-    return Math.min(A.AREA_MAX, (t.radius ?? 4) + (t.radiusPerMadra ?? 0.5) * madra);
+  // An area attack covers a run of segments, fixed before anyone can react to it, and hits
+  // everything in them with no roll:
+  //   spread, aim self: centred on the attacker's segment, wherever they are when it lands;
+  //   spread, aim set:  centred on a segment picked when it starts, within reach;
+  //   line:             a beam from the attacker's segment when it starts, one way along the strip.
+  // A spread either emanates from its centre, so cover shelters whoever stands in it from a
+  // centre 2 or more segments away, or fills its area (`fills`: Endless Sword's resonance, a gas
+  // cloud) and reaches into cover too. Beams always stop at cover. Spreads grow with madra up to
+  // SPREAD_MAX segments each side; lines grow in length up to LINE_MAX. An area with `zone` stays
+  // where it formed for a while and pulses (see zones below) instead of landing once.
+  grown(base, t, madra) {
+    return base + (t.growEvery ? Math.floor(madra / t.growEvery + EPS) : 0);
+  }
+
+  areaSpread(t, madra) {
+    return Math.min(A.SPREAD_MAX, this.grown(t.spread ?? 1, t, madra));
   }
 
   // The area fields of an attack profile.
   areaFields(t, madra) {
     const zone = t.zone ? { zone: { duration: t.zone.duration, every: t.zone.every, slow: Math.min(R.ZONE_SLOW_MAX, (t.zone.slowPerMadra || 0) * madra) } } : {};
-    if (t.shape === 'line') {
-      return { shape: 'line', aim: 'line', length: Math.min(A.LINE_MAX, (t.length ?? 6) + (t.lengthPerMadra ?? 1) * madra), width: t.width ?? 1.5, ...zone };
-    }
-    return { shape: 'circle', aim: t.aim === 'set' ? 'set' : 'self', radius: this.areaRadius(t, madra), fills: !!t.fills, ...zone };
+    if (t.shape === 'line') return { shape: 'line', aim: 'line', length: Math.min(A.LINE_MAX, this.grown(t.length ?? 1, t, madra)), ...zone };
+    return { shape: 'spread', aim: t.aim === 'set' ? 'set' : 'self', spread: this.areaSpread(t, madra), fills: !!t.fills, ...zone };
   }
 
-  // Fill in where an area is aimed: the centre of a circle set at a point, or the direction of a
-  // line ("x:y", or "them" for the opponent's spot now). Returns an error message, or null.
+  // Fill in where an area is aimed: the centre segment of a spread set at a point, or the
+  // direction of a line (a segment number, "left" / "right", or "them" for the opponent's
+  // segment now). Returns an error message, or null.
   aimArea(f, prof, target) {
     if (prof.aim === 'line') {
       const plan = this.planLine(f, prof, target);
       if (plan.error) return plan.error;
-      Object.assign(prof, { origin: plan.origin, end: plan.end, target: '' });
+      Object.assign(prof, { origin: plan.origin, dir: plan.dir, target: '' });
       return null;
     }
     if (prof.aim !== 'set') return null;
@@ -582,60 +297,46 @@ export class Game {
   }
 
   planArea(f, prof, to) {
-    const o = this.opponent(f);
-    const raw = to === 'them' ? this.pos(o) : typeof to === 'string' ? A.parsePoint(to) : to;
-    if (!raw) return { error: 'Choose where: click the field' };
-    const centre = { x: Math.round(raw.x * 10) / 10, y: Math.round(raw.y * 10) / 10 };
-    if (centre.x < 0 || centre.y < 0 || centre.x > this.arena.width || centre.y > this.arena.height) return { error: 'Outside the arena', centre };
-    if (this.arena.obstacles.some((r) => centre.x > r.x && centre.x < r.x + r.w && centre.y > r.y && centre.y < r.y + r.h)) return { error: 'Inside an obstacle', centre };
-    const s = this.sight(this.pos(f), centre);
-    if (!R.inReach(this.specOf(prof), s.dist)) return { error: `Too far: it reaches ${R.reachText(this.specOf(prof))} (that's ${fmt(s.dist)} m)`, centre };
-    if (s.blockedBy) return { error: `A ${s.blockedBy.name} is in the way`, centre };
-    return { centre, dist: s.dist };
+    const centre = to === 'them' ? this.pos(this.opponent(f)) : A.parseSeg(to);
+    if (centre == null) return { error: 'Choose a segment for its centre' };
+    if (!A.inside(this.arena, centre)) return { error: 'Outside the arena', centre };
+    const d = A.dist(f.seg, centre);
+    if (!R.inReach(this.specOf(prof), d)) return { error: `Too far: it reaches ${R.reachText(this.specOf(prof))} (that's ${R.distText(d)})`, centre };
+    return { centre, dist: d };
   }
 
-  // A line from where f stands toward a point: where it starts and where it stops.
+  // A line from f's segment, one way along the strip.
   planLine(f, prof, to) {
-    const o = this.opponent(f);
-    const raw = to === 'them' ? this.pos(o) : typeof to === 'string' ? A.parsePoint(to) : to;
-    if (!raw) return { error: 'Choose a direction: click the field' };
-    const origin = { x: Math.round(this.pos(f).x * 10) / 10, y: Math.round(this.pos(f).y * 10) / 10 };
-    const d = A.dist(origin, raw);
-    if (d < 0.1) return { error: 'Pick a direction away from you' };
-    const far = { x: origin.x + ((raw.x - origin.x) / d) * prof.length, y: origin.y + ((raw.y - origin.y) / d) * prof.length };
-    const end = A.lineStop(this.arena, origin, far);
-    return { origin, end: { x: Math.round(end.x * 100) / 100, y: Math.round(end.y * 100) / 100 } };
+    const origin = f.seg;
+    const seg = A.parseSeg(to);
+    // Aimed at the opponent in your own segment, either way catches them.
+    const dir = seg != null ? Math.sign(seg - origin) : to === 'them' ? Math.sign(this.pos(this.opponent(f)) - origin) || 1 : A.dirOf(to, origin, this.pos(this.opponent(f)));
+    if (!to) return { error: 'Choose its direction' };
+    if (!dir) return { error: 'Pick a direction: a segment to your left or right' };
+    return { origin, dir };
   }
 
-  // Where an area attack's centre is at time t (the start of a line).
-  areaCentre(f, prof, t = this.time) {
-    if (prof.aim === 'line' && prof.origin) return prof.origin;
-    if (prof.aim === 'set' && prof.centre) return prof.centre;
-    return this.pos(f, t);
-  }
-
-  // The shape an area attack makes if it lands at time t: { shape: 'circle', centre, radius } or
-  // { shape: 'line', from, to, width }.
+  // The run of segments an area attack covers if it lands at time t:
+  // { shape, origin, lo, hi, fills } (origin: where it comes from, for cover).
   areaShape(f, prof, t = this.time) {
-    if (prof.shape === 'line') return { shape: 'line', from: prof.origin, to: prof.end, width: prof.width };
-    return { shape: 'circle', centre: this.areaCentre(f, prof, t), radius: prof.radius, fills: !!prof.fills };
-  }
-
-  // Is a point inside the circle, with a clear line from its centre (unless it fills its area)?
-  areaCatch(centre, radius, p, fills = false) {
-    const dist = A.dist(centre, p);
-    const blockedBy = fills ? null : A.blocker(this.arena, centre, p);
-    return { inside: dist <= radius + EPS && !blockedBy, dist, blockedBy, outside: dist > radius + EPS };
-  }
-
-  // Is a point inside a shape? For a line, anyone whose body overlaps the beam.
-  inArea(shape, p) {
-    if (shape.shape === 'line') {
-      const s = A.segDist(shape.from, shape.to, p);
-      const reach = shape.width / 2 + A.RADIUS;
-      return { inside: s.dist <= reach + EPS, dist: s.dist, outside: s.dist > reach + EPS, blockedBy: null, side: s.side };
+    const last = this.arena.segments - 1;
+    if (prof.shape === 'line') {
+      const end = Math.min(last, Math.max(0, prof.origin + prof.dir * prof.length));
+      return { shape: 'line', origin: prof.origin, dir: prof.dir, lo: Math.min(prof.origin, end), hi: Math.max(prof.origin, end), fills: false };
     }
-    return this.areaCatch(shape.centre, shape.radius, p, shape.fills);
+    const c = prof.aim === 'set' && prof.centre != null ? prof.centre : this.pos(f, t);
+    return { shape: 'spread', origin: c, spread: prof.spread, lo: Math.max(0, c - prof.spread), hi: Math.min(last, c + prof.spread), fills: !!prof.fills };
+  }
+
+  // Is someone standing in segment s caught by a shape? Cover shelters them unless it fills.
+  inArea(shape, s) {
+    const within = s >= shape.lo && s <= shape.hi;
+    const sheltered = within && !shape.fills && A.isCover(this.arena, s) && A.dist(shape.origin, s) >= A.COVER_FROM;
+    return { inside: within && !sheltered, sheltered, outside: !within };
+  }
+
+  shapeText(shape) {
+    return shape.lo === shape.hi ? A.segName(shape.lo) : `segments ${shape.lo + 1}–${shape.hi + 1}`;
   }
 
   // Would an area attack landing at time t catch the opponent?
@@ -643,35 +344,39 @@ export class Game {
     const o = this.opponent(f);
     const shape = this.areaShape(f, prof, t);
     const k = this.inArea(shape, this.pos(o, t));
-    const centre = shape.centre || shape.from;
-    if (k.inside) return { ok: true, centre, shape, dist: k.dist };
-    const why = k.blockedBy ? `${o.name} is sheltered by a ${k.blockedBy.name}`
-      : shape.shape === 'line' ? `${o.name} is out of its path (${fmt(k.dist)} m to the side)` : `${o.name} is outside it (${fmt(k.dist)} m from the centre)`;
-    return { ok: false, centre, shape, dist: k.dist, why };
+    if (k.inside) return { ok: true, shape };
+    return { ok: false, shape, why: k.sheltered ? `${o.name} is in cover` : `${o.name} is outside it` };
   }
 
   areaGate(f, prof, landAt) {
     const o = this.opponent(f);
     const l = this.areaLands(f, prof, landAt);
     const later = landAt > this.time + EPS;
-    if (l.ok) return { warning: null, note: later ? (l.shape.shape === 'line' ? `${o.name} will be in its path when it ${prof.zone ? 'forms' : 'lands'}` : `${o.name} will be ${fmt(l.dist)} m from the centre when it ${prof.zone ? 'forms' : 'lands'}`) : null };
-    return { warning: `${later ? `When it ${prof.zone ? 'forms' : 'lands'}, ` : ''}${l.why}: it only hits what is inside, unless someone moves`, note: null };
+    const verb = prof.zone ? 'forms' : 'lands';
+    if (l.ok) return { warning: null, note: later ? `${o.name} will be inside it when it ${verb}, as things stand` : null };
+    return { warning: `${later ? `When it ${verb}, ` : ''}${l.why}: it only hits what is inside, unless someone moves`, note: null };
   }
 
   areaLine(f, prof) {
-    if (prof.shape === 'line') return `A ${fmt(A.dist(prof.origin, prof.end))} m beam, ${fmt(prof.width)} m wide, toward (${fmt(prof.end.x)}, ${fmt(prof.end.y)}): everything in its path`;
-    const r = `${fmt(prof.radius)} m`;
-    if (prof.aim === 'set') return `${prof.zone ? 'Settles' : 'Forms'} at (${fmt(prof.centre.x)}, ${fmt(prof.centre.y)}): everything within ${r} of it, wherever anyone moves`;
-    return `${prof.zone ? 'Settles around you' : 'Hits everything within ' + r + ' of you'} when it ${prof.zone ? `forms: everything within ${r}, staying there` : 'lands, in sight'}`;
+    const shape = this.areaShape(f, prof);
+    const n = (k) => `${k} segment${k === 1 ? '' : 's'}`;
+    if (prof.shape === 'line') return `A beam to the ${prof.dir < 0 ? 'left' : 'right'}, ${n(prof.length)} past yours (${this.shapeText(shape)}): everything in its path`;
+    const size = prof.spread ? `${A.segName(shape.origin)} and ${n(prof.spread)} each side (${this.shapeText(shape)})` : A.segName(shape.origin);
+    if (prof.aim === 'set') return `${prof.zone ? 'Settles' : 'Forms'} on ${size}, wherever anyone moves`;
+    return prof.spread
+      ? `${prof.zone ? 'Settles on' : 'Hits'} your segment and ${n(prof.spread)} each side when it ${prof.zone ? 'forms, staying there' : 'lands'} (${this.shapeText(shape)} from here)`
+      : `${prof.zone ? 'Settles on' : 'Hits'} your segment when it ${prof.zone ? 'forms, staying there' : 'lands'}`;
   }
 
-  // An area attack also hits the defender's constructs inside it (barriers only soak).
+  // An area attack also hits the defender's constructs inside it (barriers only soak). Rings sit
+  // on their owner; stars hang overhead, so only a wide spread centred under them reaches.
   areaConstructHits(att, def, prof, hits, shape = prof.landed) {
-    const from = prof.centre || this.pos(att);
+    if (!shape) return;
     for (const c of [...def.constructs]) {
       if (c.kind === 'barrier') continue;
-      const p = this.constructPos(def, c);
-      const ok = shape ? this.inArea(shape, p).inside && !(shape.shape === 'line' && p.z) : prof.radius != null ? this.areaCatch(from, prof.radius, p, prof.fills).inside : this.reaches(prof, from, p);
+      const ok = c.kind === 'star'
+        ? shape.shape === 'spread' && A.dist(shape.origin, def.seg) + A.STAR_HEIGHT <= shape.spread
+        : this.inArea(shape, def.seg).inside;
       if (ok) this.damageConstruct(def, c, this.constructDamage(prof) * hits, prof.name);
     }
   }
@@ -682,19 +387,19 @@ export class Game {
   // roll and no reaction; reduction and barriers apply), and its slow cuts the Speed of an
   // opponent standing in it. Its pulses together deal ZONE_TOTAL times a one-off area attack of
   // the same madra. Leaving early takes less; Madra Pulse can disperse it.
-  zoneAt(f, p, t = this.time) { return f.zones.filter((z) => (t <= this.time + EPS || z.until > t) && this.inArea(z.shape, p).inside); }
+  zoneAt(f, seg) { return f.zones.filter((z) => this.inArea(z.shape, seg).inside); }
 
   formZone(f, o, prof, shape) {
     const z = prof.zone;
     const pulses = Math.floor(z.duration / z.every + EPS) + 1;
-    const fixed = shape.shape === 'circle' ? { ...shape, centre: { ...shape.centre } } : shape;
+    const fixed = { ...shape };
     const zone = {
       id: `z${this.nextId++}`, name: prof.name, shape: fixed, madra: prof.madra, slow: z.slow,
       until: this.time + z.duration, pulses,
       pulse: { ...prof, zone: undefined, damage: (prof.damage * R.ZONE_TOTAL) / pulses, landed: fixed },
     };
     f.zones.push(zone);
-    this.addLog(`${f.name}'s ${prof.name} settles${fixed.shape === 'circle' ? ` (${fmt(fixed.radius)} m around (${fmt(fixed.centre.x)}, ${fmt(fixed.centre.y)}))` : ''} for ${fmt(z.duration)} ticks${zone.slow ? `: Speed −${pct(zone.slow)} inside` : ''}.`, 'hit', f.index);
+    this.addLog(`${f.name}'s ${prof.name} settles on ${this.shapeText(fixed)} for ${fmt(z.duration)} ticks${zone.slow ? `: Speed −${pct(zone.slow)} inside` : ''}.`, 'hit', f.index);
     for (let n = 1; n < pulses; n++) {
       this.events.push({ id: this.nextId++, time: this.time + n * z.every, type: 'resolve', actor: f.index, action: { kind: 'zonePulse', zone: zone.id, n, last: n === pulses - 1 } });
     }
@@ -704,7 +409,7 @@ export class Game {
   zonePulse(f, zone, last) {
     const o = this.opponent(f);
     if (zone.pulse.damage > 0.05) {
-      if (this.inArea(zone.shape, this.pos(o)).inside) {
+      if (this.inArea(zone.shape, o.seg).inside) {
         const res = this.hitResult(f, o, zone.pulse);
         const soak = res.absorbed ? ` (barrier soaks ${fmt(res.absorbed)})` : '';
         this.addLog(`${f.name}'s ${zone.name} washes over ${o.name} for ${res.dmg}${res.track === 'spirit' ? ' spirit' : ''}${soak}.`, 'hit', f.index);
@@ -841,41 +546,50 @@ export class Game {
     return d;
   }
 
-  // Range penalty for an attack from f's position: by the distance to the opponent now, or the given distance.
-  rangePenalty(prof, d = this.gap()) {
-    return prof.area || prof.overhead ? 0 : R.rangePenalty(d, this.specOf(prof));
+  // What an attack from att at def (or def's construct c) takes to hit, where they'll be at
+  // time t: -1 per segment past its best distance, and -2 if the target is in cover.
+  // Area attacks and overhead attacks (Crown stars) take neither.
+  shot(att, def, prof, c = null, t = this.time) {
+    const d = this.distTo(att, def, c, t);
+    if (prof.area || prof.overhead) return { d, range: 0, cover: 0, pen: 0 };
+    const range = R.rangePenalty(d, this.specOf(prof));
+    const cover = !(c && c.kind === 'star') && this.covered(att, def, t) ? A.COVER_PENALTY : 0;
+    return { d, range, cover, pen: range + cover };
   }
 
   // Area attacks don't roll, so they always hit.
-  hitChance(attacker, defender, prof, dodging = false, d = this.gap()) {
+  hitChance(attacker, defender, prof, dodging = false) {
     if (prof.area) return 1;
-    const need = this.defense(attacker, defender, dodging) - attacker.stats.precision - prof.toHit + this.rangePenalty(prof, d);
+    const need = this.defense(attacker, defender, dodging) - attacker.stats.precision - prof.toHit + this.shot(attacker, defender, prof).pen;
     return R.chanceAtLeast(need);
   }
 
-  constructDist(attacker, c) { return this.sight(this.pos(attacker), this.constructPos(this.ownerOf(c), c)).dist; }
-
   constructHitChance(attacker, prof, c) {
     if (prof.area) return 1;
-    const pen = this.rangePenalty(prof, this.constructDist(attacker, c));
+    const pen = this.shot(attacker, this.ownerOf(c), prof, c).pen;
     return R.chanceAtLeast(CONSTRUCT_DEFENSE - attacker.stats.precision - prof.toHit + pen);
   }
 
-  hitText(attacker, defender, prof, d = this.gap()) {
+  penText(s) {
+    return [s.range ? `−${s.range} range` : '', s.cover ? `−${s.cover} cover` : ''].filter(Boolean).join(', ');
+  }
+
+  hitText(attacker, defender, prof) {
     if (prof.area) return 'area attack, no roll';
-    const pen = this.rangePenalty(prof, d);
-    return `${pct(this.hitChance(attacker, defender, prof, false, d))} to hit${pen ? ` (−${pen} at ${fmt(d)} m)` : ''}`;
+    const s = this.shot(attacker, defender, prof);
+    return `${pct(this.hitChance(attacker, defender, prof))} to hit${s.pen ? ` (${this.penText(s)})` : ''}`;
   }
 
   // What one hit does to a fighter. Pure: doesn't change anything. In order:
+  //   a dodge that doesn't get out of an area cuts its damage (cut: the fraction taken off);
   //   Hollow Armor halves technique and spiritual damage;
   //   damage reduction comes off: Spirit/10 for spiritual hits, otherwise Toughness (less
   //   sharpness) plus stance reduction;
   //   what gets through is soaked by a barrier (not spiritual hits), then by a block (blockLeft:
   //   what the block has left to soak, shared by the attack's hits).
   //   Spiritual damage goes to the spirit track and counts double against thresholds.
-  hitResult(att, def, prof, { blockLeft = 0, barrierHp = null } = {}) {
-    let raw = prof.damage;
+  hitResult(att, def, prof, { blockLeft = 0, barrierHp = null, cut = 0 } = {}) {
+    let raw = prof.damage * (1 - cut);
     if (prof.dtype !== 'physical' && this.stanceFlag(def, 'halvesTechniques')) raw *= 0.5;
     const spiritual = prof.dtype === 'spiritual';
     const dr = spiritual ? def.stats.spirit / 10 : Math.max(0, def.stats.toughness - prof.sharpness) + this.stanceDR(def);
@@ -900,12 +614,12 @@ export class Game {
 
   // Every hit of an attack in turn, as if all land: the barrier and the block soak what each
   // hit gets through until they run out.
-  hitResults(att, def, prof, hits, block = 0) {
+  hitResults(att, def, prof, hits, block = 0, cut = 0) {
     const barrier = this.barrier(def);
     let barrierHp = barrier ? barrier.hp : 0;
     let blockLeft = block;
     return this.hitProfiles(prof, hits).map((hp) => {
-      const res = this.hitResult(att, def, hp, { blockLeft, barrierHp });
+      const res = this.hitResult(att, def, hp, { blockLeft, barrierHp, cut });
       barrierHp -= res.absorbed;
       blockLeft -= res.blocked;
       return res;
@@ -917,36 +631,18 @@ export class Game {
     return Math.round(raw * (prof.dtype === 'spiritual' ? 2 : 1));
   }
 
-  // A dodge against an area attack is a sidestep straight out from its centre, as far as the
-  // defender's Speed carries them and the walls and obstacles allow. It avoids the attack if it
-  // ends outside the circle or behind cover.
-  sidestep(def, prof) {
-    const from = this.pos(def);
+  // A dodge against an area attack: from the edge of the area, a step out of it into the next
+  // segment (away from the attacker if both ways are open). Anywhere else, or with a wall in the
+  // way, the dodge only cuts the damage.
+  dodgeStep(def, prof) {
     const shape = prof.landed || this.areaShape(this.opponent(def), prof);
-    let ux;
-    let uy;
-    let needs;
-    if (shape.shape === 'line') {
-      // Out of a beam: sideways, away from its axis.
-      const L = A.dist(shape.from, shape.to) || 1;
-      const side = A.segDist(shape.from, shape.to, from);
-      ux = (-(shape.to.y - shape.from.y) / L) * side.side;
-      uy = ((shape.to.x - shape.from.x) / L) * side.side;
-      needs = Math.max(0, shape.width / 2 + A.RADIUS - side.dist);
-    } else {
-      const d = A.dist(from, shape.centre);
-      ux = d > EPS ? (from.x - shape.centre.x) / d : 1;
-      uy = d > EPS ? (from.y - shape.centre.y) / d : 0;
-      needs = Math.max(0, shape.radius - d);
-    }
-    const reach = R.sidestep(this.speed(def));
-    let to = from;
-    for (let k = 1; k > 0.04; k -= 0.05) {
-      const q = { x: from.x + ux * reach * k, y: from.y + uy * reach * k };
-      if (A.standable(this.arena, q) && A.straight(this.arena, from, q)) { to = q; break; }
-    }
-    const k = this.inArea(shape, to);
-    return { to, metres: A.dist(from, to), reach, escapes: !k.inside, needs };
+    const from = def.seg;
+    const att = this.opponent(def).seg;
+    const outs = [];
+    if (from === shape.lo && from > 0) outs.push(from - 1);
+    if (from === shape.hi && from < this.arena.segments - 1) outs.push(from + 1);
+    outs.sort((a, b) => A.dist(b, att) - A.dist(a, att));
+    return { to: outs.length ? outs[0] : null, escapes: outs.length > 0 };
   }
 
   // ---------- turn options ----------
@@ -954,7 +650,7 @@ export class Game {
     const o = this.opponent(f);
     const opts = [
       { key: 'strike', label: 'Strike', group: 'basic' },
-      { key: 'move', label: 'Move', group: 'basic', point: { reach: null } },
+      { key: 'move', label: 'Move', group: 'basic', point: { reach: 1 } },
       {
         key: 'wait', label: 'Wait', group: 'basic',
         slider: { label: 'Ticks', min: R.TIMING.waitMin, max: R.TIMING.waitMax, step: 0.5, initial: R.TIMING.waitDefault },
@@ -963,12 +659,11 @@ export class Game {
     // Single-target attacks can be aimed at the opponent or one of their (non-barrier) constructs
     // that the attack can reach.
     const withTargets = (opt, reach) => {
-      const where = (c) => this.sight(this.pos(f), this.constructPos(o, c));
-      const targets = o.constructs.filter((c) => c.kind !== 'barrier' && this.reaches(reach, this.pos(f), this.constructPos(o, c)))
-        .map((c) => ({ id: c.id, label: `${o.name}'s ${c.name} (${fmt(c.hp)} HP, ${c.kind === 'star' ? 'overhead, ' : ''}${fmt(where(c).dist)} m)` }));
+      const targets = o.constructs.filter((c) => c.kind !== 'barrier' && this.reaches(reach, f, o, c))
+        .map((c) => ({ id: c.id, label: `${o.name}'s ${c.name} (${fmt(c.hp)} HP, ${c.kind === 'star' ? 'overhead, ' : ''}${R.distText(this.distTo(f, o, c))} away)` }));
       return targets.length ? { ...opt, targets: [{ id: '', label: o.name }, ...targets] } : opt;
     };
-    opts[0] = withTargets(opts[0], [0]);
+    opts[0] = withTargets(opts[0], this.attackProfile(f, 'strike'));
 
     for (const t of this.techList(f)) {
       if (t.kind === 'stance' && f.stances[t.id]) {
@@ -1008,50 +703,22 @@ export class Game {
   //   cost      madra spent up front (Black Flame burns its user for it)
   //   nextTurn  when the fighter acts again
   //   queue     ghost queue items, in order; TURN marks the fighter's next turn
-  //   path      a move's route, for the field
+  //   path      a move, for the field: { who, from, to }
   //   project   (p) => adds the expected effect on the bars to a projection
   //   apply     () => starts it: wind-ups, events, log (act pays the cost and sets nextTurn)
   //   free      a free action (dropping a stance): act applies it and the turn goes on
-  //   hypo      the course and pace it would set, for the movement forecast
-  // walk is where to walk meanwhile (see walkOrder); for a Move, the target is where to go.
-  plan(f, key, amount = 0, target = '', walk = 'keep') {
+  // target: a construct id, or for a Move, a Launch or an aimed area, where (see planMove, aimArea).
+  plan(f, key, amount = 0, target = '') {
     const o = this.opponent(f);
     const t = this.tech(f, key);
     const kind = key === 'strike' || key === 'move' || key === 'wait' ? key : key.startsWith('drop:') ? 'drop' : t.kind;
-    const order = this.walkOrder(f, kind === 'move' ? target || walk : walk);
-    const pace = this.paceFor(kind, t);
-    const h = {
-      who: f.index, walk: order.error ? f.walk : order.walk, kept: !!order.kept, error: order.error || null,
-      windup: pace ? { start: this.time, end: Infinity, pace } : null, flight: null,
-    };
-    const prev = this.hypo;
-    this.hypo = h;
-    try {
-      const ctx = { key, t, amount, target, o, spd: this.speed(f), tc: target ? o.constructs.find((c) => c.id === target) : null };
-      const p = PLANS[kind](this, f, ctx);
-      p.hypo = h;
-      if (p.free || kind === 'move') return p;
-      if (h.error) return { ...p, enabled: false, reason: h.error };
-      if (p.enabled) p.lines = [...p.lines, ...this.walkLines(f, p)];
-      return p;
-    } finally {
-      this.hypo = prev;
-    }
-  }
-
-  // Preview lines about walking alongside a turn choice: the course, the pace, leaving Close.
-  walkLines(f, p) {
-    const h = this.hypo;
-    if (!h.walk) return f.walk && !h.flight ? ['Stops walking'] : [];
-    const o = this.opponent(f);
-    const lines = [`Walking ${this.walkText(f, h.walk)} at ${this.paceText(this.paceAt(f, this.time))} pace (${fmt(this.walkRate(f, this.time, f.pos))} m per tick now)`];
-    if (p.nextTurn != null && this.leavesClose(f, p.nextTurn)) lines.push(`Leaving Close: ${o.name} may strike you as you go`);
-    return lines;
+    const ctx = { key, t, amount, target, o, spd: this.speed(f), tc: target ? o.constructs.find((c) => c.id === target) : null };
+    return PLANS[kind](this, f, ctx);
   }
 
   // Preview of a turn choice: { enabled, reason, warning, lines }
-  preview(f, key, amount = 0, target = '', walk = 'keep') {
-    const { enabled, reason, warning, lines } = this.plan(f, key, amount, target, walk);
+  preview(f, key, amount = 0, target = '') {
+    const { enabled, reason, warning, lines } = this.plan(f, key, amount, target);
     return { enabled, reason, warning, lines };
   }
 
@@ -1063,8 +730,7 @@ export class Game {
   reraiseDelay(f) { return R.TIMING.reraiseDelay * R.controlFactor(f.stats.control); }
 
   // A preview line for an attack: damage after the target's reduction, and the chance to hit.
-  // d: the distance it lands at, if not now (a strike closing in).
-  attackLines(f, prof, hits, tc = null, d = this.gap()) {
+  attackLines(f, prof, hits, tc = null) {
     const o = this.opponent(f);
     if (tc) {
       const dmg = this.constructDamage(prof);
@@ -1073,7 +739,7 @@ export class Game {
     const res = this.hitResult(f, o, prof);
     const soak = res.absorbed ? ` (barrier soaks ${fmt(res.absorbed)})` : '';
     const where = res.track === 'spirit' ? ' to spirit' : '';
-    return `${hits > 1 ? hits + ' hits × ' : ''}${fmt(prof.damage)} damage (${res.dmg}${where} after reduction${soak}) · ${this.hitText(f, o, prof, d)}`;
+    return `${hits > 1 ? hits + ' hits × ' : ''}${fmt(prof.damage)} damage (${res.dmg}${where} after reduction${soak}) · ${this.hitText(f, o, prof)}`;
   }
 
   // The end of an attack's preview: sharpness, Black Flame boost, and the burn.
@@ -1094,26 +760,9 @@ export class Game {
 
   launchReach(t) { return t.reach || A.LAUNCH_REACH; }
 
-  // Preview lines for a Move: where to, how far, when you arrive, and the range then.
-  moveLines(f, walk, arr, next) {
-    const o = this.opponent(f);
-    const at = arr ?? next;
-    const gap = A.dist(this.pos(f, at), this.pos(o, at));
-    const route = walk.to ? A.route(this.arena, f.pos, walk.to) : null;
-    const where = walk.follow ? `Toward ${o.name}, following them`
-      : `To (${fmt(walk.to.x)}, ${fmt(walk.to.y)}): ${fmt(A.pathLength(f.pos, route))} m${route.length > 1 ? ' around obstacles' : ''}`;
-    return [
-      `${where} · ${arr != null ? `arrives t=${fmt(arr)}` : `not there within ${fmt(R.TIMING.waitMax)} ticks`} · next turn ${arr != null && Math.abs(next - arr) < EPS ? 'then' : `t=${fmt(next)}`}`,
-      `${o.name} will be ${fmt(gap)} m away (${R.RANGES[A.bandOf(gap)]})${o.walk || o.flight ? ' counting their course' : ''}`,
-      ...(this.leavesClose(f, at) ? [`Leaving Close: ${o.name} may strike you as you go`] : []),
-      ...(walk.follow ? ['You keep following them until you change course'] : []),
-    ];
-  }
-
   // Madra Pulse: what it would cancel on f at a given strength (madra, less blocks). It cancels
   // wind-ups, stances and constructs (in range of the opponent) that cost at most half its strength.
   pulseTargets(f, strength, ranges) {
-    const from = this.pos(this.opponent(f));
     const limit = strength / 2 + EPS;
     const out = [];
     for (const w of f.windups) {
@@ -1123,10 +772,10 @@ export class Game {
     for (const s of this.activeStances(f)) if (s.raiseCost <= limit) out.push({ kind: 'stance', ref: s, name: s.name, cost: s.raiseCost });
     for (const c of f.constructs) {
       const cost = c.kind === 'barrier' ? c.hp / 2 : c.madra;
-      if (this.reaches({ ranges }, from, this.constructPos(f, c)) && cost <= limit) out.push({ kind: 'construct', ref: c, name: c.name, cost });
+      if (this.reaches({ ranges }, this.opponent(f), f, c) && cost <= limit) out.push({ kind: 'construct', ref: c, name: c.name, cost });
     }
     // Zones the pulsing fighter stands in.
-    for (const z of this.zoneAt(f, from)) if (z.madra <= limit) out.push({ kind: 'zone', ref: z, name: z.name, cost: z.madra });
+    for (const z of this.zoneAt(f, this.opponent(f).seg)) if (z.madra <= limit) out.push({ kind: 'zone', ref: z, name: z.name, cost: z.madra });
     return out;
   }
 
@@ -1165,16 +814,10 @@ export class Game {
 
   // ---------- projections (hover previews) ----------
   // What a turn choice would change: bar deltas per fighter and ghost queue items.
-  project(f, key, amount = 0, target = '', walk = 'keep') {
-    const p = this.plan(f, key, amount, target, walk);
+  project(f, key, amount = 0, target = '') {
+    const p = this.plan(f, key, amount, target);
     if (!p.enabled || p.free) return null;
-    const prev = this.hypo;
-    this.hypo = p.hypo;
-    try {
-      return this.projectPlan(f, p, target);
-    } finally {
-      this.hypo = prev;
-    }
+    return this.projectPlan(f, p, target);
   }
 
   projectPlan(f, p, target) {
@@ -1192,16 +835,14 @@ export class Game {
         : { time: q.time, label: `${f.name}: ${q.label}`, who: f.index, kind: 'resolve', type: q.type, ghost: true });
     }
     if (p.path) out.path = p.path;
-    else if (p.hypo.walk) out.path = this.routeAhead(f, Math.max(p.nextTurn, this.time + 1));
     // The expected damage of an attack on the opponent, if it lands.
-    // d: the distance it lands at, if not now (a strike closing in).
-    const hit = (prof, hits, d = this.gap()) => {
+    const hit = (prof, hits) => {
       if (target) { out.notes[o.index] = 'aimed at a construct'; return; }
       const res = this.hitResult(f, o, prof);
       add(o.index, res.track, -res.dmg * hits);
       out.notes[o.index] = prof.area
         ? `${hits > 1 ? `${hits} hits, ` : ''}no roll`
-        : `if ${hits > 1 ? `all ${hits} hit` : 'it hits'} (${pct(this.hitChance(f, o, prof, false, d))}${hits > 1 ? ' each' : ''})`;
+        : `if ${hits > 1 ? `all ${hits} hit` : 'it hits'} (${pct(this.hitChance(f, o, prof))}${hits > 1 ? ' each' : ''})`;
     };
     if (p.project) p.project({ out, add, hit });
     return out;
@@ -1244,8 +885,9 @@ export class Game {
     const each = results.map((r) => r.dmg);
     const bonus = R.dodgeBonus(this.speed(def), this.speed(att));
     const dodgeChance = this.hitChance(att, def, a.profile, true);
-    // Against an area, a dodge is a sidestep: it gets you out or it doesn't.
-    const step = a.profile.area && !pulse ? this.sidestep(def, a.profile) : null;
+    // Against an area, a dodge steps out of it from its edge; otherwise it cuts the damage.
+    const step = a.profile.area && !pulse ? this.dodgeStep(def, a.profile) : null;
+    const cut = step ? (step.escapes ? 1 : R.areaDodgeReduction(bonus)) : 0;
     return {
       take: { chance, damage: each[0] || 0, damageText: a.profile.hitDamages ? each.join(' + ') : `${each[0] || 0}` },
       dodge: {
@@ -1254,8 +896,8 @@ export class Game {
         chances: Array.from({ length: a.hits }, () => dodgeChance),
         bonuses: Array.from({ length: a.hits }, () => bonus),
         bonus,
-        sidestep: step && { metres: step.metres, reach: step.reach, escapes: step.escapes, needs: step.needs },
-        reduction: step ? (step.escapes ? 1 : 0) : 0,
+        step: step && { escapes: step.escapes, to: step.to },
+        reduction: cut,
         delay: R.physTime(R.TIMING.dodge, this.speed(def)),
       },
       block: block(chance, pulse ? a.profile.madra : each.reduce((s, d) => s + d, 0)),
@@ -1269,17 +911,8 @@ export class Game {
   }
 
   // The result of a reaction choice: damage per hit, chance per hit, madra and time it costs.
-  // walk: a change of course alongside the reaction (see walkOrder), which pushes the next turn later.
-  reactionOutcome(choice, blockBase = 0, walk = 'keep') {
-    const o = this.reactionOutcomeBase(choice, blockBase);
-    if (!walk || walk === 'keep') return o;
-    const def = this.fighters[this.prompt.fighter];
-    const r = this.walkOrder(def, walk);
-    if (r.error) return { ...o, courseError: r.error };
-    return { ...o, delay: (o.delay || 0) + this.courseDelay(def), course: r.walk, courseText: r.walk ? this.walkText(def, r.walk) : 'stop' };
-  }
+  reactionOutcome(choice, blockBase = 0) {
 
-  reactionOutcomeBase(choice, blockBase = 0) {
     const a = this.prompt.attack;
     const att = this.fighters[a.attacker];
     const def = this.fighters[this.prompt.fighter];
@@ -1291,8 +924,8 @@ export class Game {
     const dodging = choice === 'dodge' || choice === 'dodgeBlock';
     const blocking = choice === 'block' || choice === 'dodgeBlock';
     // A pulse or an attack on a construct can only be blocked on its own, not with a dodge.
-    const escapes = dodging && ro.dodge.sidestep && ro.dodge.sidestep.escapes;
-    // A sidestep that gets you out of an area means the block isn't needed, so it isn't spent.
+    const escapes = dodging && ro.dodge.step && ro.dodge.step.escapes;
+    // A step that gets you out of an area means the block isn't needed, so it isn't spent.
     const m = escapes ? 0 : (pulse || ro.construct ? choice === 'block' : blocking) ? this.blockAmount(ro, blockBase) : 0;
     const madraCost = m;
     const blockDelay = m > 0 ? R.TIMING.blockDelay : 0;
@@ -1314,7 +947,7 @@ export class Game {
     }
     const each = escapes
       ? this.hitProfiles(a.profile, a.hits).map(() => ({ dmg: 0, absorbed: 0, blocked: 0, track: a.profile.dtype === 'spiritual' ? 'spirit' : 'health', interrupts: false, breaksStances: false }))
-      : this.hitResults(att, def, a.profile, a.hits, R.blockReduction(m));
+      : this.hitResults(att, def, a.profile, a.hits, R.blockReduction(m), dodging && ro.dodge.step ? ro.dodge.reduction : 0);
     const res = each[0];
     return {
       perHit: res.dmg,
@@ -1335,11 +968,11 @@ export class Game {
   }
 
   // What a reaction would change for the defender.
-  projectReaction(choice, blockBase = 0, walk = 'keep') {
+  projectReaction(choice, blockBase = 0) {
     if (!this.prompt || this.prompt.kind !== 'reaction') return null;
     const a = this.prompt.attack;
     const def = this.fighters[this.prompt.fighter];
-    const o = this.reactionOutcome(choice, blockBase, walk);
+    const o = this.reactionOutcome(choice, blockBase);
     const out = { deltas: [{}, {}], notes: ['', ''], queue: [], replacesTurn: null, shiftTurn: null };
     if (o.madraCost) out.deltas[def.index].madra = -o.madraCost;
     if (choice !== 'redirect' && a.profile.effect !== 'disrupt' && !o.pulse) out.deltas[def.index][o.track] = -o.total;
@@ -1353,117 +986,37 @@ export class Game {
       out.shiftTurn = def.index;
       out.queue.push({ time: def.nextTurn + o.delay, label: `${def.name}'s next turn`, who: def.index, kind: 'turn', type: 'turn', ghost: true });
     }
-    if (o.course !== undefined) out.path = this.coursePath(def, o.course);
     return out;
-  }
-
-  // The route a new course would take, for the field.
-  coursePath(f, walk) {
-    if (!walk) return null;
-    const prev = this.hypo;
-    this.hypo = { who: f.index, walk, windup: null, flight: null };
-    try {
-      return this.routeAhead(f, Math.min(this.time + 6, this.arrival(f, 6) ?? this.time + 6));
-    } finally {
-      this.hypo = prev;
-    }
-  }
-
-  // ---------- changing course ----------
-  // When the opponent has just taken a turn, a fighter may change course (or keep it).
-  coursePreview(walk = 'keep') {
-    const p = this.prompt;
-    if (!p || p.kind !== 'course') return null;
-    const f = this.fighters[p.fighter];
-    if (!walk || walk === 'keep') {
-      return { enabled: true, reason: '', delay: 0, lines: [`${f.walk ? `Keep walking ${this.walkText(f)}` : 'Keep standing'} · no cost`], path: f.walk ? this.coursePath(f, f.walk) : null };
-    }
-    const r = this.walkOrder(f, walk);
-    if (r.error) return { enabled: false, reason: r.error, delay: 0, lines: [] };
-    const d = this.courseDelay(f);
-    const prev = this.hypo;
-    this.hypo = { who: f.index, walk: r.walk, windup: null, flight: null };
-    try {
-      const next = (f.pending ? Math.min(f.nextTurn, this.time) : f.nextTurn) + d;
-      const arr = r.walk ? this.arrival(f) : null;
-      const lines = [`${r.walk ? `Walk ${this.walkText(f, r.walk)} at ${this.paceText(this.paceAt(f, this.time))} pace` : 'Stop walking'} · next turn ${fmt(d)} later (t=${fmt(next)})`];
-      if (arr != null && r.walk.to) lines.push(`Arrives t=${fmt(arr)}`);
-      if (f.pending) lines.push('Drops the strike you were waiting to start');
-      if (this.leavesClose(f, next)) lines.push(`Leaving Close: ${this.opponent(f).name} may strike you as you go`);
-      return { enabled: true, reason: '', delay: d, next, lines, walk: r.walk, path: this.coursePath(f, r.walk) };
-    } finally {
-      this.hypo = prev;
-    }
-  }
-
-  // The same, as a projection for the timeline and the field.
-  projectCourse(walk = 'keep') {
-    const c = this.coursePreview(walk);
-    if (!c || !c.enabled) return null;
-    const f = this.fighters[this.prompt.fighter];
-    const out = { deltas: [{}, {}], notes: ['', ''], queue: [], replacesTurn: null, shiftTurn: null, path: c.path };
-    if (c.delay) {
-      out.shiftTurn = f.index;
-      out.queue.push({ time: c.next, label: `${f.name}'s next turn`, who: f.index, kind: 'turn', type: 'turn', ghost: true });
-    }
-    return out;
-  }
-
-  course(walk = 'keep') {
-    const p = this.prompt;
-    if (!p || p.kind !== 'course') return;
-    const f = this.fighters[p.fighter];
-    if (walk && walk !== 'keep') {
-      const r = this.walkOrder(f, walk);
-      if (r.error) return;
-      this.changeCourse(f, r.walk);
-    }
-    this.prompt = null;
-    this.advance();
   }
 
   // ---------- acting ----------
-  act(key, amount = 0, target = '', walk = 'keep') {
+  act(key, amount = 0, target = '') {
     const f = this.current();
     if (!f || this.prompt.kind !== 'turn') return;
     const o = this.opponent(f);
     const tk = this.tech(f, key) || {};
     const pointed = key === 'move' || tk.kind === 'launch' || (tk.area && (tk.aim === 'set' || tk.shape === 'line'));
     if (target && !pointed && !o.constructs.some((c) => c.id === target)) target = '';
-    const p = this.plan(f, key, amount, target, walk);
+    const p = this.plan(f, key, amount, target);
     if (!p.enabled) return;
     if (p.free) { p.apply(); return; } // still their turn
 
-    const what = key === 'strike' ? 'strikes' : key === 'move' ? 'walks' : key === 'wait' ? 'waits' : tk.label || tk.name || key;
+    const what = key === 'strike' ? 'strikes' : key === 'move' ? 'moves' : key === 'wait' ? 'waits' : tk.label || tk.name || key;
     this.history.push({ key: `turn:${f.index}:${Math.round(f.nextTurn * 1000)}`, time: this.time, label: `${f.name}: ${what}`, who: f.index, kind: 'turn', type: 'turn' });
     if (!['strike', 'move', 'wait'].includes(key)) {
       const id = key.split(':')[0];
       if (!f.seen.includes(id)) f.seen.push(id);
     }
     if (p.cost != null) this.spend(f, p.cost, this.path(f).selfBurn);
-    const before = JSON.stringify(f.walk);
-    f.walk = p.hypo.walk;
-    f.pending = null;
-    const changed = JSON.stringify(f.walk) !== before;
-    if (changed && key !== 'move' && tk.kind !== 'launch') this.addLog(f.walk ? `${f.name} walks ${this.walkText(f)}.` : `${f.name} stops walking.`, 'dim', f.index);
     f.nextTurn = p.nextTurn;
-    const n = f.windups.length;
     p.apply();
-    // Wind-ups started now slow the fighter's walking while they build.
-    if (p.hypo.windup) for (const w of f.windups.slice(n)) w.pace = p.hypo.windup.pace;
     this.prompt = null;
-    // The opponent may change course in answer (not to a wait that keeps the same course, and
-    // not when their own turn comes sooner than a change of course would push it).
-    if (!this.result && (key !== 'wait' || changed) && !o.flight && o.nextTurn - this.time > this.courseDelay(o) + EPS) {
-      this.prompt = { kind: 'course', fighter: o.index, after: f.index };
-      this.decision++;
-      return;
-    }
     this.advance();
   }
 
   // ---------- opportunity strikes ----------
-  // When a fighter walks out of Close range, the opponent may strike them as they go. The strike
+  // When a fighter Moves out of a segment they share with the opponent, the opponent may strike
+  // them as they go (a Launch is too fast to catch). The strike
   // lands at once, and pushes the striker's next turn back by the strike's time.
   opportunityOptions() {
     const p = this.prompt;
@@ -1503,15 +1056,6 @@ export class Game {
     this.askReaction(mover, { attacker: f.index, profile, hits: this.hitsAgainst(f, mover, profile) });
   }
 
-  // A Launch: a straight flight, landing when the event resolves. It ends any walk.
-  startFlight(f, plan, travel, via) {
-    const ev = { id: this.nextId++, time: this.time + travel, type: 'resolve', actor: f.index, action: { kind: 'move', to: plan.dest, via } };
-    this.events.push(ev);
-    f.walk = null;
-    f.flight = { start: this.time, end: ev.time, from: { ...f.pos }, to: { x: plan.dest.x, y: plan.dest.y } };
-    this.addLog(`${f.name} uses ${via} to fly ${fmt(plan.length)} m to (${fmt(plan.dest.x)}, ${fmt(plan.dest.y)}) (lands t=${fmt(ev.time)}).`, '', f.index);
-  }
-
   // A barrier builds in pieces of 5 madra spread over the wind-up. Each piece joins the
   // barrier as it forms; an interrupt stops the rest.
   forgePieces(t, madra) {
@@ -1541,7 +1085,7 @@ export class Game {
     f.windups.push({ eventId: ev.id, start: this.time, end: ev.time, madra, boost: 0, boostPerMadra: 0, ...extra, label });
   }
 
-  react(choice, blockBase = 0, walk = 'keep') {
+  react(choice, blockBase = 0) {
     if (!this.prompt || this.prompt.kind !== 'reaction') return;
     const a = this.prompt.attack;
     const att = this.fighters[a.attacker];
@@ -1554,7 +1098,7 @@ export class Game {
     if (choice === 'redirect' && !ro.redirect.available) return;
     const dodging = choice === 'dodge' || choice === 'dodgeBlock';
     const blocking = choice === 'block' || choice === 'dodgeBlock';
-    const step = dodging && ro.dodge.sidestep ? this.sidestep(def, a.profile) : null;
+    const step = dodging && ro.dodge.step ? this.dodgeStep(def, a.profile) : null;
     const m = blocking && !(step && step.escapes) ? this.blockAmount(ro, blockBase) : 0;
     const cost = m;
     const dr = R.blockReduction(m);
@@ -1578,11 +1122,13 @@ export class Game {
     } else {
       if (dodging) {
         this.delayTurn(def, ro.dodge.delay);
-        if (step) {
-          this.stepTo(def, step.to);
-          this.addLog(step.escapes
-            ? `${def.name} sidesteps ${fmt(step.metres)} m, out of it.`
-            : `${def.name} sidesteps ${fmt(step.metres)} m, but is still inside.`, '', def.index);
+        if (step && step.escapes) {
+          const going = !!def.moving;
+          this.cancelMove(def);
+          def.seg = step.to;
+          this.addLog(`${def.name} steps out of it, into ${A.segName(step.to)}${going ? ', giving up the move' : ''}.`, '', def.index);
+        } else if (step) {
+          this.addLog(`${def.name} dodges, but can't get out of it: −${pct(ro.dodge.reduction)} damage.`, '', def.index);
         } else this.addLog(`${def.name} dodges (+${ro.dodge.bonus} Defense).`, '', def.index);
       }
       if (m > 0) {
@@ -1591,34 +1137,26 @@ export class Game {
       }
       if (!dodging && m === 0) this.addLog(`${def.name} lets it come.`, 'dim', def.index);
     }
-    if (walk && walk !== 'keep') {
-      const r = this.walkOrder(def, walk);
-      if (!r.error) this.changeCourse(def, r.walk);
-    }
     this.prompt = null;
     if (pulse) this.applyPulse(att, def, a.profile, dr);
     else if (c) this.resolveConstructAttack(att, def, a.profile, c, dr);
     else if (step && step.escapes) {
       this.addLog(`${att.name}'s ${a.profile.name} misses ${def.name}.`, 'miss', att.index);
       if (a.profile.area) this.areaConstructHits(att, def, a.profile, a.hits);
-    } else if (choice !== 'redirect') this.resolveAttack(att, def, a.profile, a.hits, dodging && !step, dr);
+    } else if (choice !== 'redirect') this.resolveAttack(att, def, a.profile, a.hits, dodging && !step, dr, step ? ro.dodge.reduction : 0);
     this.advance();
   }
 
-  // A sidestep: the fighter ends up at `to`, and their walk stops there.
-  stepTo(f, to) {
-    f.walk = null;
-    f.pos = { x: Math.round(to.x * 10) / 10, y: Math.round(to.y * 10) / 10 };
-  }
-
-  rollHit(att, defense, prof, pen = this.rangePenalty(prof)) {
+  // shot: what the attack takes to hit for range and cover (see shot).
+  rollHit(att, defense, prof, shot) {
     const [d1, d2] = R.roll2d6(this.rng);
-    const total = d1 + d2 + att.stats.precision + prof.toHit - pen;
-    const text = `2d6 ${d1}+${d2} +${att.stats.precision}${prof.toHit ? ` +${prof.toHit}` : ''}${pen ? ` −${pen} range` : ''} = ${total} vs ${defense}`;
+    const total = d1 + d2 + att.stats.precision + prof.toHit - shot.pen;
+    const text = `2d6 ${d1}+${d2} +${att.stats.precision}${prof.toHit ? ` +${prof.toHit}` : ''}${shot.range ? ` −${shot.range} range` : ''}${shot.cover ? ` −${shot.cover} cover` : ''} = ${total} vs ${defense}`;
     return { hit: total >= defense, text };
   }
 
-  resolveAttack(att, def, prof, hits, dodging, block) {
+  // cut: the fraction a dodge takes off an area attack it couldn't get out of.
+  resolveAttack(att, def, prof, hits, dodging, block, cut = 0) {
     const perHit = this.hitProfiles(prof, hits);
     let blockLeft = block;
     for (let i = 0; i < hits; i++) {
@@ -1627,7 +1165,7 @@ export class Game {
       const label = hits > 1 ? `${prof.name} (hit ${i + 1}/${hits})` : prof.name;
       let rollText = 'area attack, no roll';
       if (!prof.area) {
-        const roll = this.rollHit(att, this.defense(att, def, dodging), hp);
+        const roll = this.rollHit(att, this.defense(att, def, dodging), hp, this.shot(att, def, hp));
         rollText = roll.text;
         if (!roll.hit) {
           this.addLog(`${att.name}'s ${label} misses. ${rollText}`, 'miss', att.index);
@@ -1639,7 +1177,7 @@ export class Game {
         this.disrupt(def, prof);
         continue;
       }
-      const res = this.hitResult(att, def, hp, { blockLeft });
+      const res = this.hitResult(att, def, hp, { blockLeft, cut });
       blockLeft -= res.blocked;
       const soaked = [res.absorbed ? `barrier soaks ${fmt(res.absorbed)}` : '', res.blocked ? `block soaks ${fmt(res.blocked)}` : ''].filter(Boolean);
       const soak = soaked.length ? ` (${soaked.join(', ')})` : '';
@@ -1682,11 +1220,11 @@ export class Game {
   }
 
   // Disruption (Madra Pulse, Oathsign Seal): breaks wind-ups and stances, and constructs if it can.
-  disrupt(f, prof, from = this.pos(this.opponent(f))) {
+  disrupt(f, prof) {
     this.interrupt(f);
     this.breakStances(f);
     if (prof.destroysConstructs) {
-      const hit = f.constructs.filter((c) => this.reaches(prof, from, this.constructPos(f, c)));
+      const hit = f.constructs.filter((c) => this.reaches(prof, this.opponent(f), f, c));
       for (const c of hit) this.addLog(`${f.name}'s ${c.name} is dispersed.`, 'warn', f.index);
       f.constructs = f.constructs.filter((c) => !hit.includes(c));
     }
@@ -1719,14 +1257,14 @@ export class Game {
     if (a.kind === 'zonePulse') {
       const zone = f.zones.find((z) => z.id === a.zone);
       if (!zone) return '';
-      const inside = this.inArea(zone.shape, this.pos(o)).inside;
+      const inside = this.inArea(zone.shape, o.seg).inside;
       return inside ? `${this.hitResult(f, o, zone.pulse).dmg} damage to ${o.name} if they're still inside` : `${o.name} is outside it now`;
     }
     const prof = a.profile;
     if (!prof) return '';
-    const area = prof.radius != null || prof.shape ? this.areaLands(f, prof, e.time) : null;
-    const landsIn = area ? area.ok : prof.target || prof.overhead ? true : this.reaches(prof, this.pos(f, e.time), this.pos(o, e.time));
-    const out = landsIn ? '' : area ? ` · when it lands: ${area.why}` : ' · out of range or blocked when it lands';
+    const area = prof.shape ? this.areaLands(f, prof, e.time) : null;
+    const landsIn = area ? area.ok : prof.target || prof.overhead ? true : this.reaches(prof, f, o, null, e.time);
+    const out = landsIn ? '' : area ? ` · when it lands: ${area.why}` : ' · out of reach when it lands, as things stand';
     if (a.kind === 'pulse' || prof.effect === 'pulse') {
       const names = this.pulseTargets(o, prof.madra, prof.ranges).map((x) => x.name);
       return `Cancels ${names.length ? names.join(', ') : `nothing of ${o.name}'s right now`} unless ${o.name} blocks${out}`;
@@ -1769,7 +1307,7 @@ export class Game {
     }
     if (a.kind === 'zonePulse') {
       const zone = f.zones.find((z) => z.id === a.zone);
-      if (!zone || !this.inArea(zone.shape, this.pos(o)).inside) return null;
+      if (!zone || !this.inArea(zone.shape, o.seg).inside) return null;
       return hit([this.hitResult(f, o, zone.pulse)], 'if still inside');
     }
     const prof = a.profile;
@@ -1786,15 +1324,15 @@ export class Game {
     if (prof.target) { out.notes[o.index] = 'aimed at a construct'; return out; }
     const w = f.windups.find((x) => x.eventId === e.id);
     const boosted = w && w.boost ? { ...prof, damage: prof.damage + w.boost } : prof;
-    if (prof.radius != null || prof.shape) {
+    if (prof.shape) {
       const l = this.areaLands(f, boosted, e.time);
       if (!l.ok) { out.notes[o.index] = `misses as things stand: ${l.why}`; return out; }
       if (boosted.zone) {
         const pulses = Math.floor(boosted.zone.duration / boosted.zone.every + EPS) + 1;
         return hit([this.hitResult(f, o, { ...boosted, damage: (boosted.damage * R.ZONE_TOTAL) / pulses })], `per pulse while inside${boosted.zone.slow ? `, Speed −${pct(boosted.zone.slow)}` : ''}`);
       }
-    } else if (!boosted.overhead && !this.reaches(boosted, this.pos(f, e.time), this.pos(o, e.time))) {
-      out.notes[o.index] = 'out of reach or blocked as things stand';
+    } else if (!this.reaches(boosted, f, o, null, e.time)) {
+      out.notes[o.index] = 'out of reach as things stand';
       return out;
     }
     const hits = this.hitsAgainst(f, o, boosted);
@@ -1848,9 +1386,8 @@ export class Game {
   }
 
   // ---------- time ----------
-  // Time moves on to t: upkeep is paid, and everyone walks (or flies) to where the forecast has them.
+  // Time moves on to t: upkeep is paid.
   advanceTo(t) {
-    const end = t > this.time + EPS ? this.motionAt(t) : null;
     let remaining = t - this.time;
     while (remaining > EPS) {
       const step = Math.min(0.25, remaining);
@@ -1869,27 +1406,12 @@ export class Game {
       remaining -= step;
     }
     this.time = t;
-    if (end) {
-      for (const f of this.fighters) {
-        f.pos = end.p[f.index];
-        f.walk = end.m[f.index].walk;
-        f.flight = end.m[f.index].flight;
-      }
-    }
   }
 
   advance() {
     while (!this.prompt && !this.result) {
       const ev = this.events.reduce((m, e) => (!m || e.time < m.time ? e : m), null);
       const fNext = this.fighters.reduce((m, f) => (!m || f.nextTurn < m.nextTurn ? f : m), null);
-      // Walking can make things happen in between: someone leaving Close, a strike coming into reach.
-      const trig = this.nextTrigger(Math.min(ev ? ev.time : Infinity, fNext.nextTurn));
-      if (trig) {
-        this.advanceTo(trig.time);
-        if (this.checkEnd()) return;
-        this.fireTrigger(trig);
-        continue;
-      }
       if (ev && ev.time <= fNext.nextTurn + EPS) {
         this.advanceTo(ev.time);
         if (this.checkEnd()) return;
@@ -1898,10 +1420,6 @@ export class Game {
       } else {
         this.advanceTo(fNext.nextTurn);
         if (this.checkEnd()) return;
-        if (fNext.pending) {
-          this.addLog(`${fNext.name} can't close in and gives up on the strike.`, 'dim', fNext.index);
-          fNext.pending = null;
-        }
         this.prompt = { kind: 'turn', fighter: fNext.index };
         this.decision++;
       }
@@ -1916,9 +1434,15 @@ export class Game {
     const o = this.opponent(f);
     const a = ev.action;
     if (a.kind === 'move') {
-      f.pos = { x: a.to.x, y: a.to.y };
-      f.flight = null;
-      this.addLog(`${f.name} lands: ${fmt(this.gap())} m apart (${R.RANGES[this.band()]} range).`, '', f.index);
+      // Leaving a segment shared with the opponent (not by Launch) lets them strike as you go.
+      const leaves = !a.via && o.seg === f.seg;
+      f.seg = a.to;
+      f.moving = null;
+      this.addLog(`${f.name} ${a.via ? 'lands' : 'arrives'} in ${A.segName(f.seg)}${A.isCover(this.arena, f.seg) ? ' (cover)' : ''}: ${this.rangeText()}.`, '', f.index);
+      if (leaves) {
+        this.prompt = { kind: 'opportunity', fighter: o.index, mover: f.index };
+        this.decision++;
+      }
       return;
     }
     if (a.kind === 'zonePulse') {
@@ -1956,20 +1480,17 @@ export class Game {
     }
 
     const profile0 = a.profile;
-    if (profile0.radius != null || profile0.shape) {
+    if (profile0.shape) {
       this.landArea(f, o, profile0, boost);
       return;
     }
     if (!profile0.target && !profile0.overhead) {
-      const s = this.sight(this.pos(f), this.pos(o));
-      if (!R.inReach(this.specOf(profile0), s.dist)) {
-        this.addLog(`${f.name}'s ${profile0.name} lands, but ${o.name} is out of range (${fmt(s.dist)} m).`, 'miss', f.index);
+      const d = this.gap();
+      if (!R.inReach(this.specOf(profile0), d)) {
+        this.addLog(`${f.name}'s ${profile0.name} lands short: ${o.name} is ${R.distText(d)} away.`, 'miss', f.index);
         return;
       }
-      if (s.blockedBy) {
-        this.addLog(`${f.name}'s ${profile0.name} lands, but a ${s.blockedBy.name} is in the way.`, 'miss', f.index);
-        return;
-      }
+      this.stepIn(f, o, profile0);
     }
     if (a.kind === 'pulse') {
       if (this.pulseTargets(o, profile0.madra, profile0.ranges).length && this.maxMadra(o) >= 1) {
@@ -1981,7 +1502,7 @@ export class Game {
     }
     if (a.kind === 'disrupt' && profile0.area) {
       this.addLog(`${f.name}'s ${profile0.name} washes over ${o.name}.`, 'hit', f.index);
-      this.disrupt(o, profile0, this.pos(f));
+      this.disrupt(o, profile0);
       return;
     }
 
@@ -1992,10 +1513,11 @@ export class Game {
         this.addLog(`${f.name}'s ${profile0.name} lands where its target used to be.`, 'miss', f.index);
         return;
       }
-      if (!this.reaches(profile0, this.pos(f), this.constructPos(o, c))) {
+      if (!this.reaches(profile0, f, o, c)) {
         this.addLog(`${f.name}'s ${profile0.name} can't reach ${o.name}'s ${c.name}.`, 'miss', f.index);
         return;
       }
+      this.stepIn(f, o, profile0);
       if (this.maxMadra(o) >= 1) {
         this.askReaction(o, { attacker: f.index, profile: profile0, hits: profile0.hits, construct: c.id });
         return;
@@ -2006,6 +1528,15 @@ export class Game {
 
     const profile = this.boosted(f, profile0, boost);
     this.askReaction(o, { attacker: f.index, profile, hits: this.hitsAgainst(f, o, profile) });
+  }
+
+  // A strike (or any Close-only physical blow) from the next segment carries the attacker into
+  // the target's segment as it lands.
+  stepIn(f, o, prof) {
+    if (!this.specOf(prof).lunge || f.seg === o.seg) return;
+    this.cancelMove(f);
+    f.seg = o.seg;
+    this.addLog(`${f.name} steps in, into ${A.segName(f.seg)}.`, 'dim', f.index);
   }
 
   // The defender gets to choose how to react to an attack that is landing.
@@ -2025,12 +1556,12 @@ export class Game {
   // The opponent gets to react if they're inside; constructs inside are hit either way.
   landArea(f, o, profile0, boost) {
     const l = this.areaLands(f, profile0, this.time);
-    const profile = this.boosted(f, { ...profile0, ...(l.shape.shape === 'circle' ? { centre: l.centre } : {}), landed: l.shape }, boost);
+    const profile = this.boosted(f, { ...profile0, landed: l.shape }, boost);
     if (profile.zone) {
       this.formZone(f, o, profile, l.shape);
       return;
     }
-    const where = profile.aim === 'self' ? '' : ` at (${fmt(l.centre.x)}, ${fmt(l.centre.y)})`;
+    const where = ` on ${this.shapeText(l.shape)}`;
     if (!l.ok) {
       this.addLog(`${f.name}'s ${profile.name} lands${where}, but ${l.why}.`, 'miss', f.index);
       this.areaConstructHits(f, o, profile, 1);
@@ -2041,7 +1572,7 @@ export class Game {
   }
 
   resolveConstructAttack(att, owner, prof, c, block) {
-    const roll = this.rollHit(att, CONSTRUCT_DEFENSE, prof, this.rangePenalty(prof, this.constructDist(att, c)));
+    const roll = this.rollHit(att, CONSTRUCT_DEFENSE, prof, this.shot(att, owner, prof, c));
     if (!roll.hit) {
       this.addLog(`${att.name}'s ${prof.name} misses ${owner.name}'s ${c.name}. ${roll.text}`, 'miss', att.index);
       return;
@@ -2099,7 +1630,7 @@ export class Game {
   eventItem(e) {
     const f = this.fighters[e.actor];
     const k = e.action.kind;
-    const label = k === 'move' ? 'lands'
+    const label = k === 'move' ? (e.action.via ? 'lands' : 'arrives')
       : k === 'stance' ? `${(this.tech(f, e.action.id) || {}).name} is up`
       : k === 'piece' ? `barrier piece ${e.action.n}/${e.action.of} forms`
       : k === 'forged' ? `Crown star (${e.action.madra}) forms`
@@ -2114,21 +1645,9 @@ export class Game {
     const items = [];
     for (const f of this.fighters) {
       const acting = this.prompt && this.prompt.fighter === f.index && this.prompt.kind === 'turn';
-      let time = f.nextTurn;
-      // A strike waiting to come into reach: when it would start and land, as things stand.
-      if (f.pending) {
-        const at = this.strikeStart(f, f.pending.prof, f.pending.w, f.pending.giveUp - this.time);
-        if (at != null) {
-          items.push({ key: `ps:${f.index}`, time: at + f.pending.w, label: `${f.name}: ${f.pending.prof.name} lands (closing in)`, who: f.index, kind: 'resolve', type: 'attack' });
-          time = at + f.pending.w + f.pending.delay;
-        }
-      }
+      const time = f.nextTurn;
       // Keys stay the same while an item is waiting, so the timeline can animate it between updates.
       items.push({ key: `turn:${f.index}:${Math.round(time * 1000)}`, time, label: acting ? `${f.name} acts now` : `${f.name}'s next turn`, who: f.index, kind: 'turn', type: 'turn' });
-      if (f.walk && f.walk.to) {
-        const arr = this.arrival(f, 20);
-        if (arr != null) items.push({ key: `arr:${f.index}:${fmt(f.walk.to.x)}:${fmt(f.walk.to.y)}`, time: arr, label: `${f.name}: arrives`, who: f.index, kind: 'resolve', type: 'move' });
-      }
     }
     for (const e of this.events) items.push(this.eventItem(e));
     for (const f of this.fighters) {

@@ -45,9 +45,9 @@ const customPath = compilePath({
   signatureStat: 'control', efficiencyMult: 1.1, sharpness: 1, pureMadra: false, selfBurn: false,
   techniques: [
     entry('s', 'striker', 'Test Bolt', { dtype: 'spiritual', toHit: 1 }),
-    entry('set', 'area', 'Test Mortar', { aim: 'set', minRange: 0, maxRange: 2, radius: 2, radiusPerMadra: 0.3 }),
-    entry('rul', 'ruler', 'Test Storm', { minRange: 0, maxRange: 2, radius: 3 }),
-    entry('ln', 'line', 'Test Beam', { width: 2 }),
+    entry('set', 'area', 'Test Mortar', { aim: 'set', minRange: 0, maxRange: 2, spread: 0, growEvery: 6 }),
+    entry('rul', 'ruler', 'Test Storm', { minRange: 0, maxRange: 2, spread: 2 }),
+    entry('ln', 'line', 'Test Beam', { beam: 2 }),
     entry('zn', 'zone', 'Test Fog', { aim: 'set', minRange: 0, maxRange: 1, slowPerMadra: 2, every: 3, duration: 9 }),
     entry('emp', 'empowered', 'Test Fist', { toHit: 1 }),
     entry('st', 'stance', 'Test Mantle', { redirect: true, dr: 2, buildUp: true, speedMult: 1.1 }),
@@ -100,20 +100,13 @@ function canon(v) {
 }
 const snap = (x) => canon(JSON.parse(JSON.stringify(x ?? null)));
 
+// Places to try for an option that needs one: directions and segments, sensible or not.
 function pointsFor(game, f, o, rnd) {
-  const out = [];
-  if (o.point.area) out.push('them');
-  else out.push('toward', 'away');
-  const opp = game.pos(game.opponent(f));
-  out.push(`${Math.round(rnd() * 400) / 10}:${Math.round(rnd() * 240) / 10}`);
-  out.push(`${Math.round((opp.x + (rnd() * 6 - 3)) * 10) / 10}:${Math.round((opp.y + (rnd() * 6 - 3)) * 10) / 10}`);
-  return out;
-}
-
-// Courses to try: keep, stop, toward, away, and a spot near the opponent.
-function walksFor(game, f, rnd) {
-  const opp = game.pos(game.opponent(f));
-  return ['keep', 'stop', 'toward', 'away', `${Math.round((opp.x + (rnd() * 8 - 4)) * 10) / 10}:${Math.round((opp.y + (rnd() * 8 - 4)) * 10) / 10}`];
+  const seg = () => String(1 + Math.floor(rnd() * (game.arena.segments + 1)));
+  const near = String(Math.max(1, game.opponent(f).seg + Math.floor(rnd() * 3)));
+  if (o.point.line) return ['them', 'left', 'right', seg()];
+  if (o.point.area) return ['them', seg(), near];
+  return ['toward', 'away', 'left', 'right', seg(), near];
 }
 
 function variants(game, f, o, rnd) {
@@ -151,13 +144,9 @@ function playFight(defs, seed) {
       const weighted = choices.filter(([k]) => !(k.startsWith('drop:') || k === 'wait') || rnd() < 0.15);
       const pool = weighted.length ? weighted : choices;
       const [k, a, t] = pool[Math.floor(rnd() * pool.length)];
-      // Walk somewhere alongside, some of the time.
-      const walks = walksFor(game, f, rnd);
-      const w = k === 'move' ? 'keep' : walks[Math.floor(rnd() * walks.length)];
-      if (w !== 'keep') step('walkPreview', { k, a, t, w, pv: game.preview(f, k, a, t, w), pj: game.project(f, k, a, t, w) });
       if (rnd() < 0.02) game.setDrawOffer(f.index, !game.drawOffers[f.index]);
-      game.act(k, a, t, game.preview(f, k, a, t, w).enabled ? w : 'keep');
-      step('act', { k, a, t, w });
+      game.act(k, a, t);
+      step('act', { k, a, t });
     } else if (p.kind === 'reaction') {
       const ro = game.reactionOptions();
       step('reaction', ro);
@@ -175,17 +164,8 @@ function playFight(defs, seed) {
       }
       const c = legal[Math.floor(rnd() * legal.length)];
       const b = blocks[Math.floor(rnd() * blocks.length)];
-      const w = rnd() < 0.25 ? walksFor(game, game.fighters[p.fighter], rnd)[1 + Math.floor(rnd() * 4)] : 'keep';
-      if (w !== 'keep') step('reactWalk', { w, out: game.reactionOutcome(c, b, w), pj: game.projectReaction(c, b, w) });
-      game.react(c, b, w);
-      step('react', { c, b, w });
-    } else if (p.kind === 'course') {
-      const f = game.fighters[p.fighter];
-      const walks = walksFor(game, f, rnd);
-      for (const w of walks) step('course', { w, pv: game.coursePreview(w), pj: game.projectCourse(w) });
-      const w = rnd() < 0.6 ? 'keep' : walks[Math.floor(rnd() * walks.length)];
-      game.course(game.coursePreview(w).enabled ? w : 'keep');
-      step('courseChoice', { w });
+      game.react(c, b);
+      step('react', { c, b });
     } else if (p.kind === 'opportunity') {
       step('opportunity', game.opportunityOptions());
       const c = rnd() < 0.6 ? 'strike' : 'let';

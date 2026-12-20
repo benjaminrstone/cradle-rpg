@@ -14,9 +14,9 @@ Numbers are for a typical fighter in units of their own stage (see stats.md): He
 - **Stances break too,** but take twice the threshold. A hit that big drops every stance you hold.
 - **To-hit:** fast, precise techniques get +1 or +2. Heavy, slow ones get −1.
 - **Some techniques cost extra madra per point of power** (Endless Sword costs 1.5). Their damage and wind-up follow the power; the channel cap limits the madra actually spent.
-- **Reach and best distance:** each attack has a reach and a best distance in metres, and takes −1 to hit for every 4 m past its best. Close, Mid and Far are shorthand for 2, 10 and 20 m: "Close only" reaches 2 m; "any range, best at Mid" reaches anywhere and is accurate within 10 m (battlefield.md).
-- **Range counts when an attack lands.** You can start any attack at any distance, including one that will reach only because someone moves first. The line from attacker to target must also be clear of obstacles when it lands. One that won't reach is shown with a warning and is wasted if the distance doesn't change.
-- **Area attacks don't roll** and deal 0.75× damage for it. They hit everything inside a circle (around the attacker or set at a point; a blast needs a clear line from its centre, while one that fills its area reaches behind cover too) or along a line (a beam from the attacker toward a point); their size grows with madra (battlefield.md). The defender can block, sidestep out of it (a dodge), or be outside it when it lands.
+- **Reach and best distance:** each attack has a reach and a best distance in segments, and takes −1 to hit for every segment past its best. Close is the same segment, Mid up to 2 segments, Far up to 5: "any range, best at Mid" reaches anywhere and is accurate within 2 segments. A Close-only physical blow also reaches the next segment, carrying you into the target's segment as it lands (battlefield.md).
+- **Range counts when an attack lands.** You can start any attack at any distance, including one that will reach only because someone moves first. A target in cover is harder to hit from 2 or more segments away (−2). One that won't reach is shown with a warning and is wasted if the distance doesn't change.
+- **Area attacks don't roll** and deal 0.75× damage for it. They hit everything in a run of segments (around the attacker or set at a point; cover shelters from a burst, while one that fills its segments reaches behind cover too) or along a line (a beam from the attacker's segment, left or right); their size grows with madra (battlefield.md). The defender can block, dodge (stepping out of it from its edge, or else cutting its damage), or be outside it when it lands.
 - **Zones** are areas that stay where they formed for some ticks, pulsing damage and/or slowing whoever is inside; their pulses can't be dodged or blocked, only left (battlefield.md).
 - **Damage types:** physical (strikes and weapon blows), technique (most techniques), and spiritual. Spiritual damage goes to the spirit track instead of health, is reduced by Spirit ÷ 10 instead of Toughness, passes through barriers, counts double against interrupt and stance thresholds, and does double damage to constructs.
 - **Disruption** breaks a target's wind-ups and stances without doing damage. Area disruption also disperses their constructs.
@@ -26,19 +26,19 @@ Numbers are for a typical fighter in units of their own stage (see stats.md): He
 - **Forged constructs have no upkeep.** Their limits are their HP and the madra and time they cost to make.
 - **Forging doesn't tie you up.** Starting a construct is quick: your next turn comes soon, and the construct forms over its wind-up while you keep acting. Some constructs build piece by piece (a barrier fills in 5 madra at a time); others are many small constructs Forged one at a time (each Crown star). Interrupting a build stops the unformed part; anything already formed stays.
 - **Constructs can have their own commands.** A technique can have several uses on one card, such as forging stars and dropping them.
-- **Attacking constructs:** a single-target attack can be aimed at an opponent's construct instead of the opponent. It rolls against a flat Defense of 10, with the range penalty counted from where the construct is. Constructs can't dodge, but the owner can reinforce one with madra like a block (soaks 1.5 per madra, next turn 1 tick later). Area attacks hit every construct inside them automatically. A construct sits on its owner unless it says otherwise; Crown stars hang 14 m over their owner, above every obstacle. Constructs take no damage reduction, and spiritual hits do double damage to them. Barriers are the exception: they can't be targeted, and instead soak what gets through their owner's reduction.
+- **Attacking constructs:** a single-target attack can be aimed at an opponent's construct instead of the opponent. It rolls against a flat Defense of 10, with the range penalty counted from where the construct is. Constructs can't dodge, but the owner can reinforce one with madra like a block (soaks 1.5 per madra, next turn 1 tick later). Area attacks hit every construct inside them automatically. A construct sits on its owner unless it says otherwise; Crown stars hang overhead, 3 segments further away than their owner, where cover doesn't shelter them. Constructs take no damage reduction, and spiritual hits do double damage to them. Barriers are the exception: they can't be targeted, and instead soak what gets through their owner's reduction.
 
 ## Templates
 
 Everyone can strike, dodge, block, move, and wait. The rest come from a fighter's Path.
 
-- **Walking** goes alongside every action: each turn you choose where to walk as well as what to do, at a pace the action allows (full for physical actions and stances, ⅔ for Striker techniques, ⅓ for Forger and Ruler ones). **Move** is walking with nothing else to do: your next turn comes when you'd arrive (battlefield.md).
+- **Move:** one segment left or right, 2 × (100 / Speed)² ticks. You're there, and your next turn comes, when it finishes. Leaving a segment you share lets the opponent strike you as you go (battlefield.md).
 - **Wait:** pass for as many ticks as you choose.
 
 | Template | Type | Role | Madra | Wind-up | Damage | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| Strike | Physical | Press | 0 | 2 × (100 / Speed)² | 10 | Close range only |
-| Empowered strike | Enforcer | Press to Build, by madra | Any, up to channel cap | Madra ÷ 3 | 10 + madra × efficiency: 6 madra → 18, 10 → 25, 15 → 36 | Close range only |
+| Strike | Physical | Press | 0 | 2 × (100 / Speed)² | 10 | Your segment or the next (stepping in) |
+| Empowered strike | Enforcer | Press to Build, by madra | Any, up to channel cap | Madra ÷ 3 | 10 + madra × efficiency: 6 madra → 18, 10 → 25, 15 → 36 | Your segment or the next (stepping in) |
 | Striker technique | Striker | Press to Build, by madra | Any, up to channel cap | Madra ÷ 4 | 6 madra → 8, 10 → 15, 15 → 26 | Any range; best at Mid |
 | Guard stance | Enforcer | Guard | 4 to raise | 1 | | +6 damage reduction. Upkeep 1 madra per 2 ticks. 4-tick delay before it can be raised again |
 | Swift stance | Enforcer | Movement | 4 to raise | 1 | | +25% Speed. Upkeep 1 madra per 2 ticks |

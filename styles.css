@@ -273,17 +273,6 @@ span.draw-offer { font-size: 12px; padding: 2px 9px; border: 1px solid; border-r
 .point-pick b { color: var(--text); font-weight: 600; }
 .point-pick button { padding: 2px 8px; font-size: 12px; }
 
-/* Walk bar: where to walk alongside the decision. */
-.walk-bar {
-  display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--muted);
-  border: 1px solid var(--line, rgba(255, 255, 255, 0.08)); border-radius: 8px; padding: 5px 9px; margin: 6px 0;
-}
-.walk-bar .label { margin-right: 2px; }
-.walk-bar b { color: var(--text); font-weight: 600; }
-.walk-bar .walk-btns { display: inline-flex; gap: 4px; flex-wrap: wrap; }
-.walk-bar button { padding: 2px 8px; font-size: 12px; }
-.walk-bar button.on { border-color: var(--accent, #6b7385); color: var(--accent, var(--text)); }
-
 /* ---------- reaction ---------- */
 .incoming {
   border: 1px solid var(--accent); background: linear-gradient(90deg, var(--accent-dim), transparent 85%);
@@ -356,37 +345,34 @@ span.draw-offer { font-size: 12px; padding: 2px 9px; border: 1px solid; border-r
 .field-head .section-label { margin: 0; }
 .field-info { font-size: 12px; color: var(--muted); }
 .arena { position: relative; width: 100%; max-width: 720px; margin: 0 auto; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; user-select: none; }
-.arena.picking { cursor: crosshair; }
-.arena-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.arena-svg .grid line { stroke: var(--line); stroke-width: 0.03; }
-.arena-svg .obstacle { fill: #3a4152; stroke: #59617a; stroke-width: 0.08; }
-.arena-svg .rings circle { fill: none; stroke: var(--accent); stroke-width: 0.06; stroke-dasharray: 0.3 0.25; opacity: 0.45; transition: cx 0.6s ease, cy 0.6s ease; }
-.arena-svg .rings circle:first-child { fill: var(--accent); fill-opacity: 0.06; }
-.arena-svg .sight line { stroke: var(--muted); stroke-width: 0.05; stroke-dasharray: 0.25 0.2; }
-.arena-svg .sight line.blocked { stroke: var(--health); opacity: 0.8; }
-.arena-svg .route { fill: none; stroke: var(--accent); stroke-width: 0.1; stroke-dasharray: 0.35 0.25; stroke-linejoin: round; }
-.arena-svg .plan-route { opacity: 0.6; }
-.arena-svg .hover-route { opacity: 0.85; }
-.arena-svg .spot { fill: none; stroke: var(--accent); stroke-width: 0.08; }
-.arena-svg .spot.bad { stroke: var(--health); }
-.arena-svg .area { fill: var(--accent); fill-opacity: 0.1; stroke: var(--accent); stroke-width: 0.08; }
-.arena-svg .area.pending { fill-opacity: 0.14; stroke-dasharray: 0.5 0.3; }
-.arena-svg .area.ghost { fill-opacity: 0.08; stroke-dasharray: 0.25 0.25; opacity: 0.8; }
-.arena-svg .area.aim { fill-opacity: 0.12; }
-.arena-svg .rings .reach { fill: none; stroke: var(--accent); stroke-width: 0.1; opacity: 0.7; }
-.arena-svg .rings .reach.best { stroke-dasharray: 0.4 0.3; opacity: 0.55; }
-.arena-svg .rings .target { fill: none; stroke: var(--accent); stroke-width: 0.14; opacity: 0.9; }
-.arena-svg .rings .target.out { stroke: var(--muted, #888); stroke-dasharray: 0.25 0.2; opacity: 0.6; }
-.arena-svg .rings .target.chosen { stroke-width: 0.26; }
-.arena-svg .snap { fill: var(--accent); fill-opacity: 0.18; stroke: var(--accent); stroke-width: 0.12; }
-.arena-svg .snap.bad { fill: var(--health); stroke: var(--health); }
-.arena-svg .area.zone { fill-opacity: 0.22; stroke-dasharray: 0.15 0.35; }
-.arena-svg .area.bad { fill: var(--health); stroke: var(--health); fill-opacity: 0.08; }
-.sight-label { position: absolute; transform: translate(-50%, -50%); font-size: 10px; color: var(--muted); background: var(--panel-2); padding: 0 3px; border-radius: 3px; pointer-events: none; transition: left 0.6s ease, top 0.6s ease; }
-.arena-tip { position: absolute; transform: translate(12px, -130%); font-size: 11px; white-space: nowrap; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; pointer-events: none; z-index: 3; }
-.arena-tip.flip { transform: translate(calc(-100% - 12px), -130%); }
+.arena.picking { cursor: pointer; }
+/* The strip: a row of segments with a wall at each end. */
+.arena.strip { border-left: 4px solid #59617a; border-right: 4px solid #59617a; aspect-ratio: var(--aspect); min-height: 130px; }
+.strip .cells { position: absolute; inset: 0; display: flex; }
+.strip .cell { flex: 1; position: relative; border-right: 1px solid var(--line); transition: background 0.2s ease; }
+.strip .cell:last-child { border-right: 0; }
+.strip .cell-n { position: absolute; left: 5px; top: 3px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.strip .cell.cover { background: repeating-linear-gradient(135deg, transparent 0 7px, rgba(120, 130, 155, 0.13) 7px 9px); }
+.strip .pillar { position: absolute; right: 5px; top: 3px; font-size: 10px; color: #9aa3b8; border: 1px solid #59617a; border-radius: 3px; padding: 0 4px; background: #3a4152; }
+.strip .cell.in-reach { background-color: rgba(255, 255, 255, 0.035); }
+.strip .cell.best { background-color: rgba(255, 255, 255, 0.08); }
+.strip .cell.dim { opacity: 0.55; }
+.strip .bands, .strip .hover, .strip .marks { position: absolute; inset: 0; pointer-events: none; }
+.strip .band { position: absolute; top: 20px; bottom: 4px; border: 1px solid var(--accent); border-radius: 5px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.strip .band.pending { border-style: dashed; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.strip .band.zone { border-style: dotted; background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.strip .band.ghost { border-style: dashed; opacity: 0.8; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.strip .band.aim { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.strip .band-label { position: absolute; left: 6px; bottom: 2px; font-size: 10px; color: var(--accent); white-space: nowrap; text-shadow: 0 0 3px var(--panel-2); }
+.strip .cell-hover { position: absolute; top: 0; bottom: 0; }
+.strip .cell-hover.bad { background: color-mix(in srgb, var(--health) 10%, transparent); }
+.strip .mark { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; border: 2px dashed var(--accent); opacity: 0.75; }
+.strip .mark.planned { opacity: 0.6; }
+.strip .mark.hovering { opacity: 0.9; }
+.arena-tip { position: absolute; top: 22px; transform: translate(-50%, 0); font-size: 11px; white-space: nowrap; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; pointer-events: none; z-index: 3; }
+.arena-tip.flip { transform: translate(-85%, 0); }
 .arena-tip.bad { color: var(--health); }
-.ftoken { position: absolute; width: 0; height: 0; transition: opacity 0.4s ease; z-index: 2; pointer-events: none; }
+.ftoken { position: absolute; width: 0; height: 0; transition: opacity 0.4s ease, left 0.6s ease; z-index: 2; pointer-events: none; }
 .ftoken > * { pointer-events: auto; }
 .ftoken.fresh { opacity: 0; }
 .fbody { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; }
@@ -479,3 +465,5 @@ span.draw-offer { font-size: 12px; padding: 2px 9px; border: 1px solid; border-r
 .p-swatch { padding: 3px 10px; border: 1px solid; border-radius: 999px; font-size: 12px; font-weight: 650; }
 .p-knob input[type=color] { width: 44px; height: 26px; padding: 0 2px; background: none; border: 1px solid var(--line); }
 
+
+@media (prefers-reduced-motion: reduce) { .ftoken { transition: opacity 0.4s ease; } }

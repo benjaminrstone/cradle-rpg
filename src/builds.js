@@ -15,7 +15,7 @@ export const REFINEMENTS = {
   accuracy: { label: 'Accuracy', up: '+1 to hit', down: '−1 to hit' },
   power: { label: 'Power', up: '+0.1 efficiency', down: '−0.1 efficiency' },
   quickness: { label: 'Quickness', up: '−10% wind-up', down: '+10% wind-up' },
-  reach: { label: 'Reach', up: 'best range one band further', down: 'best range one band shorter' },
+  reach: { label: 'Reach', up: 'best range one band further (Close, Mid, Far)', down: 'best range one band shorter' },
   economy: { label: 'Economy', up: '−20% madra cost and upkeep', down: '+20% madra cost and upkeep' },
   size: { label: 'Size', up: '+25% HP', down: '−25% HP' },
 };

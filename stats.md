@@ -82,15 +82,15 @@ Body and Spirit steps are fractions of the stage's typical value, so they scale 
 ### Formulas
 
 - **Hitting:** hit if 2d6 + Precision + the attack's to-hit bonus − range penalty ≥ 6 + Perception + speed modifier. Fast, precise techniques carry a to-hit bonus; slow or clumsy ones a penalty.
-- **Range penalty:** −1 for every 4 m (or part of it) past the attack's best distance (battlefield.md).
+- **Range penalty:** −1 for every segment past the attack's best distance, and −2 against a target in cover 2 or more segments away (battlefield.md).
 - **Speed modifier:** 3 × log₂(defender's Speed ÷ attacker's Speed), rounded to the nearest whole number. About +1 for every 25% faster the defender is, −1 for every 20% slower: +2 one stage up, +3 across a realm jump.
 - **No automatic hits on a roll.** A big enough gap can make a fighter unhittable by rolled attacks.
 - **Area attacks don't roll.** They hit everything inside their circle with a clear line from its centre (battlefield.md). The defender can block, dodge to cut the damage, or be outside the circle when the attack lands.
 - **Three ways to defend.** Every defense is one of three, each paid in a different currency:
   - **Take it (free):** static defenses only: damage reduction, stances, a barrier.
-  - **Dodge (time):** pushes your next action 2 ticks later (a physical action, so it shrinks with Speed). Against a rolled attack it adds +2 to Defense plus the speed modifier a second time (minimum +0), on every hit. Against an area attack it's a sidestep straight out from the centre, 2 m at Speed 100 (× (Speed / 100)², stopping at walls and obstacles): if that takes you outside the circle or behind cover, the attack misses you; otherwise it lands in full.
+  - **Dodge (time):** pushes your next action 2 ticks later (a physical action, so it shrinks with Speed). Against a rolled attack it adds +2 to Defense plus the speed modifier a second time (minimum +0), on every hit. Against an area attack: from the area's edge segment you step into the next segment outside it, and the attack misses you; anywhere else (or with a wall behind you) the dodge cuts its damage by 15% for each point of that Defense bonus, up to 75%.
   - **Block (madra):** up to your channel cap. Each madra soaks 1.5 damage, in all, shared by the attack's hits (so blocking several hits costs no more than one big one). Pushes your next action 1 tick later.
-  - A defender can dodge and block the same attack, paying both. A sidestep that gets you out of an area means the block isn't spent.
+  - A defender can dodge and block the same attack, paying both. A step that gets you out of an area means the block isn't spent.
   - Some stances add their own option (the Hollow King's Mantle can redirect a technique).
 - **Order of a hit:** Hollow Armor halves technique and spiritual damage; damage reduction comes off; then a barrier soaks what gets through (not spiritual hits), then a block.
 - **Damage reduction:** Toughness against physical and technique hits; Spirit / 10 against spiritual hits. Comes off every hit, so small hits vanish against Guard while a block is insurance against one big hit. Resistance to one element doesn't help against another.
@@ -98,6 +98,6 @@ Body and Spirit steps are fractions of the stage's typical value, so they scale 
 - **Technique damage:** about 1.5–2 damage per point of madra spent.
 - **Interrupts:** a hit interrupts if, after damage reduction, it deals at least 1.6 × Control% of the defender's max Health (8 at Control 5). Spiritual hits count double. It breaks everything the defender is winding up, except plain strikes; an enforced strike drops to a plain strike.
 - **Breaking stances:** stances are held more firmly. A hit of at least twice the interrupt threshold (16 at Control 5) breaks every stance the defender holds: they drop and can't be raised again until the re-raise delay passes.
-- **Physical action time:** base time × (100 / Speed)². A strike's base time is 2 ticks and a dodge's 2; walking covers 2 m per tick × (Speed / 100)², slowed by whatever else you're doing (battlefield.md).
+- **Physical action time:** base time × (100 / Speed)². A strike's base time is 2 ticks, a dodge's 2, and a Move of one segment 2 (battlefield.md).
 - **Technique wind-up:** 3% shorter per point of Control.
 - **Upkeep and re-raise delay:** 5% lower per point of Control.

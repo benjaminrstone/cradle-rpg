@@ -14,36 +14,11 @@ export const TURN = { turn: true }; // a plan's queue entry for the fighter's ne
 const notEnough = { enabled: false, reason: 'Not enough madra', lines: [] };
 
 export const PLANS = {
-  // A strike chosen out of reach follows the opponent (unless told to walk elsewhere) and waits
-  // to start until it would land in reach, as things stand; it gives up after chaseMax ticks.
+  // A strike reaches the fighter's own segment or the next; from the next, it carries them in.
   strike(g, f, { target, spd, tc }) {
     const prof = { ...g.attackProfile(f, 'strike'), target };
     const w = R.physTime(R.TIMING.strikeWindup, spd);
-    if (!tc && !g.strikeLands(f, prof, w, g.time)) {
-      const h = g.hypo;
-      if (h.kept && !(h.walk && h.walk.follow)) h.walk = { follow: true };
-      const at = g.strikeStart(f, prof, w);
-      const giveUp = g.time + R.TIMING.chaseMax;
-      const lands = at != null ? at + w : null;
-      return {
-        enabled: true, reason: '',
-        warning: at == null ? `Out of reach, and not within reach in ${fmt(R.TIMING.chaseMax)} ticks as things stand: you'd give up at t=${fmt(giveUp)}` : null,
-        lines: [
-          at != null ? `Out of reach: closes in, and the strike starts t=${fmt(at)}, as soon as it would land in reach · lands t=${fmt(lands)} · next turn then` : `Out of reach: closes in, giving up at t=${fmt(giveUp)} if it never would land in reach`,
-          g.attackLines(f, prof, prof.hits, null, R.RANGE_METRES[0]),
-          'It starts on its own when it would land in reach, wherever they go; once started, backing off far enough makes it land short',
-        ],
-        nextTurn: lands ?? giveUp,
-        queue: lands != null ? [{ time: lands, label: `${prof.name} lands`, type: 'attack' }, TURN] : [TURN],
-        project: (p) => { if (at != null) p.hit(prof, prof.hits, R.RANGE_METRES[0]); },
-        apply: () => {
-          f.pending = { prof, w, delay: 0, giveUp };
-          f.nextTurn = giveUp;
-          g.addLog(`${f.name} closes in to strike.`, '', f.index);
-        },
-      };
-    }
-    const gate = tc ? g.constructGate(f, prof, tc) : g.rangeGate(f, prof, g.time + w);
+    const gate = g.rangeGate(f, prof, g.time + w, tc);
     const lines = [`Wind-up ${fmt(w)} · next turn in ${fmt(w)}`, g.attackLines(f, prof, prof.hits, tc)];
     if (gate.note) lines.push(gate.note);
     return {
@@ -58,22 +33,28 @@ export const PLANS = {
     };
   },
 
-  // Walking with nothing else to do: the next turn comes on arrival, as things stand now.
-  move(g, f, { spd }) {
-    const h = g.hypo;
-    const rate = `${fmt(R.TIMING.moveRate * (spd / 100) ** 2)} m per tick at your Speed, around obstacles`;
-    if (h.error) return { enabled: false, reason: h.error, lines: [rate] };
-    if (!h.walk) return { enabled: false, reason: h.kept ? 'Choose where to go: click the field' : 'Already there', lines: [rate] };
-    const o = g.opponent(f);
-    if (h.walk.follow && A.dist(f.pos, g.pos(o)) <= A.TOWARD_GAP + 0.05) return { enabled: false, reason: `Already next to ${o.name}`, lines: [rate] };
-    const arr = g.arrival(f, R.TIMING.waitMax);
-    const next = g.time + Math.max(R.TIMING.moveMin, arr != null ? arr - g.time : R.TIMING.waitMax);
+  // One segment along the strip. You are in the new segment when the Move finishes.
+  move(g, f, { target, spd, o }) {
+    const w = R.physTime(R.TIMING.move, spd);
+    const head = `One segment · takes ${fmt(w)} at your Speed · next turn then`;
+    const plan = g.planMove(f, target);
+    if (plan.error) return { enabled: false, reason: plan.error, lines: [head] };
+    const land = g.time + w;
+    const gap = A.dist(plan.dest, g.pos(o, land));
     return {
-      enabled: true, reason: '', lines: g.moveLines(f, h.walk, arr, next),
-      nextTurn: next,
-      queue: arr != null ? [{ time: arr, label: 'arrives', type: 'move' }, TURN] : [TURN],
-      path: g.routeAhead(f, arr ?? next),
-      apply: () => g.addLog(`${f.name} walks ${g.walkText(f)}${arr != null ? ` (arrives t=${fmt(arr)})` : ''}.`, '', f.index),
+      enabled: true, reason: '',
+      lines: [
+        `To ${A.segName(plan.dest)}${A.isCover(g.arena, plan.dest) ? ' (cover)' : ''} · arrives t=${fmt(land)} · next turn then`,
+        `Then: ${g.rangeText(gap)}${o.moving ? ', counting their move' : ''}`,
+        ...(plan.leaves ? [`Leaving the segment you share: ${o.name} may strike you as you go, if they're still there`] : []),
+      ],
+      nextTurn: land,
+      queue: [{ time: land, label: 'arrives', type: 'move' }, TURN],
+      path: { who: f.index, from: plan.from, to: plan.dest },
+      apply: () => {
+        g.startMove(f, plan, w);
+        g.addLog(`${f.name} moves to ${A.segName(plan.dest)} (arrives t=${fmt(land)}).`, '', f.index);
+      },
     };
   },
 
@@ -120,27 +101,28 @@ export const PLANS = {
     };
   },
 
-  // A straight flight that ends any walk.
+  // A fast jump of up to two segments. Too fast to strike at as it leaves.
   launch(g, f, { t, target, o }) {
-    const plan = g.planMove(f, target, { reach: g.launchReach(t), flight: true });
+    const reach = g.launchReach(t);
+    const plan = g.planMove(f, target, reach, true);
     const enough = f.madra >= t.fixedCost;
-    const head = `Costs ${t.fixedCost} madra · flies up to ${fmt(g.launchReach(t))} m in a straight line in ${fmt(t.travel)} ticks`;
+    const head = `Costs ${t.fixedCost} madra · flies up to ${reach} segments in ${fmt(t.travel)} ticks`;
     if (plan.error) return { enabled: false, reason: plan.error, lines: [head] };
     const land = g.time + t.travel;
-    g.hypo.walk = null;
-    g.hypo.flight = { start: g.time, end: land, from: { ...plan.from }, to: { x: plan.dest.x, y: plan.dest.y } };
     const gap = A.dist(plan.dest, g.pos(o, land));
     return {
       enabled: enough, reason: enough ? '' : 'Not enough madra',
       lines: [head,
-        `To (${fmt(plan.dest.x)}, ${fmt(plan.dest.y)}): ${fmt(plan.length)} m · lands t=${fmt(land)} · next turn in ${fmt(t.travel + t.recovery)}`,
-        `${o.name} will be ${fmt(gap)} m away (${R.RANGES[A.bandOf(gap)]})${o.walk || o.flight ? ' counting their course' : ''}`,
-        'Ends your walk: you stand where you land'],
+        `To ${A.segName(plan.dest)}${A.isCover(g.arena, plan.dest) ? ' (cover)' : ''} · lands t=${fmt(land)} · next turn in ${fmt(t.travel + t.recovery)}`,
+        `Then: ${g.rangeText(gap)}${o.moving ? ', counting their move' : ''}`],
       cost: t.fixedCost,
       nextTurn: g.time + t.travel + t.recovery,
-      queue: [{ time: land, label: `lands (${fmt(plan.length)} m)`, type: 'move' }, TURN],
-      path: { who: f.index, from: plan.from, path: plan.path },
-      apply: () => g.startFlight(f, plan, t.travel, t.name),
+      queue: [{ time: land, label: 'lands', type: 'move' }, TURN],
+      path: { who: f.index, from: plan.from, to: plan.dest },
+      apply: () => {
+        g.startMove(f, plan, t.travel, t.name);
+        g.addLog(`${f.name} uses ${t.name} to fly to ${A.segName(plan.dest)} (lands t=${fmt(land)}).`, '', f.index);
+      },
     };
   },
 
@@ -178,7 +160,7 @@ export const PLANS = {
     if (g.maxMadra(f, t) < t.minMadra) return notEnough;
     const madra = g.madraFor(f, t, amount);
     const w = g.twind(t, R.nominalWindup(madra, t.divisor), f.stats.control);
-    const gate = g.rangeGate(f, t, g.time + w);
+    const gate = g.rangeGate(f, { ...t, area: true }, g.time + w);
     const targets = g.pulseTargets(o, madra, t.ranges);
     const lines = [
       `Wind-up ${fmt(w)} (lands t=${fmt(g.time + w)}) · next turn in ${fmt(w)}`,
@@ -313,7 +295,7 @@ export const PLANS = {
     };
     if (prof.area) {
       const err = g.aimArea(f, prof, target);
-      if (err) return { enabled: false, reason: err, lines: [timing, prof.shape === 'line' ? `A beam up to ${fmt(prof.length)} m long; pick its direction on the field` : `Radius ${fmt(prof.radius)} m; pick its centre on the field`] };
+      if (err) return { enabled: false, reason: err, lines: [timing, prof.shape === 'line' ? `A beam ${prof.length} segment${prof.length === 1 ? '' : 's'} past yours; pick its direction on the strip` : `${prof.spread ? `Its centre segment and ${prof.spread} each side` : 'One segment'}; pick its centre on the strip`] };
       const gate = g.areaGate(f, prof, g.time + w);
       const z = prof.zone;
       const pulses = z ? Math.floor(z.duration / z.every + 1e-9) + 1 : 0;
@@ -339,13 +321,11 @@ export const PLANS = {
           } else p.out.notes[o.index] = `missed: ${l.why}`;
         },
         apply: () => {
-          const r = `radius ${fmt(prof.radius)} m`;
-          start(prof.shape === 'line' ? ` toward (${fmt(prof.end.x)}, ${fmt(prof.end.y)}), a ${fmt(A.dist(prof.origin, prof.end))} m beam`
-            : prof.aim === 'set' ? ` at (${fmt(prof.centre.x)}, ${fmt(prof.centre.y)}), ${r}` : `, reaching ${fmt(prof.radius)} m around them`);
+          start(`: ${g.shapeText(g.areaShape(f, prof))}${prof.aim === 'self' ? ' as things stand' : ''}`);
         },
       };
     }
-    const gate = tc ? g.constructGate(f, prof, tc) : g.rangeGate(f, prof, g.time + w);
+    const gate = g.rangeGate(f, prof, g.time + w, tc);
     const lines = [timing, g.attackLines(f, prof, tc ? 1 : g.hitsAgainst(f, o, prof), tc)];
     if (gate.note) lines.push(gate.note);
     return {

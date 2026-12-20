@@ -2,8 +2,7 @@ import { Game, fmt, pct } from './engine.js';
 import { TRAITS } from './data.js';
 import { allFighters } from './builds.js';
 import { openBuilder } from './builder.js';
-import { parsePoint, dist as A_dist } from './arena.js';
-import { reachText } from './rules.js';
+import { parseSeg, segName } from './arena.js';
 import { renderField } from './field.js';
 import { initClaude, claudeToAct, waitingPanel, syncClaude, claudeSide, syncFetch } from './claude.js';
 
@@ -11,7 +10,7 @@ let game;
 // UI state: slider amounts and targets per option, the selected menu row, the reaction being
 // built (dodge toggle and block amount), which fighter-panel tab is open, and what's hovered.
 const ui = {
-  amount: {}, target: {}, selected: null, desc: new Set(), walk: 'keep',
+  amount: {}, target: {}, selected: null, desc: new Set(),
   dodge: false, block: 0, hover: null, tabs: [null, null],
   picks: loadPicks(), queueAll: loadQueueMode(),
 };
@@ -52,7 +51,6 @@ function resetView() {
   ui.amount = {};
   ui.target = {};
   ui.selected = null;
-  ui.walk = 'keep';
   ui.dodge = false;
   ui.block = 0;
   ui.hover = null;
@@ -145,16 +143,10 @@ function fighterChips(f) {
       + `<span class="r">${verb} ${inTicks(w.end)}</span><span class="prog" style="width:${progress(w) * 100}%"></span>`
       + `${detail ? `<span class="chip-detail">${detail}</span>` : ''}</span>`);
   }
-  if (f.flight) {
-    chips.push(`<span class="chip windup move"><span class="ic">⤴</span>Flying<span class="r">lands ${inTicks(f.flight.end)}</span>`
-      + `<span class="prog" style="width:${progress(f.flight) * 100}%"></span></span>`);
-  } else if (f.walk) {
-    const arr = f.walk.to ? game.arrival(f, 20) : null;
-    chips.push(`<span class="chip windup move" title="Walking pace now: ${game.paceText(game.paceAt(f, game.time))}"><span class="ic">➜</span>Walking ${game.walkText(f)}`
-      + `<span class="r">${arr != null ? `arrives ${inTicks(arr)}` : `${game.paceText(game.paceAt(f, game.time))} pace`}</span></span>`);
-  }
-  if (f.pending) {
-    chips.push(`<span class="chip windup"><span class="ic">✊</span>Closing in to strike<span class="r">gives up ${inTicks(f.pending.giveUp)}</span></span>`);
+  if (f.moving) {
+    const m = f.moving;
+    chips.push(`<span class="chip windup move"><span class="ic">${m.flight ? '⤴' : '➜'}</span>${m.flight ? 'Flying' : 'Moving'} to ${segName(m.to)}<span class="r">${m.flight ? 'lands' : 'arrives'} ${inTicks(m.end)}</span>`
+      + `<span class="prog" style="width:${progress(m) * 100}%"></span></span>`);
   }
   return chips.length ? chips.join('') : '<span class="empty">Nothing up or winding up</span>';
 }
@@ -285,13 +277,9 @@ function amountFor(o) {
 }
 
 function targetFor(o) {
-  if (o.key === 'move') return '';
   if (o.targets && !o.targets.some((t) => t.id === ui.target[o.key])) ui.target[o.key] = '';
   return ui.target[o.key] || '';
 }
-
-// Where to walk alongside this decision: "keep" until the person picks something.
-const walkChoice = () => ui.walk || 'keep';
 
 const VERB = { attack: 'lands', stance: 'up', construct: 'forms', move: 'arrives' };
 
@@ -299,13 +287,13 @@ const VERB = { attack: 'lands', stance: 'up', construct: 'forms', move: 'arrives
 function gistFor(f, o) {
   const amount = amountFor(o);
   const target = targetFor(o);
-  const pv = game.preview(f, o.key, amount, target, walkChoice());
+  const pv = game.preview(f, o.key, amount, target);
   if (o.group === 'drop') return { text: `raise again after ${fmt(game.reraiseDelay(f))}`, cost: 'free', pv };
-  if (((o.key === 'move' && !f.walk && walkChoice() === 'keep') || (o.point && o.key !== 'move' && !target)) && !pv.enabled) {
-    return { text: o.point && o.point.line ? 'pick its direction on the field' : o.point && o.point.area ? 'pick its centre on the field' : 'pick where to walk: click the field · Toward · Away', cost: '', pv, pick: true };
+  if (o.point && !target && !pv.enabled) {
+    return { text: o.point.line ? 'pick its direction' : o.point.area ? 'pick its centre segment' : 'pick where: Toward · Away · or click the strip', cost: '', pv, pick: true };
   }
   if (!pv.enabled) return { text: pv.reason, cost: '', pv, warn: true };
-  const pj = game.project(f, o.key, amount, target, walkChoice());
+  const pj = game.project(f, o.key, amount, target);
   const bits = [];
   if (pj) {
     const opp = game.opponent(f);
@@ -342,37 +330,25 @@ function optionInputs(f, o) {
     html += `<label class="slider">Target <select data-target="${o.key}">${o.targets.map((t) =>
       `<option value="${t.id}" ${t.id === cur ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>`;
   }
-  if (o.point && o.key !== 'move') html += pointPicker(f, o);
+  if (o.point) html += pointPicker(f, o);
   return html;
 }
 
-// Where to walk alongside the decision: keep your course, toward or away from the opponent,
-// stop, or a spot clicked on the field.
-function walkBar(f, note = '') {
-  const w = walkChoice();
-  const p = parsePoint(w);
-  const them = game.opponent(f).name;
-  const now = f.walk ? `walking ${game.walkText(f)}` : 'standing';
-  const shown = w === 'keep' ? `keep ${now}` : p ? `to (${fmt(p.x)}, ${fmt(p.y)})` : w === 'toward' ? `toward ${them}` : w === 'away' ? `away from ${them}` : 'stop';
-  const btn = (v, label) => `<button class="ghost${w === v ? ' on' : ''}" data-walk="${v}">${label}</button>`;
-  return `<div class="walk-bar"><span class="label">Walk</span><b>${shown}</b>${note ? ` <span class="muted">${note}</span>` : ''}
-    <span class="walk-btns">${btn('keep', 'Keep')}${btn('toward', `Toward ${them}`)}${btn('away', 'Away')}${f.walk ? btn('stop', 'Stop') : ''}</span>
-    <span class="muted">or click the field</span></div>`;
-}
-
-// Moves and Launch: where to. Click the field, or head straight toward or away from the opponent.
-// Areas set at a point: where the centre goes. Click the field, or put it on the opponent.
+// Where a Move or a Launch goes, where an area's centre sits, or which way a beam points:
+// a direction button, or a click on the strip.
 function pointPicker(f, o) {
   const cur = ui.target[o.key] || '';
-  const p = parsePoint(cur);
-  const them = game.opponent(f).name;
-  if (o.point.area) {
-    const at = p ? `(${fmt(p.x)}, ${fmt(p.y)})` : cur === 'them' ? them : 'click the field, or';
-    return `<div class="point-pick">${o.point.line ? 'Toward' : 'At'} <b>${at}</b> <button class="ghost${cur === 'them' ? ' on' : ''}" data-point="${o.key}" data-way="them">${o.point.line ? 'At' : 'On'} ${them}</button></div>`;
-  }
-  const shown = p ? `(${fmt(p.x)}, ${fmt(p.y)})` : cur === 'toward' ? `toward ${them}` : cur === 'away' ? `away from ${them}` : 'click the field, or';
+  const seg = parseSeg(cur);
+  const o2 = game.opponent(f);
+  const them = o2.name;
+  const sharing = f.seg === o2.seg;
   const way = (w, label) => `<button class="ghost${cur === w ? ' on' : ''}" data-point="${o.key}" data-way="${w}">${label}</button>`;
-  return `<div class="point-pick">To <b>${shown}</b> ${way('toward', `Toward ${them}`)}${way('away', 'Away')}</div>`;
+  const names = { toward: `toward ${them}`, away: `away from ${them}`, left: 'left', right: 'right', them: `on ${them}` };
+  const shown = seg != null ? segName(seg) : names[cur] || 'click the strip, or';
+  if (o.point.line) return `<div class="point-pick">Toward <b>${cur === 'them' ? them : shown}</b> ${way('them', `At ${them}`)}${way('left', '← Left')}${way('right', 'Right →')}</div>`;
+  if (o.point.area) return `<div class="point-pick">On <b>${cur === 'them' ? `${them}'s segment` : shown}</b> ${way('them', `On ${them}`)}</div>`;
+  // Sharing a segment, toward and away mean nothing: pick a side.
+  return `<div class="point-pick">To <b>${shown}</b> ${sharing ? '' : way('toward', `Toward ${them}`) + way('away', 'Away')}${way('left', '← Left')}${way('right', 'Right →')}</div>`;
 }
 
 function previewHtml(pv) {
@@ -400,7 +376,7 @@ function menuRow(f, o) {
       <span class="cost">${g.cost}</span></div>`;
   if (!sel) return `<div class="mitem" data-card="${o.key}">${head}</div>`;
   const desc = optionDesc(f, o);
-  const label = o.group === 'drop' ? 'Drop' : o.key === 'move' ? 'Walk' : o.key === 'wait' ? 'Wait' : `Use ${o.card ? o.label : o.label}`;
+  const label = o.group === 'drop' ? 'Drop' : o.key === 'move' ? 'Move' : o.key === 'wait' ? 'Wait' : `Use ${o.card ? o.label : o.label}`;
   return `<div class="mitem open" data-card="${o.key}">${head}
     <div class="detail">
       ${optionInputs(f, o)}
@@ -420,7 +396,6 @@ function renderTurn(f) {
   };
   return `
     <div class="phead theme-${f.theme}"><span class="prompt-title">${f.name}'s turn</span><span class="muted">Hover to preview on the board · click to choose</span></div>
-    ${walkBar(f)}
     <div class="menu">
       ${group('path', shortPath(game.path(f).name))}
       ${group('drop', 'Stances up')}
@@ -442,7 +417,7 @@ function reactionModel() {
   const canDodge = kind !== 'pulse' && kind !== 'construct' && ro.dodge.available;
   const canBlock = kind !== 'disrupt' && ro.block.maxBase >= 1;
   const choiceOf = (dodge, m) => (dodge && canDodge ? (m > 0 ? 'dodgeBlock' : 'dodge') : m > 0 ? 'block' : 'take');
-  const outcome = (dodge, m) => { const c = choiceOf(dodge, m); return { choice: c, block: m, dodge: dodge && canDodge, ...game.reactionOutcome(c, m, walkChoice()) }; };
+  const outcome = (dodge, m) => { const c = choiceOf(dodge, m); return { choice: c, block: m, dodge: dodge && canDodge, ...game.reactionOutcome(c, m) }; };
   const nothing = (o) => (kind === 'pulse' ? !o.pulse.targets.length : kind === 'disrupt' ? false : o.total === 0);
 
   // The smallest block that stops it all (or the most you can channel, if nothing does).
@@ -483,9 +458,9 @@ function reactionModel() {
   if (prof.madra && kind === 'attack') facts.push(`${prof.madra} madra in it`);
 
   // Controls: what the dodge and the block do, from the API.
-  const st = ro.dodge.sidestep;
+  const st = ro.dodge.step;
   const dodgeText = !canDodge ? '' : st
-    ? `Sidestep ${fmt(st.metres)} m out from its centre: ${st.escapes ? '<b>gets you out</b>' : `still inside (you'd need ${fmt(st.needs)} m)`}`
+    ? (st.escapes ? `From its edge, you step out of it into ${segName(st.to)}: <b>it misses you</b>` : `No way out of it from here: the dodge cuts its damage by ${pct(ro.dodge.reduction)}`)
     : `+${ro.dodge.bonus} Defense on ${a.hits > 1 ? 'every hit' : 'the hit'}`;
   const blockText = !canBlock ? '' : kind === 'pulse' ? `−1.5 strength per madra · up to ${ro.block.maxBase}`
     : `soaks 1.5 per madra${a.hits > 1 ? ', shared by the hits' : ''} · up to ${ro.block.maxBase}`;
@@ -511,7 +486,7 @@ function reactionModel() {
     const cur = o.track === 'spirit' ? def.spirit : def.health;
     big = o.perHitText || String(o.total);
     lines.push(`${o.track === 'spirit' ? 'spirit ' : ''}damage · ${track} ${fmt(cur)} → ${fmt(Math.max(0, cur - o.total))}${prof.area ? '' : ` · if ${o.hits > 1 ? 'all hit' : 'it hits'} (${o.chances && o.chances.length > 1 ? o.chances.map(pct).join(' / ') : pct(o.chance)})`}`);
-    if (o.escapes) lines.push('<span class="ok">The sidestep takes you out of it</span>');
+    if (o.escapes) lines.push('<span class="ok">You step out of it</span>');
     const soaks = [o.absorbed ? `barrier soaks ${fmt(o.absorbed)}` : '', o.blocked ? `block soaks ${fmt(o.blocked)}` : ''].filter(Boolean);
     if (soaks.length) lines.push(soaks.join(' · ').replace(/^./, (c) => c.toUpperCase()));
     // A hit that empties health or spirit ends the fight: say so first, and skip the threshold news.
@@ -521,8 +496,6 @@ function reactionModel() {
     else if (o.interrupts && defWindups.length) lines.push(`<span class="bad">Over your threshold (${fmt(game.threshold(def))}): breaks your wind-ups</span>`);
     else if (defWindups.length) lines.push(`<span class="ok">Under your threshold (${fmt(game.threshold(def))}): ${defWindups.map((w) => w.label).join(', ')} still lands</span>`);
   }
-  if (o.courseText) lines.push(`Changes course: ${o.courseText === 'stop' ? 'stops walking' : `walks ${o.courseText}`}`);
-  else if (o.courseError) lines.push(`<span class="bad">${o.courseError}</span>`);
   const after = def.nextTurn + (o.delay || 0);
   lines.push(o.madraCost || o.delay
     ? `Costs ${[o.madraCost ? `${fmt(o.madraCost)} madra` : '', o.delay ? `next turn ${inTicks(after)} instead of ${inTicks(def.nextTurn)}` : ''].filter(Boolean).join(' · ')}`
@@ -569,7 +542,6 @@ function renderReaction(m) {
       ${m.canBlock ? `<div class="ctrl${m.current.block > 0 ? ' on' : ''}"><div class="ch">${m.kind === 'construct' ? 'Reinforce' : 'Block'}<span class="r">${m.blockText}</span></div>
         <label class="slider">Madra <input type="range" min="0" max="${m.maxBlock}" value="${m.current.block}" data-block><b data-block-val>${m.current.block}</b></label></div>` : ''}
     </div>` : ''}
-    ${walkBar(m.def, `changing it costs +${fmt(game.courseDelay(m.def))} ticks`)}
     <div class="outcome" data-react-card="${m.current.choice}">
       <span class="big">${m.current.big}</span>
       <div class="lines">${m.current.lines.map((l) => `<span>${l}</span>`).join('')}</div>
@@ -580,33 +552,18 @@ function renderReaction(m) {
       <button data-react="${x.choice}" ${x.available ? '' : 'disabled'}>${x.name} · ${x.cost}</button></div>`).join('')}`;
 }
 
-// Someone is walking out of Close range: strike as they go, or let them leave.
+// Someone is moving out of the segment you share: strike as they go, or let them leave.
 function renderOpportunity(f) {
   const op = game.opportunityOptions();
   const s = op.strike;
   return `
-    <div class="phead theme-${f.theme}"><span class="prompt-title">${f.name}: ${op.mover} is leaving</span><span class="muted">walking out of Close range</span></div>
+    <div class="phead theme-${f.theme}"><span class="prompt-title">${f.name}: ${op.mover} is leaving</span><span class="muted">moving out of the segment you shared</span></div>
     <div class="outcome" data-react-card="strike">
       <span class="big">${s.damageText}</span>
       <div class="lines"><span>damage if it hits (${pct(s.chance)}) · lands now${s.interrupts ? ' · <span class="bad">breaks their wind-ups</span>' : ''}</span><span>Costs: your next turn ${fmt(s.delay)} later</span></div>
       <button class="primary" data-opp="strike">Strike as they go</button>
     </div>
     <div class="alt"><span class="nm">Let them go</span><span>No cost</span><button data-opp="let">Let them go</button></div>`;
-}
-
-// The opponent has just taken a turn: keep your course or change it.
-function renderCourse(f) {
-  const after = game.fighters[game.prompt.after];
-  const w = walkChoice();
-  const pv = game.coursePreview(w);
-  const did = game.log.filter((l) => l.who === after.index && Math.abs(l.time - game.time) < 1e-9).map((l) => l.text).join(' ');
-  return `
-    <div class="phead theme-${f.theme}"><span class="prompt-title">${f.name}: change course?</span><span class="muted">${after.name} has just acted</span></div>
-    <div class="incoming theme-${after.theme}"><div class="what">${relTimes(did || `${after.name} acts.`)}</div></div>
-    ${walkBar(f)}
-    <div class="card-preview">${previewHtml(pv)}</div>
-    <div class="detail-actions"><button class="primary" data-course="keep">Keep going</button>
-      <button data-course="change" ${w !== 'keep' && pv.enabled ? '' : 'disabled'}>Change course${pv.delay ? ` · +${fmt(pv.delay)} ticks` : ''}</button></div>`;
 }
 
 // ---------- prompt ----------
@@ -633,7 +590,6 @@ function renderPrompt() {
   if (p.kind === 'turn') el.innerHTML = renderTurn(f);
   else if (p.kind === 'reaction') el.innerHTML = renderReaction(reactionModel());
   else if (p.kind === 'opportunity') el.innerHTML = renderOpportunity(f);
-  else if (p.kind === 'course') el.innerHTML = renderCourse(f);
 }
 
 // ---------- stale-code check ----------
@@ -683,7 +639,7 @@ function timelineItems(ghost) {
     for (const w of f.windups) {
       items.push({ key: `w:${w.eventId}`, who: f.index, kind: 'bar', start: w.start, end: w.end, label: `${w.label}${w.madra && !w.label.includes(`(${w.madra})`) ? ` · ${w.madra}` : ''}`, ev: w.eventId });
     }
-    if (f.flight) items.push({ key: `fl:${f.index}:${f.flight.start}`, who: f.index, kind: 'bar', move: true, start: f.flight.start, end: f.flight.end, label: 'flying' });
+    if (f.moving) items.push({ key: `mv:${f.index}:${f.moving.start}`, who: f.index, kind: 'bar', move: true, start: f.moving.start, end: f.moving.end, label: f.moving.flight ? 'flying' : 'moving' });
   }
   for (const i of game.upcoming()) {
     const ev = i.key.startsWith('ev:') ? Number(i.key.slice(3)) : null;
@@ -828,120 +784,75 @@ function currentGhost() {
   const p = game.prompt;
   if (ui.hoverEv != null && !(ui.hover && (ui.hover.key || ui.hover.react))) return game.projectEvent(ui.hoverEv);
   if (!p || claudeToAct(game)) return null;
-  // The mouse on the field previews walking there (or, for an open aimed row, aiming there).
-  const walkHover = ui.fieldHover && !ui.fieldHover.key && !(ui.hover && ui.hover.key) ? ui.fieldHover.value : null;
-  const walk = walkHover || walkChoice();
   if (p.kind === 'reaction') {
     const hovered = ui.hover && ui.hover.react;
-    if (hovered === 'redirect') return game.projectReaction('redirect', 0, walk);
+    if (hovered === 'redirect') return game.projectReaction('redirect', 0);
     const m = reactionModel();
-    return game.projectReaction(m.current.choice, m.current.block, walk);
+    return game.projectReaction(m.current.choice, m.current.block);
   }
-  if (p.kind === 'course') return game.projectCourse(walk);
   if (p.kind !== 'turn') return null;
   const f = game.current();
-  if (ui.fieldHover && ui.fieldHover.key && !(ui.hover && ui.hover.key)) {
+  // The mouse on the strip previews picking that segment for the open row (or else a Move there).
+  if (ui.fieldHover && !(ui.hover && ui.hover.key)) {
     const k = ui.fieldHover.key;
-    return game.project(f, k, ui.amount[k] || 0, ui.fieldHover.value, walkChoice());
+    return game.project(f, k, ui.amount[k] || 0, ui.fieldHover.value);
   }
-  const k = (ui.hover && ui.hover.key) || ui.selected || (walkHover ? 'move' : null);
-  if (!k) return walkChoice() !== 'keep' ? game.project(f, 'move', 0, '', walkChoice()) : null;
-  return game.project(f, k, ui.amount[k] || 0, k === 'move' ? '' : ui.target[k] || '', walk);
+  const k = (ui.hover && ui.hover.key) || ui.selected;
+  if (!k) return null;
+  return game.project(f, k, ui.amount[k] || 0, ui.target[k] || '');
 }
 
-// The field reports what the mouse is on; preview it on the bars and the timeline (not the
-// field itself, which draws its own hover).
+// The strip reports the segment the mouse is on; preview picking it on the bars and the
+// timeline (not the strip itself, which draws its own hover).
 function onFieldHover(value) {
-  // With a targeted attack open, a spot away from any target is a walk there.
-  const walking = ui.fieldReach && parsePoint(value || '');
-  ui.fieldHover = value == null ? null : { key: walking ? null : ui.fieldKey, value };
+  ui.fieldHover = value == null ? null : { key: ui.fieldKey, value };
   const ghost = currentGhost();
   game.fighters.forEach((f) => renderFighter(f, ghost));
   renderQueue(ghost);
 }
 
-// What the field shows: on a person's turn, they can pick a destination; the route ghost is the
-// hovered or selected row's, or else the move already chosen.
+// What the strip shows and what a click on it picks. On a person's turn that depends on the
+// open row (hovered, or else selected):
+//   Launch: where it lands;
+//   an area set at a point, or a line: its centre segment, or its direction;
+//   an attack: its reach is marked on the strip, and a click is a Move as usual;
+//   anything else: a Move to that segment.
 function fieldOpts(ghost) {
   const p = game.prompt;
-  const human = !!p && ['turn', 'reaction', 'course'].includes(p.kind) && !claudeToAct(game);
-  const plan = ghost && ghost.path ? ghost.path : null;
-  // What the field does depends on the open row (hovered, or else selected):
-  //   Launch: hovering shows the flight and a click picks where it lands;
-  //   an area set at a point, or a line: hovering shows its shape and a click aims it;
-  //   a targeted attack: its reach, with targets marked in or out; a click on a target picks it;
-  //   anything else (and any other click): hovering shows a walk there, and a click picks it.
-  const out = { picking: null, plan, onPick: pickPoint, onTarget: pickTarget, onHover: onFieldHover, area: ghost && ghost.area ? ghost.area : null, aiming: null, reach: null, flight: null };
-  ui.fieldKey = null;
-  ui.fieldReach = false;
-  if (!human) return out;
-  if (p.kind !== 'turn') return { ...out, picking: p.fighter };
+  const out = { picking: null, plan: ghost && ghost.path ? ghost.path : null, onPick: pickPoint, onHover: onFieldHover, area: ghost && ghost.area ? ghost.area : null, mode: null, reach: null };
+  ui.fieldKey = 'move';
+  if (!p || p.kind !== 'turn' || claudeToAct(game)) return out;
   const f = game.current();
+  out.picking = p.fighter;
   const key = (ui.hover && ui.hover.key) || ui.selected;
   const opt = key ? game.turnOptions(f).find((o) => o.key === key) : null;
-  if (!opt || opt.key === 'move') return { ...out, picking: p.fighter };
-  if (opt.point && opt.point.area) { ui.fieldKey = key; return { ...out, picking: p.fighter, aiming: { key, amount: ui.amount[key] || 0 } }; }
+  if (!opt || opt.key === 'move') return out;
+  const t = game.tech(f, key);
   if (opt.point) {
-    const t = game.tech(f, key);
     ui.fieldKey = key;
-    return { ...out, picking: p.fighter, flight: t && t.kind === 'launch' ? { reach: game.launchReach(t), flight: true, travel: t.travel } : null };
+    out.mode = { key, amount: ui.amount[key] || 0, kind: opt.point.line ? 'line' : opt.point.area ? 'area' : 'launch' };
+    return out;
   }
-  const reach = reachFor(f, opt);
-  if (reach) { ui.fieldKey = key; ui.fieldReach = true; }
-  return reach ? { ...out, picking: p.fighter, reach } : { ...out, picking: p.fighter };
+  const attack = key === 'strike' || (t && ((t.kind === 'attack' && !t.area) || t.kind === 'disrupt' || t.kind === 'pulse'));
+  if (attack) out.reach = { from: f.seg, spec: game.specOf(key === 'strike' ? game.attackProfile(f, 'strike') : t) };
+  return out;
 }
 
-// A targeted option's reach and the targets it could pick, for the field.
-function reachFor(f, opt) {
-  const t = opt.key === 'strike' ? null : game.tech(f, opt.key);
-  const single = opt.key === 'strike' || (t && ((t.kind === 'attack' && !t.area) || t.kind === 'disrupt' || t.kind === 'pulse'));
-  if (!single) return null;
-  const prof = opt.key === 'strike' ? game.attackProfile(f, 'strike') : t.kind === 'attack' ? game.attackProfile(f, opt.key, ui.amount[opt.key] || 1) : t;
-  const spec = game.specOf(prof);
-  const o = game.opponent(f);
-  const chosen = ui.target[opt.key] || '';
-  const mine = game.pos(f);
-  const targets = [{ id: '', label: o.name, at: game.pos(o), ok: game.reaches(prof, mine, game.pos(o)), chance: t && t.kind === 'pulse' ? null : game.hitChance(f, o, prof) }];
-  if (opt.targets) {
-    for (const c of o.constructs) {
-      if (!opt.targets.some((x) => x.id === c.id)) continue;
-      const cp = game.constructPos(o, c);
-      targets.push({ id: c.id, label: `${o.name}'s ${c.name}`, at: { x: cp.x, y: cp.y - (cp.z ? 1.2 : 0) }, ok: true, chance: game.constructHitChance(f, prof, c) });
-    }
-  }
-  for (const x of targets) {
-    x.chosen = x.id === chosen;
-    if (!x.ok) x.why = `out of reach (${fmt(A_dist(mine, x.at))} m; it reaches ${reachText(spec)})`;
-  }
-  return { key: opt.key, spec, targets };
-}
-
-// Clicking a target on the field while a targeted attack is open.
-function pickTarget(key, id) {
+// A segment clicked on the strip goes to the open row if it takes one (Launch, an area set at a
+// point, a line); otherwise it's a Move there.
+function pickPoint(seg) {
+  const p = game.prompt;
+  if (!p || p.kind !== 'turn') return;
   const f = game.current();
-  const opt = f && game.turnOptions(f).find((o) => o.key === key);
-  if (!opt) return;
-  if (opt.targets) ui.target[key] = id;
+  const open = ui.selected ? game.turnOptions(f).find((o) => o.key === ui.selected && o.point) : null;
+  const key = open ? open.key : 'move';
+  ui.target[key] = seg;
   ui.selected = key;
   renderPrompt();
   renderGhost();
 }
 
-// A spot clicked on the field aims the open aimed row (Launch, an area set at a point, a line);
-// otherwise it's where to walk.
-function pickPoint(pt) {
-  const p = game.prompt;
-  if (!p) return;
-  const f = game.fighters[p.fighter];
-  const open = p.kind === 'turn' && ui.selected && ui.selected !== 'move'
-    ? game.turnOptions(f).find((o) => o.key === ui.selected && o.point) : null;
-  if (open) ui.target[open.key] = pt;
-  else ui.walk = pt;
-  renderPrompt();
-  renderGhost();
-}
-
-const isPointTarget = (v) => v === 'toward' || v === 'away' || v === 'them' || !!parsePoint(v);
+const isPointTarget = (v) => ['toward', 'away', 'left', 'right', 'them'].includes(v) || parseSeg(v) != null;
 
 function renderGhost() {
   const ghost = currentGhost();
@@ -992,7 +903,6 @@ function resumeOrStart() {
 function afterChoice() {
   // Destinations are for this turn only.
   for (const k of Object.keys(ui.target)) if (isPointTarget(ui.target[k])) delete ui.target[k];
-  ui.walk = 'keep';
   ui.selected = null;
   ui.dodge = false;
   ui.block = 0;
@@ -1003,20 +913,7 @@ document.addEventListener('click', (e) => {
   const act = e.target.closest('[data-act]');
   if (act && !act.disabled) {
     const key = act.dataset.act;
-    game.act(key, ui.amount[key] || 0, key === 'move' ? '' : ui.target[key] || '', walkChoice());
-    afterChoice();
-    return;
-  }
-  const walk = e.target.closest('[data-walk]');
-  if (walk) {
-    ui.walk = walk.dataset.walk;
-    renderPrompt();
-    renderGhost();
-    return;
-  }
-  const course = e.target.closest('[data-course]');
-  if (course && !course.disabled) {
-    game.course(course.dataset.course === 'keep' ? 'keep' : walkChoice());
+    game.act(key, ui.amount[key] || 0, ui.target[key] || '');
     afterChoice();
     return;
   }
@@ -1050,7 +947,7 @@ document.addEventListener('click', (e) => {
   }
   const react = e.target.closest('[data-react]');
   if (react && !react.disabled) {
-    game.react(react.dataset.react, ui.block, walkChoice());
+    game.react(react.dataset.react, ui.block);
     afterChoice();
     return;
   }

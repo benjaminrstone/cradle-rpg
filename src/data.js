@@ -5,7 +5,7 @@
 //   stance    - held technique with upkeep
 //   construct - Forged object that persists on the field (scales with madra)
 //   disrupt   - breaks the target's wind-ups and stances (fixed cost)
-//   launch    - fast movement, one range band either way (fixed cost)
+//   launch    - fast movement, up to two segments (fixed cost)
 // Damage types (dtype): 'technique' (default), 'physical', 'spiritual'.
 
 export const BASE_STATS = {
@@ -48,7 +48,7 @@ export const PATHS = {
       {
         id: 'dragonsBreath', name: "Dragon's Breath", kind: 'attack', type: 'Striker',
         divisor: 4, toHit: 1, ranges: [0, 1, 2], bestRange: 1,
-        desc: 'A beam of black fire. +1 to hit. Any range; best within 10 m.',
+        desc: 'A beam of black fire. +1 to hit. Any range; best within 2 segments.',
       },
       {
         id: 'burningCloak', name: 'Burning Cloak', kind: 'stance', type: 'Enforcer stance',
@@ -57,8 +57,8 @@ export const PATHS = {
       },
       {
         id: 'voidDragonsDance', name: "Void Dragon's Dance", kind: 'attack', type: 'Ruler',
-        divisor: 2, toHit: 0, ranges: [0, 1], area: true, radius: 4, radiusPerMadra: 0.5, boostPerMadra: 1, ruler: true, fills: true,
-        desc: 'Finisher: a long build-up, then a wide blast. Ruler: no channel cap, and your next turn comes 1.5 ticks after you start, so you keep acting while it builds. Area attack centred on you, no roll: the fire and destruction aura around you ignites, hitting everything within 4 m + 0.5 m per madra of you (up to 14 m), behind cover or not. +1 damage per Black Flame madra you spend while it winds up.',
+        divisor: 2, toHit: 0, ranges: [0, 1], area: true, spread: 1, growEvery: 8, boostPerMadra: 1, ruler: true, fills: true,
+        desc: 'Finisher: a long build-up, then a wide blast. Ruler: no channel cap, and your next turn comes 1.5 ticks after you start, so you keep acting while it builds. Area attack centred on you, no roll: the fire and destruction aura around you ignites, hitting everything in your segment and the one each side, one segment further per 8 madra (up to 3 each side), in cover or not. +1 damage per Black Flame madra you spend while it winds up.',
       },
     ],
   },
@@ -72,13 +72,13 @@ export const PATHS = {
     techniques: [
       {
         id: 'endlessSword', name: 'Endless Sword', kind: 'attack', type: 'Striker / Ruler',
-        divisor: 6, costMult: 1.5, toHit: 0, ranges: [0, 1], area: true, radius: 4, radiusPerMadra: 0.5, bladeHits: true, fills: true,
-        desc: 'A fast area attack centred on you, no roll: the sword aura around you resonates, slashing everything within 4 m + 0.5 m per point of power of you (up to 14 m), constructs included, behind cover or not. One extra hit per other blade close to the target. Wind-up madra ÷ 6, but it costs 1.5 madra per point of power.',
+        divisor: 6, costMult: 1.5, toHit: 0, ranges: [0, 1], area: true, spread: 1, growEvery: 8, bladeHits: true, fills: true,
+        desc: 'A fast area attack centred on you, no roll: the sword aura around you resonates, slashing everything in your segment and the one each side, one segment further per 8 points of power (up to 3 each side), in cover or not. One extra hit per other blade close to the target. Wind-up madra ÷ 6, but it costs 1.5 madra per point of power.',
       },
       {
         id: 'ripplingSword', name: 'Rippling Sword', kind: 'attack', type: 'Striker',
         divisor: 4, toHit: 0, ranges: [0, 1, 2], bestRange: 1, base: 10, physical: true,
-        desc: 'A strike whose edge extends into a wave of sword aura. Any range; best within 10 m.',
+        desc: 'A strike whose edge extends into a wave of sword aura. Any range; best within 2 segments.',
       },
       {
         id: 'flowingSword', name: 'Flowing Sword', kind: 'stance', type: 'Enforcer stance',
@@ -98,7 +98,7 @@ export const PATHS = {
       {
         id: 'hollowSpear', name: "Hollow King's Spear", kind: 'attack', type: 'Striker',
         divisor: 4, toHit: 1, ranges: [0, 1, 2], bestRange: 1, effMult: 0.85, dtype: 'spiritual',
-        desc: 'Hyper-compressed pure madra: a spiritual attack, so it passes through barriers and does double damage to constructs. +1 to hit. Any range; best within 10 m.',
+        desc: 'Hyper-compressed pure madra: a spiritual attack, so it passes through barriers and does double damage to constructs. +1 to hit. Any range; best within 2 segments.',
       },
       {
         id: 'hollowArmor', name: 'Hollow Armor', kind: 'stance', type: 'Enforcer stance',
@@ -109,7 +109,7 @@ export const PATHS = {
         id: 'crown', name: 'Crown of the Hollow King', label: 'Forge a star', card: 'crown', kind: 'forge', type: 'Forger',
         divisor: 2,
         cardDesc: 'Forge stars high over your head, then drop them when the timing is right. Each star is its own construct with HP equal to its madra.',
-        desc: 'Forge one star for the Crown of the Hollow King, 14 m over your head, above every obstacle. The madra you put in sets its size; it takes madra ÷ 2 ticks to form, but your next turn comes after 1.5 ticks. Each star is its own construct with HP equal to its madra.',
+        desc: 'Forge one star for the Crown of the Hollow King, high over your head: it counts as 3 segments further away than you are. The madra you put in sets its size; it takes madra ÷ 2 ticks to form, but your next turn comes after 1.5 ticks. Each star is its own construct with HP equal to its madra.',
       },
       {
         id: 'dropStars', name: 'Crown of the Hollow King', label: 'Drop stars', card: 'crown', kind: 'command', type: 'Forger',
@@ -123,7 +123,7 @@ export const PATHS = {
       {
         id: 'madraPulse', cost: 2, name: 'Madra Pulse', kind: 'pulse', type: 'Striker / Ruler',
         divisor: 6, minMadra: 2, area: true, ranges: [0],
-        desc: 'A wash of pure madra at Close range. It cancels every wind-up, stance and construct of your opponent\u2019s there that cost at most half the madra you put in. They can block it: each madra of block takes 1.5 off its strength. No damage, no roll.',
+        desc: 'A wash of pure madra through your own segment. It cancels every wind-up, stance and construct of your opponent\u2019s there that cost at most half the madra you put in. They can block it: each madra of block takes 1.5 off its strength. No damage, no roll.',
       },
     ],
   },
@@ -153,12 +153,12 @@ export const PATHS = {
       {
         id: 'launch', name: 'Oathsign: Launch', label: 'Launch', ...OATHSIGN, kind: 'launch', type: 'Forger',
         fixedCost: 4, travel: 0.5, recovery: 1,
-        desc: 'A ring flings you up to 7 m in a straight line in 0.5 ticks; your next turn comes 1 tick after you land. Click the field to choose where.',
+        desc: 'A ring flings you up to 2 segments in 0.5 ticks, too fast for anyone to strike you as you leave; your next turn comes 1 tick after you land.',
       },
       {
         id: 'seal', name: 'Oathsign: Seal', label: 'Seal', ...OATHSIGN, kind: 'disrupt', type: 'Forger',
         fixedCost: 10, windup: 2, toHit: 0, ranges: [0, 1, 2], bestRange: 1,
-        desc: 'A script circle Forged on your opponent. Rolled; if it hits, it breaks all their wind-ups and stances. No damage. Any range; best within 10 m.',
+        desc: 'A script circle Forged on your opponent. Rolled; if it hits, it breaks all their wind-ups and stances. No damage. Any range; best within 2 segments.',
       },
     ],
   },
@@ -175,13 +175,13 @@ PATHS.sandviper = {
     {
       id: 'venomNeedles', name: 'Venom Needles', kind: 'attack', type: 'Striker',
       divisor: 4, toHit: 0, ranges: [0, 1, 2], bestRange: 1,
-      desc: 'A spray of finger-length needles of acid-green venom madra. Corrosive: ignores 2 Toughness. Any range; best within 10 m.',
+      desc: 'A spray of finger-length needles of acid-green venom madra. Corrosive: ignores 2 Toughness. Any range; best within 2 segments.',
     },
     {
       id: 'paralyticCloud', name: 'Paralytic Cloud', kind: 'attack', type: 'Ruler',
-      divisor: 2, ruler: true, area: true, aim: 'set', ranges: [0, 1], radius: 3, radiusPerMadra: 0.25, fills: true,
+      divisor: 2, ruler: true, area: true, aim: 'set', ranges: [0, 1], spread: 1, growEvery: 12, fills: true,
       zone: { duration: 8, every: 4, slowPerMadra: 0.02 },
-      desc: 'A Ruler technique that fills the air with toxic green gas. Set it at a spot within 10 m that you can see: after its wind-up it settles there (3 m + 0.25 m per madra) and stays 8 ticks. Anyone of your opponent\u2019s inside is slowed by 2% Speed per madra (up to 50%), and it pulses when it forms and every 4 ticks after. Ruler: no channel cap, and your next turn comes 1.5 ticks after you start.',
+      desc: 'A Ruler technique that fills the air with toxic green gas. Set it on a segment up to 2 away: after its wind-up it settles on that segment and the one each side (one further per 12 madra, up to 3 each side) and stays 8 ticks, in cover or not. Anyone of your opponent\u2019s inside is slowed by 2% Speed per madra (up to 50%), and it pulses when it forms and every 4 ticks after. Ruler: no channel cap, and your next turn comes 1.5 ticks after you start.',
     },
   ],
 };
@@ -196,8 +196,8 @@ PATHS.heavensGlory = {
   techniques: [
     {
       id: 'heavensLance', name: 'Heaven\u2019s Lance', kind: 'attack', type: 'Striker',
-      divisor: 4, area: true, shape: 'line', length: 6, lengthPerMadra: 1, width: 1.5, ranges: [0, 1, 2],
-      desc: 'A straight beam of burning golden light from where you stand, toward a point you pick: 6 m + 1 m per madra long (up to 24 m), 1.5 m wide, stopping at the first obstacle. A line attack: no roll, it hits everything in its path. Sidestep out of it, or block.',
+      divisor: 4, area: true, shape: 'line', length: 1, growEvery: 4, ranges: [0, 1, 2],
+      desc: 'A straight beam of burning golden light from your segment, left or right: it reaches 1 segment past yours, one more per 4 madra (up to 6). A line attack: no roll, it hits everything in its path, but not someone in cover 2 or more segments from you. Step out of its far end, or block.',
     },
     {
       id: 'glassWall', name: 'Wall of Golden Glass', kind: 'construct', type: 'Forger', construct: 'barrier', barrierName: 'golden glass wall',

@@ -4,14 +4,8 @@ export const RANGES = ['Close', 'Mid', 'Far'];
 
 export const TIMING = {
   strikeWindup: 2,      // physical, scaled by Speed
-  moveRate: 2,          // metres per tick at Speed 100; physical, so scaled by Speed
-  moveMin: 0.5,         // the soonest a Move gives your next turn
-  paceStriker: 2 / 3,   // walking pace while winding up a Striker (or other non-Forger, non-Ruler) technique
-  paceSlow: 1 / 3,      // walking pace while winding up a Forger or Ruler technique
-  reroute: 0.5,         // changing course as a reaction pushes your next turn this much later; physical, scaled by Speed
-  chaseMax: 6,          // a strike waiting to come into reach gives up after this many ticks
+  move: 2,              // ticks to move one segment; physical, scaled by Speed
   dodge: 2,             // physical, scaled by Speed; pushes your next action later
-  sidestep: 2,          // metres a dodge carries you out of an area at Speed 100, scaled by Speed
   blockDelay: 1,        // pushes your next action later
   waitDefault: 2,
   waitMin: 0.5,
@@ -97,10 +91,11 @@ export function interruptThreshold(stats) {
 // Stances are held more firmly than wind-ups: breaking one takes twice the interrupt threshold.
 export const STANCE_BREAK_MULT = 2;
 
-// Dodging an area attack is a quick sidestep straight out of it: this far, scaled by Speed
-// like walking. If it takes you outside (or behind cover), the attack misses you.
-export function sidestep(speed) {
-  return TIMING.sidestep * (speed / 100) ** 2;
+// Dodging an area attack: from its edge you step out of it. Otherwise the dodge cuts its damage
+// by this much per point of dodge bonus, up to the cap.
+export const AREA_DODGE = { perBonus: 0.15, max: 0.75 };
+export function areaDodgeReduction(bonus) {
+  return Math.min(AREA_DODGE.max, AREA_DODGE.perBonus * Math.max(0, bonus));
 }
 
 // A block soaks this much damage in all, per madra, spread over the attack's hits.
@@ -114,37 +109,52 @@ export function burn(madra) {
 }
 
 // ---------- range ----------
-// Distances are in metres. Close, Mid and Far are shorthand for 2, 10 and 20 m.
-export const RANGE_METRES = [2, 10, 20];
-// Past its best distance an attack takes -1 to hit for every this many metres (rounded up).
-export const FALLOFF = 4;
+// Distances are in segments of the strip. Close is the same segment, Mid is up to 2 segments
+// away, Far is up to 5.
+export const RANGE_SEGS = [0, 2, 5];
+// Past its best distance an attack takes -1 to hit for every segment.
+export const FALLOFF = 1;
 
-// What a technique (or attack profile) can reach, in metres: { min, max, best }.
-// Written either directly (reach, minReach, best) or as bands (ranges, bestRange): reaching Far
-// means no limit; best at Far means 20 m.
+// The range word for a distance.
+export function bandOf(d) {
+  return d <= RANGE_SEGS[0] ? 0 : d <= RANGE_SEGS[1] ? 1 : 2;
+}
+
+// What a technique (or attack profile) can reach, in segments: { min, max, best }.
+// Written as bands (ranges, bestRange): reaching Far means no limit; best at Far means 5.
+// A lunge (strikes and other Close-only physical blows) reaches one segment further and
+// carries the attacker into the target's segment when it lands.
 export function rangeSpec(t) {
   // A saved fight stores an unlimited reach as null (JSON has no Infinity).
   if (t.reachSpec) return { ...t.reachSpec, max: t.reachSpec.max ?? Infinity };
   const ranges = t.ranges || [0];
   const top = Math.max(...ranges);
   const low = Math.min(...ranges);
+  const lunge = top === 0 && (t.dtype === 'physical' || t.physical) && !t.area ? 1 : 0;
   return {
-    min: t.minReach ?? (low > 0 ? RANGE_METRES[low - 1] : 0),
-    max: t.reach ?? (top >= 2 ? Infinity : RANGE_METRES[top]),
-    best: t.best ?? RANGE_METRES[t.bestRange ?? low],
+    min: low > 0 ? RANGE_SEGS[low - 1] + 1 : 0,
+    max: (top >= 2 ? Infinity : RANGE_SEGS[top]) + lunge,
+    best: Math.max(RANGE_SEGS[t.bestRange ?? low], lunge),
+    lunge: !!lunge,
   };
 }
 
-export const inReach = (spec, d) => d <= spec.max + 1e-6 && d >= spec.min - 1e-6;
+export const inReach = (spec, d) => d <= spec.max && d >= spec.min;
 
-// -1 to hit for every FALLOFF metres (or part of it) past the best distance.
+// -1 to hit for every segment past the best distance.
 export function rangePenalty(d, spec) {
-  return d <= spec.best + 1e-6 ? 0 : Math.ceil((d - spec.best - 1e-6) / FALLOFF);
+  return Math.max(0, Math.ceil((d - spec.best) / FALLOFF));
 }
 
-// How a reach reads: "Close", "up to 10 m", "any range".
+const segs = (n) => `${n} segment${n === 1 ? '' : 's'}`;
+
+// How a distance reads: "the same segment", "2 segments".
+export const distText = (d) => (d === 0 ? 'the same segment' : segs(d));
+
+// How a reach reads: "the same segment", "up to 2 segments", "any range".
 export function reachText(spec) {
-  if (spec.max === Infinity) return spec.min > 0 ? `${spec.min} m or more` : 'any range';
-  if (spec.max <= RANGE_METRES[0]) return 'Close';
-  return `${spec.min > 0 ? `${spec.min}–` : 'up to '}${spec.max} m`;
+  if (spec.max === Infinity) return spec.min > 0 ? `${segs(spec.min)} or more` : 'any range';
+  if (spec.lunge) return 'the same segment or the next (stepping in)';
+  if (spec.max === 0) return 'the same segment';
+  return `${spec.min > 0 ? `${spec.min}–${spec.max} segments` : `up to ${segs(spec.max)}`}`;
 }
