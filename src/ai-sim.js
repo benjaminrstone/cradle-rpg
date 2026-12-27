@@ -33,15 +33,54 @@ export class SimGame extends Game {
   aimedAt() { return ''; }
   eventItem(e) { return { key: e.id }; }
 
-  // Set `script` to decide rolls instead of rolling them: a list of true/false, one per roll,
-  // taken in order. `rolls` counts the rolls a choice needed, `odds` holds each one's chance.
+  // Set `script` to decide the rolls instead of rolling them: a list of true (hits) and false,
+  // taken in order; any past its end hit. `odds` then holds each roll's chance to hit.
   rollHit(att, defense, prof, shot) {
-    const need = defense - att.stats.precision - prof.toHit + shot.pen;
-    const p = R.chanceAtLeast(need);
-    if (this.odds) this.odds.push(p);
-    const hit = this.script && this.script.length ? this.script.shift() : this.rng() < p;
-    return { hit, text: '' };
+    const p = R.chanceAtLeast(defense - att.stats.precision - prof.toHit + shot.pen);
+    if (!this.script) return { hit: this.rng() < p, text: '' };
+    const i = this.odds.length;
+    this.odds.push(p);
+    return { hit: i < this.script.length ? this.script[i] : p > 0, text: '' };
   }
+}
+
+// What a choice can lead to: a list of { p, game }, one for each way the dice can fall. With
+// more than `most` ways, that many are rolled instead.
+export function outcomes(game, c, rng, most = 4) {
+  const run = (script) => {
+    const g = copyGame(game, rng);
+    g.script = script;
+    g.odds = [];
+    applyChoice(g, c);
+    return g;
+  };
+  const first = run([]);
+  const n = first.odds.length;
+  const done = (g, p) => { g.script = null; return { p, game: g }; };
+  if (!n || first.odds.every((p) => p >= 1 || p <= 0)) return [done(first, 1)];
+  if (2 ** n > most) {
+    const out = [];
+    for (let i = 0; i < most; i++) { const g = copyGame(game, rng); applyChoice(g, c); out.push({ p: 1 / most, game: g }); }
+    return out;
+  }
+  const out = [];
+  const walk = (g, script, p, from) => {
+    // g played `script`, then hits. Branch on a miss at each later roll.
+    let q = p;
+    for (let i = from; i < g.odds.length; i++) {
+      const hit = g.odds[i];
+      if (hit < 1) {
+        const miss = [...script, ...Array(i - script.length).fill(true), false];
+        const pm = q * (1 - hit);
+        if (hit <= 0) return void walk(run(miss), miss, q, i + 1);
+        if (pm > 0) walk(run(miss), miss, pm, i + 1);
+      }
+      q *= hit;
+    }
+    out.push(done(g, q));
+  };
+  walk(first, [], 1, 0);
+  return out;
 }
 
 // Fields that never change once made, so copies share them. Everything else is copied, so new
@@ -50,20 +89,28 @@ const SHARED = new Set(['stats', 'techniques', 'pathDef', 'weapon', 'traits', 'a
 const DROPPED = new Set(['log', 'history', 'rng', 'script', 'odds']);
 
 function copy(v) {
-  if (v === null || typeof v !== 'object') return v;
   if (Array.isArray(v)) {
-    const out = new Array(v.length);
-    for (let i = 0; i < v.length; i++) out[i] = copy(v[i]);
+    const n = v.length;
+    if (!n) return [];
+    const out = v.slice();
+    for (let i = 0; i < n; i++) { const x = out[i]; if (x !== null && typeof x === 'object') out[i] = copy(x); }
     return out;
   }
-  const out = {};
-  for (const k in v) out[k] = SHARED.has(k) ? v[k] : copy(v[k]);
+  const out = { ...v };
+  for (const k in out) {
+    const x = out[k];
+    if (x !== null && typeof x === 'object' && !SHARED.has(k)) out[k] = copy(x);
+  }
   return out;
 }
 
 export function copyGame(game, rng = game.rng) {
   const g = Object.create(SimGame.prototype);
-  for (const k of Object.keys(game)) if (!DROPPED.has(k)) g[k] = SHARED.has(k) ? game[k] : copy(game[k]);
+  for (const k in game) {
+    if (DROPPED.has(k)) continue;
+    const x = game[k];
+    g[k] = x !== null && typeof x === 'object' && !SHARED.has(k) ? copy(x) : x;
+  }
   g.rng = rng;
   g.log = NONE;
   g.history = NO_HISTORY;
@@ -75,6 +122,9 @@ const GUESS = { id: 'guess', name: 'Unknown technique', kind: 'attack', type: 'S
 
 export function viewFor(game, side, rng = Math.random, { reveal = false } = {}) {
   const g = copyGame(game, rng);
+  // When something last hit home, so a player can tell that a fight has stalled.
+  g.lastHit = 0;
+  for (let i = game.log.length - 1; i >= 0; i--) if (game.log[i].cls === 'hit') { g.lastHit = game.log[i].time; break; }
   if (reveal) return g;
   const o = g.fighters[1 - side];
   const all = g.techList(o);
