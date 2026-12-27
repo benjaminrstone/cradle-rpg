@@ -50,8 +50,9 @@ export function quickMove(g, rng, Q = QUICK, repeat = null) {
   for (const t of g.techList(f)) {
     if (t.kind === 'attack') {
       const max = g.maxMadra(f, t);
-      if (max < 3) continue;
-      const m = Math.max(3, Math.round(max * Math.min(1, Q.small + (1 - Q.small) * rng() * 1.3)));
+      const least = Math.max(3, t.minMadra || 1);
+      if (max < least) continue;
+      const m = Math.max(least, Math.round(max * Math.min(1, Q.small + (1 - Q.small) * rng() * 1.3)));
       const aim = t.shape === 'line' || t.aim === 'set' ? 'them' : '';
       if (t.aim === 'set' && !g.reaches(t, f, o)) continue;
       if (t.zone) { if (!f.windups.length && !f.zones.length && gap <= 2) add(Q.zone, c0(t.id, m, aim)); }
