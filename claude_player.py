@@ -48,7 +48,7 @@ def fighter_line(f):
     lines = [
         f"{f['name']} ({f['path']}): health {f['health']}/{f['maxHealth']}, spirit {f['spirit']}/{f['maxSpirit']}, "
         f"madra {f['madra']}/{f['maxMadra']} (spent below {f.get('spentBelow', '?')}), speed {f['speed']}, next turn t={f['nextTurn']}, "
-        f"interrupt threshold {f['threshold']} (stances {f.get('stanceThreshold', '?')}), weapon {f['weapon'] or 'none'}"
+        f"interrupt threshold {f['threshold']} (stances {f.get('stanceThreshold', '?')}; spiritual damage counts double), weapon {f['weapon'] or 'none'}"
     ]
     if f.get("spent"):
         lines.append(f"    SPENT: under {f['spentBelow']} madra, so every hit on them does 1.5x damage before reduction")
@@ -162,7 +162,9 @@ def describe(s, served_version=None):
             else:
                 out.append(f"  dodge: {pct(d['chance'])} to hit on every hit (+{d['bonus']} Defense), next turn +{d['delay']}{', or no delay at all if it misses' if d.get('slips') else ''}")
         b = r["block"]
-        if b["maxMadra"] <= 0:
+        if r.get("effect") == "disrupt":
+            pass  # nothing for a block to soak
+        elif b["maxMadra"] <= 0:
             out.append("  block: not possible, no madra to spend")
         else:
             most = f"{b['zeroAt']} soaks everything" if b.get("zeroAt") is not None else f"even {b['maxMadra']} lets some through"
