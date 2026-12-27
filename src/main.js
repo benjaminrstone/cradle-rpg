@@ -4,8 +4,9 @@ import { allFighters } from './builds.js';
 import { openBuilder } from './builder.js';
 import { parseSeg, segName } from './arena.js';
 import { renderField, showFx } from './field.js';
-import { initClaude, syncClaude, claudeSide, syncFetch } from './claude.js';
-import { initRoad, newRoadFight, ROAD, roadDefs, sameRoadFight, resumed, kralToAct, syncRoad, roadPanel, roadOver, renderRoadBar } from './road.js';
+import { initClaude, syncClaude, claudeSide } from './claude.js';
+import { track, sendFight, rescueFights } from './record.js';
+import { initRoad, newRoadFight, ROAD, roadDefs, sameRoadFight, resumed, kralToAct, playedBy, syncRoad, roadPanel, roadOver, renderRoadBar } from './road.js';
 
 let game;
 const ui = {
@@ -46,6 +47,7 @@ function start() {
 }
 
 function resetView() {
+  track(game, playedBy);
   ui.logSeen = game.log.length;
   ui.amount = {};
   ui.target = {};
@@ -55,30 +57,6 @@ function resetView() {
   ui.hover = null;
   renderPicker();
   render();
-}
-
-// ---------- saving finished fights ----------
-function saveFight() {
-  if (!game.result || game.saved) return;
-  game.saved = true;
-  const r = game.result;
-  const result = r.agreed ? 'Agreed draw' : r.draw ? 'Both fall: draw' : `${game.fighters[r.winner].name} wins`;
-  const side = claudeSide();
-  // Saving needs the sync key on the hosted site; without it the save is quietly skipped.
-  syncFetch('api/fight', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      gameId: game.id,
-      result,
-      time: game.time,
-      claude: side == null ? null : game.fighters[side].name,
-      fighters: game.fighters.map((f) => ({
-        name: f.name, path: game.path(f).name, health: fmt(f.health), spirit: fmt(f.spirit), madra: fmt(f.madra),
-      })),
-      log: game.log.map((l) => `t=${fmt(l.time)} ${l.text}`),
-    }),
-  }, { ask: false }).catch(() => { /* server not reachable */ });
 }
 
 // ---------- text helpers ----------
@@ -934,7 +912,7 @@ function render() {
   }
   renderLog();
   syncClaude(game);
-  saveFight();
+  sendFight(game);
   storeFight();
   syncRoad(game);
 }
@@ -1153,4 +1131,5 @@ document.addEventListener('mouseleave', () => {
 
 initClaude(() => game, render);
 initRoad(() => game, render, start);
+rescueFights();
 resumeOrStart();

@@ -52,6 +52,9 @@ export function initRoad(get, rerender, restart) {
 // be picked behind them.
 export const kralToAct = (g) => !!g.prompt && g.prompt.kind !== 'over' && (state.intro || g.prompt.fighter === KRAL);
 
+// Who chooses for a fighter, for the fight's record.
+export const playedBy = (i) => (i === KRAL ? 'computer (Kral, road-ai)' : 'person');
+
 // Call after every render: ends the fight when Kral runs, or lets him choose.
 export function syncRoad(g) {
   clearTimeout(state.timer);
