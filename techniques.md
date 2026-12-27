@@ -56,7 +56,7 @@ Everyone can strike, dodge, block, move, and wait. The rest come from a fighter'
 - **Guard shrugs off Press.** With Guard stance up, damage reduction is 9, and small shots and strikes do nothing.
 - **Build overwhelms Guard.** A full 15-madra Striker shot lands 17 through Guard stance. A block soaks 1 per madra while the shot made 1.7 damage per madra, so blocking loses the madra trade; it's for keeping a hit under your threshold, or surviving.
 - **Forgers snowball.** A 15-madra star pays back its cost in about 15–20 ticks. Two strikes or one spiritual hit destroy it. Small constructs barely get through damage reduction, so constructs are worth making at a decent size.
-- **The budget runs out.** Six or seven full Striker shots empty the pool. Guard upkeep across a fight costs about 25 madra.
+- **The budget runs out.** Six or seven full Striker shots empty the pool, and a fighter with less than a tenth of it left is spent: every hit on them does 1.5 times its damage (stats.md). So the last of the pool is a guard of its own, and emptying it is a gamble on finishing first. Guard upkeep across a fight costs about 25 madra.
 
 ## Building a technique set
 

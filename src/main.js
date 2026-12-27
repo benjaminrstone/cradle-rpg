@@ -1,5 +1,6 @@
 import { Game, fmt, pct } from './engine.js';
 import { TRAITS } from './data.js';
+import { SPENT } from './rules.js';
 import { allFighters } from './builds.js';
 import { openBuilder } from './builder.js';
 import { parseSeg, segName } from './arena.js';
@@ -127,6 +128,7 @@ function fighterChips(f) {
     chips.push(`<span class="chip stance" title="${s.name}: ${s.desc || ''}"><span class="ic">◆</span>${s.name}${b ? ` <span class="muted">build-up ${b}</span>` : ''}`
       + `<span class="r"><span class="up">−${fmt(game.upkeepRate(f, s))}</span>/tick</span></span>`);
   }
+  if (game.isSpent(f)) chips.push(`<span class="chip spent" title="Under a tenth of their pool left: every hit on them does ×${SPENT.damage}, before reduction"><span class="ic">!</span>Spent<span class="r">hits ×${SPENT.damage}</span></span>`);
   for (const c of f.constructs) {
     const ic = c.kind === 'star' ? '★' : c.kind === 'barrier' ? '⬡' : '◌';
     const where = c.kind === 'star' ? 'overhead' : `${fmt(c.hp)} HP`;
@@ -232,7 +234,7 @@ function renderFighter(f, ghost = null) {
     : `<div class="thr-key" title="One hit this big breaks ${f.name}'s wind-ups (solid tick on the bars) or stances (dotted). Spiritual hits count double."><span><i></i>wind-ups ${fmt(thr)}</span><span><i class="st"></i>stances ${fmt(st)}</span></div>`}</div>
     ${bar('Health', 'health', f.health, f.stats.health, d.health, healthTicks)}
     ${bar('Spirit', 'spirit', f.spirit, f.stats.spirit, d.spirit, spiritTicks)}
-    ${bar('Madra', 'madra', f.madra, f.stats.pool, d.madra)}
+    ${bar('Madra', 'madra', f.madra, f.stats.pool, d.madra, [{ at: game.spentBelow(f), title: `Under ${fmt(game.spentBelow(f))} madra ${f.name} is spent: every hit on them does ×${SPENT.damage}` }])}
     <div class="chips">${fighterChips(f)}</div>
     <div class="fp-foot">${tabBtn('stats', 'Stats')}${tabBtn('path', 'Path')}${tabBtn('seen', `Seen${seenCount ? ` ${seenCount}` : ''}`)}${drawControl(f)}</div>
     ${tab ? `<div class="fp-tab">${fighterTab(f, tab)}</div>` : ''}`;
@@ -500,6 +502,7 @@ function reactionModel() {
     facts.push(`<b>${raw}</b> ${prof.dtype === 'spiritual' ? 'spiritual' : prof.dtype === 'physical' ? 'physical' : 'technique'} damage`);
     if (a.hits > 1) facts.push(`<b>${a.hits}</b> hits`);
   }
+  if (kind === 'attack' && game.isSpent(def)) facts.push(`<b>×${SPENT.damage}</b> because you're spent`);
   if (ro.construct) facts.push(`at your ${ro.construct.name} (${fmt(ro.construct.hp)} HP)`);
   if (prof.sharpness) facts.push(`sharpness <b>${prof.sharpness}</b>`);
   if (prof.toHit) facts.push(`<b>+${prof.toHit}</b> to hit`);
@@ -546,6 +549,7 @@ function reactionModel() {
     else if (defWindups.length) lines.push(`<span class="ok">Under your threshold (${fmt(game.threshold(def))}): ${defWindups.map((w) => w.label).join(', ')} still lands</span>`);
   }
   const after = def.nextTurn + (o.delay || 0);
+  if (o.madraCost && !game.isSpent(def) && def.madra - o.madraCost < game.spentBelow(def)) lines.push(`<span class="bad">Leaves you spent: later hits do ×${SPENT.damage}</span>`);
   lines.push(o.madraCost || o.delay
     ? `Costs ${[o.madraCost ? `${fmt(o.madraCost)} madra` : '', o.delay ? `next turn ${inTicks(after)} instead of ${inTicks(def.nextTurn)}${o.slips ? ' (sooner if it misses)' : ''}` : ''].filter(Boolean).join(' · ')}`
     : 'No cost');

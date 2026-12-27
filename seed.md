@@ -42,7 +42,7 @@ The channel cap is the most madra you can push through one action, helps prevent
 
 Held techniques cost upkeep while they're up, so drop them the moment they've done their job. A dropped defense has a delay before it can be raised again.
 
-Madra regenerates slowly in a fight. Running dry isn't losing, but it leaves you depending on physical dodging and fighting.
+Madra regenerates slowly in a fight. Running dry isn't losing, but it leaves you exposed: depending on physical dodging and fighting, with every hit counting for more.
 
 Soulfire joins as a third resource at higher stages.
 

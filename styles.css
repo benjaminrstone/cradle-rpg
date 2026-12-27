@@ -162,6 +162,7 @@ select {
 .chip .r { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; margin-left: 2px; }
 .chip.stance .r .up { color: var(--madra); }
 .chip.windup { border-color: var(--accent); background: var(--accent-dim); overflow: hidden; }
+.chip.spent { border-color: var(--warn); color: var(--warn); }
 .chip.windup .r { color: var(--text); }
 .chip.windup.move { background: transparent; border-style: dashed; }
 .chip .prog { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--accent); }

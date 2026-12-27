@@ -92,7 +92,8 @@ Body and Spirit steps are fractions of the stage's typical value, so they scale 
   - **Block (madra):** up to your channel cap. Each madra soaks 1 damage, in all, shared by the attack's hits (so blocking several hits costs no more than one big one). You channel it before the roll, so it's spent even if the attack misses. Pushes your next action 1 tick later.
   - A defender can dodge and block the same attack, paying both. A step that gets you out of an area means the block isn't spent.
   - Some stances add their own option (the Hollow King's Mantle can redirect a technique).
-- **Order of a hit:** Hollow Armor halves technique and spiritual damage; damage reduction comes off; then a barrier soaks what gets through (not spiritual hits), then a block.
+- **Spent:** a fighter with less than a tenth of their pool left is spent: too little madra is holding their body together. Every hit on them does 1.5 times its damage, before anything else. A block paid for with the last of the pool still counts in full against the attack it was raised for; being spent starts with the next one.
+- **Order of a hit:** being spent raises its damage; Hollow Armor halves technique and spiritual damage; damage reduction comes off; then a barrier soaks what gets through (not spiritual hits), then a block.
 - **Damage reduction:** Toughness against physical and technique hits; Spirit / 10 against spiritual hits. Comes off every hit, so small hits vanish against Guard while a block is insurance against one big hit. Resistance to one element doesn't help against another.
 - **Physical damage:** a base value that scales with stage, changed by iron bodies, weapons, artifacts, and Enforcer techniques. Costs no madra.
 - **Technique damage:** 1.2 damage per point of madra, plus 0.1 for every 3 madra in it, up to 2.2 (techniques.md).

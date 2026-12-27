@@ -431,7 +431,25 @@ export class Game {
   }
 
   // ---------- madra ----------
+  // Spent: nearly out of madra, so every hit does more (see SPENT in rules.js).
+  spentBelow(f) { return R.SPENT.below * f.stats.pool; }
+  isSpent(f) { return f.madra < this.spentBelow(f) - EPS; }
+
+  // Say so when a fighter becomes spent, or recovers from it.
+  tellSpent(f, was) {
+    const now = this.isSpent(f);
+    if (now === was) return;
+    this.addLog(now ? `${f.name} is spent: every hit on them does ${pct(R.SPENT.damage - 1)} more until they have ${fmt(this.spentBelow(f))} madra.` : `${f.name} is no longer spent.`,
+      now ? 'warn' : '', f.index, now ? { on: f.index, kind: 'break', text: 'spent' } : null);
+  }
+
   spend(f, amount, burn) {
+    const was = this.isSpent(f);
+    this.drain(f, amount, burn);
+    this.tellSpent(f, was);
+  }
+
+  drain(f, amount, burn) {
     f.madra = Math.max(0, f.madra - amount);
     if (burn) {
       const b = R.burn(amount);
@@ -574,6 +592,7 @@ export class Game {
   }
 
   // What one hit does to a fighter. Pure: doesn't change anything. In order:
+  //   a spent fighter takes more (spent: whether they are, if that was settled before a block);
   //   a dodge that doesn't get out of an area cuts its damage (cut: the fraction taken off);
   //   Hollow Armor halves technique and spiritual damage;
   //   damage reduction comes off: Spirit/10 for spiritual hits, otherwise Toughness (less
@@ -581,8 +600,8 @@ export class Game {
   //   what gets through is soaked by a barrier (not spiritual hits), then by a block (blockLeft:
   //   what the block has left to soak, shared by the attack's hits).
   //   Spiritual damage goes to the spirit track and counts double against thresholds.
-  hitResult(att, def, prof, { blockLeft = 0, barrierHp = null, cut = 0 } = {}) {
-    let raw = prof.damage * (1 - cut);
+  hitResult(att, def, prof, { blockLeft = 0, barrierHp = null, cut = 0, spent = this.isSpent(def) } = {}) {
+    let raw = prof.damage * (1 - cut) * (spent ? R.SPENT.damage : 1);
     if (prof.dtype !== 'physical' && this.stanceFlag(def, 'halvesTechniques')) raw *= 0.5;
     const spiritual = prof.dtype === 'spiritual';
     const dr = spiritual ? def.stats.spirit / 10 : Math.max(0, def.stats.toughness - prof.sharpness) + this.stanceDR(def);
@@ -727,7 +746,7 @@ export class Game {
     const res = this.hitResult(f, o, prof);
     const soak = res.absorbed ? ` (barrier soaks ${fmt(res.absorbed)})` : '';
     const where = res.track === 'spirit' ? ' to spirit' : '';
-    return `${hits > 1 ? hits + ' hits × ' : ''}${fmt(prof.damage)} damage (${res.dmg}${where} after reduction${soak}) · ${this.hitText(f, o, prof)}`;
+    return `${hits > 1 ? hits + ' hits × ' : ''}${fmt(prof.damage)} damage (${res.dmg}${where} after reduction${soak}${this.isSpent(o) ? `, ×${R.SPENT.damage} because ${o.name} is spent` : ''}) · ${this.hitText(f, o, prof)}`;
   }
 
   attackNotes(f, t, prof, madra) {
@@ -813,6 +832,7 @@ export class Game {
     const add = (who, k, v) => { out.deltas[who][k] = (out.deltas[who][k] || 0) + v; };
     if (p.cost != null) {
       add(f.index, 'madra', -p.cost);
+      if (!this.isSpent(f) && f.madra - p.cost < this.spentBelow(f) - EPS) out.notes[f.index] = `leaves you spent: hits on you do ×${R.SPENT.damage}`;
       if (this.path(f).selfBurn) { const b = R.burn(p.cost); add(f.index, 'health', -b.health); add(f.index, 'spirit', -b.spirit); }
     }
     // Queue item types: turn, attack, move, stance, construct, buildup (each gets its own marker shape).
@@ -1093,6 +1113,7 @@ export class Game {
     const m = blocking && !(step && step.escapes) ? this.blockAmount(ro, blockBase) : 0;
     const cost = m;
     const dr = R.blockReduction(m);
+    const spent = this.isSpent(def);
     const payBlock = () => { this.spend(def, cost, false); this.delayTurn(def, R.TIMING.blockDelay); };
 
     if (choice === 'redirect') {
@@ -1134,7 +1155,7 @@ export class Game {
     else if (step && step.escapes) {
       this.addLog(`${att.name}'s ${a.profile.name} misses ${def.name}.`, 'miss', att.index, { on: def.index, kind: 'miss', text: 'out of it' });
       if (a.profile.area) this.areaConstructHits(att, def, a.profile, a.hits);
-    } else if (choice !== 'redirect') this.resolveAttack(att, def, a.profile, a.hits, dodging && !step, dr, step ? ro.dodge.reduction : 0);
+    } else if (choice !== 'redirect') this.resolveAttack(att, def, a.profile, a.hits, dodging && !step, dr, step ? ro.dodge.reduction : 0, spent);
     this.advance();
   }
 
@@ -1150,7 +1171,8 @@ export class Game {
   slippery(prof) { return prof.dtype === 'physical' && !prof.area; }
 
   // cut: the fraction a dodge takes off an area attack it couldn't get out of.
-  resolveAttack(att, def, prof, hits, dodging, block, cut = 0) {
+  // spent: whether the defender was spent as the attack landed, before paying for a block.
+  resolveAttack(att, def, prof, hits, dodging, block, cut = 0, spent = this.isSpent(def)) {
     const perHit = this.hitProfiles(prof, hits);
     let blockLeft = block;
     let landed = 0;
@@ -1173,7 +1195,7 @@ export class Game {
         this.disrupt(def, prof);
         continue;
       }
-      const res = this.hitResult(att, def, hp, { blockLeft, cut });
+      const res = this.hitResult(att, def, hp, { blockLeft, cut, spent });
       blockLeft -= res.blocked;
       const soaked = [res.absorbed ? `barrier soaks ${fmt(res.absorbed)}` : '', res.blocked ? `block soaks ${fmt(res.blocked)}` : ''].filter(Boolean);
       const soak = soaked.length ? ` (${soaked.join(', ')})` : '';
@@ -1362,7 +1384,9 @@ export class Game {
     for (const p of hit) {
       const frac = Math.max(0, (p.end - this.time) / (p.end - p.start));
       const kept = p.madra * frac;
+      const was = this.isSpent(f);
       f.madra = Math.min(f.stats.pool, f.madra + kept);
+      this.tellSpent(f, was);
       // Madra that comes back was never spent, so it feeds nothing.
       for (const w of f.windups) if (w !== p && w.boostPerMadra) w.boost = Math.max(0, w.boost - kept * w.boostPerMadra);
       const lost = `${fmt(p.madra - kept)} madra lost${kept > 0 ? `, ${fmt(kept)} kept` : ''}`;
@@ -1389,6 +1413,7 @@ export class Game {
   // Time moves on to t: upkeep is paid.
   advanceTo(t) {
     let remaining = t - this.time;
+    const was = this.fighters.map((f) => this.isSpent(f));
     while (remaining > EPS) {
       const step = Math.min(0.25, remaining);
       for (const f of this.fighters) {
@@ -1398,7 +1423,7 @@ export class Game {
             this.dropStance(f, def.id);
             this.addLog(`${f.name} runs out of madra; ${def.name} drops.`, 'warn', f.index);
           } else {
-            this.spend(f, cost, this.path(f).selfBurn);
+            this.drain(f, cost, this.path(f).selfBurn);
           }
         }
         f.madra = Math.min(f.stats.pool, f.madra + R.REGEN * f.stats.pool * step);
@@ -1407,6 +1432,7 @@ export class Game {
       remaining -= step;
     }
     this.time = t;
+    this.fighters.forEach((f, i) => this.tellSpent(f, was[i]));
   }
 
   advance() {

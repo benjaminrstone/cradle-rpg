@@ -37,6 +37,10 @@ export const RULER_CAP = 2;
 // Madra comes back at this share of the pool per tick.
 export const REGEN = 0.003;
 
+// With less than this share of the pool left, a fighter is spent: too little madra is holding
+// their body together, and every hit on them does this much more, before reduction.
+export const SPENT = { below: 0.1, damage: 1.5 };
+
 // The dial: wind-up grows faster than madra, and damage per madra grows with it too. So a
 // small technique is quick and a big one is efficient. At TYPICAL_CAP madra the wind-up is
 // madra / divisor.

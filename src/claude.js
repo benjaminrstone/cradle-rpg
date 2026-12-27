@@ -282,6 +282,7 @@ export function snapshot(game, side = state.side, error = state.error) {
     health: r1(f.health), maxHealth: f.stats.health,
     spirit: r1(f.spirit), maxSpirit: f.stats.spirit,
     madra: r1(f.madra), maxMadra: f.stats.pool,
+    spent: game.isSpent(f), spentBelow: r1(game.spentBelow(f)),
     speed: r1(game.speed(f)),
     nextTurn: r1(f.nextTurn),
     threshold: r1(game.threshold(f)),

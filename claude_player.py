@@ -47,9 +47,11 @@ def span_text(a):
 def fighter_line(f):
     lines = [
         f"{f['name']} ({f['path']}): health {f['health']}/{f['maxHealth']}, spirit {f['spirit']}/{f['maxSpirit']}, "
-        f"madra {f['madra']}/{f['maxMadra']}, speed {f['speed']}, next turn t={f['nextTurn']}, "
+        f"madra {f['madra']}/{f['maxMadra']} (spent below {f.get('spentBelow', '?')}), speed {f['speed']}, next turn t={f['nextTurn']}, "
         f"interrupt threshold {f['threshold']} (stances {f.get('stanceThreshold', '?')}), weapon {f['weapon'] or 'none'}"
     ]
+    if f.get("spent"):
+        lines.append(f"    SPENT: under {f['spentBelow']} madra, so every hit on them does 1.5x damage before reduction")
     for s in f["stances"]:
         nxt = f", next at t={s['nextBuildUp']}" if s.get("nextBuildUp") is not None else ""
         lines.append(f"    stance: {s['name']} (build-up {s['buildUp']}{nxt}, upkeep {s['upkeep']}/tick)")
