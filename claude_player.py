@@ -45,9 +45,11 @@ def span_text(a):
 
 
 def fighter_line(f):
+    # Some of what follows only exists in versions of the game with their own rules (versions.md).
+    spent = f" (spent below {f['spentBelow']})" if f.get("spentBelow") is not None else ""
     lines = [
         f"{f['name']} ({f['path']}): health {f['health']}/{f['maxHealth']}, spirit {f['spirit']}/{f['maxSpirit']}, "
-        f"madra {f['madra']}/{f['maxMadra']} (spent below {f.get('spentBelow', '?')}), speed {f['speed']}, next turn t={f['nextTurn']}, "
+        f"madra {f['madra']}/{f['maxMadra']}{spent}, speed {f['speed']}, next turn t={f['nextTurn']}, "
         f"interrupt threshold {f['threshold']} (stances {f.get('stanceThreshold', '?')}; spiritual damage counts double), weapon {f['weapon'] or 'none'}"
     ]
     if f.get("spent"):
