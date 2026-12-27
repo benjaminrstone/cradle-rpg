@@ -308,7 +308,7 @@ function gistFor(f, o) {
     if (dmg.length) bits.push(`${dmg.join(' + ')}${chance ? ` · ${chance}` : /no roll/.test(note) ? ' · no roll' : ''}`);
     else if (note) bits.push(note);
     else if (pj.notes[f.index]) bits.push(pj.notes[f.index]);
-    if (o.key === 'wait') { const got = game.cycleGain(f, amount); bits.splice(0, bits.length, `${fmt(amount)} ticks${got > 0.05 ? ` · +${fmt(got)} madra` : ' · no aura here'}`); }
+    if (o.key === 'wait') { const got = game.cycleGain(f, amount); bits.splice(0, bits.length, `${fmt(amount)} ticks${got > 0.05 ? ` · +${fmt(got)} madra` : f.madra >= f.stats.pool - 0.05 ? ' · pool is full' : game.aura[f.seg] < 0.05 ? ' · no aura left here' : ' · too short to draw madra'}`); }
   }
   const madra = pj && pj.deltas[f.index].madra < 0 ? fmt(-pj.deltas[f.index].madra) : '';
   return { text: bits.join(' · '), cost: madra, pv, warn: !!pv.warning, warning: pv.warning };
