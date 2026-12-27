@@ -153,8 +153,16 @@ function worthTrying(g, x) {
   }
   if (g.prompt.kind !== 'turn') return true;
   const f = g.current();
-  // With a project building across from him, time is on its owner's side: no long waits.
-  if (x.key === 'wait' && x.amount > 1 && project(g.opponent(f))) return false;
+  // With a project building across from you, time is on its owner's side: close in, then attack.
+  // No long waits, and no wandering except out of an area about to land.
+  if ((x.key === 'wait' || x.key === 'move') && project(g.opponent(f)) && f.madra >= 10) {
+    const o = g.opponent(f);
+    const near = A.dist(f.seg, g.pos(o)) <= 1;
+    const danger = g.zoneAt(o, f.seg).length || o.windups.some((w) => { const p = g.windupProfile(w); return p && p.shape && g.inArea(g.areaShape(o, p, w.end), f.seg).inside; });
+    if (near && !danger) return false;
+    if (x.key === 'wait' && x.amount > 1) return false;
+    if (!danger && x.key === 'move' && Math.sign(g.pos(o) - f.seg) !== (x.target === 'left' ? -1 : 1)) return false;
+  }
   const t = g.tech(f, x.key);
   if (t && t.zone) {
     const at = g.pos(g.opponent(f));
@@ -170,6 +178,23 @@ function worthTrying(g, x) {
   return R.chanceAtLeast(need) > 0.1 && g.hitResult(f, o, prof).dmg >= 3;
 }
 
+// The quickest cloud that still breaks a project, wherever it can be set: goodMoves only knows
+// what a technique breaks when it lands once.
+function leastClouds(g) {
+  if (g.prompt.kind !== 'turn') return [];
+  const f = g.current();
+  const o = g.opponent(f);
+  const t = g.techList(f).find((x) => x.zone);
+  if (!t || !project(o)) return [];
+  for (let m = t.minMadra || 1; m <= g.maxMadra(f, t); m++) {
+    const p = g.attackProfile(f, t.id, m);
+    const pulses = Math.floor(t.zone.duration / t.zone.every) + 1;
+    if (!g.hitResult(f, o, { ...p, zone: undefined, damage: (p.damage * R.ZONE_TOTAL) / pulses }).interrupts) continue;
+    return [-2, -1, 0, 1, 2].map((d) => c(t.id, m, A.segText(g.pos(o) + d))).filter((x) => g.plan(f, x.key, x.amount, x.target).enabled);
+  }
+  return [];
+}
+
 // A view with every project taken out: how someone would play who hadn't noticed it.
 function forget(g) {
   g.events = g.events.filter((e) => e.action.kind !== 'project');
@@ -182,7 +207,7 @@ function forget(g) {
 export function think(game, side, rnd = Math.random, { budget = 240, horizon = 12, weight = 1, blind = false } = {}) {
   const view = viewFor(game, side, rnd);
   if (blind) forget(view);
-  let live = goodMoves(view, 2).filter((x, i, all) => worthTrying(view, x) || all.length === 1).map((x) => ({ x, n: 0, sum: 0 }));
+  let live = [...goodMoves(view, 2), ...leastClouds(view)].filter((x, i, all) => worthTrying(view, x) || all.length === 1).map((x) => ({ x, n: 0, sum: 0 }));
   if (!live.length) live = [{ x: c('wait', 1), n: 0, sum: 0 }];
   if (live.length === 1) return { choice: live[0].x, values: live };
   const weights = [1, 1];

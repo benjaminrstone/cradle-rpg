@@ -24,6 +24,14 @@ function wallSitter(g, how = 1) {
   }
   if (f.grew) return think(g, 0, Math.random, { budget: 60 }).choice;
   if (f.paused && f.madra >= f.paused.madra) return { key: 'resume' };
+  if (how === 6) { // 6: step out of any cloud on its way, by the shorter way out, and otherwise wait
+    const k = g.fighters[1];
+    const bad = (seg) => k.zones.some((z) => g.inArea(z.shape, seg).inside)
+      || k.windups.some((w) => { const q = g.windupProfile(w); return q && q.zone && g.inArea(g.areaShape(k, q, w.end), seg).inside; });
+    if (!bad(f.seg)) return { key: 'wait', amount: 1 };
+    const out = [...Array(g.arena.segments).keys()].filter((x) => !bad(x)).sort((x, y) => Math.abs(x - f.seg) - Math.abs(y - f.seg))[0];
+    return out == null ? { key: 'wait', amount: 1 } : { key: 'move', target: out < f.seg ? 'left' : 'right' };
+  }
   if (how === 4) return { key: 'wait', amount: 1 }; // 4: stand still
   if (how === 5 && g.time < 1) return { key: 'move', target: 'left' }; // 5: one step left, then the far wall
   if (how === 2 || how === 5) return f.seg < g.arena.segments - 1 ? { key: 'move', target: 'right' } : { key: 'wait', amount: 1 };

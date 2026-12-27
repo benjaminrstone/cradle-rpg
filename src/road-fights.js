@@ -37,7 +37,7 @@ export function roadEnds(g) {
 export const ROAD = { name: 'Mountain road', kind: 'strip', segments: 7, metres: 4, starts: [3, 4], cover: [1, 5] };
 
 // Lindon has madra tied up in the advancement; Kral has come a long way in a hurry.
-export const LINDON = { madra: 90, health: 85 };
+export const LINDON = { madra: 90, health: 90 };
 export const KRAL = { madra: 110, health: 105 };
 
 // setup: overrides, for trying other numbers.
