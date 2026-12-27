@@ -1,1 +1,5 @@
-{ "title": "Computer opponent", "summary": "Play against the computer: four levels, and fighters with their own styles. The rules are the same as the main game." }
+{
+  "title": "Computer opponent",
+  "summary": "Play against the computer: four levels, and fighters with their own styles. The rules are the same as the main game.",
+  "retired": true
+}
