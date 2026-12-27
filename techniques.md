@@ -34,10 +34,10 @@ Numbers are for a typical fighter in units of their own stage (see stats.md): He
 
 ## Templates
 
-Everyone can strike, dodge, block, move, and wait. The rest come from a fighter's Path.
+Everyone can strike, dodge, block, move, and cycle. The rest come from a fighter's Path.
 
 - **Move:** one segment left or right, 1.5 × (100 / Speed)² ticks. You're there, and your next turn comes, when it finishes. Leaving a segment you share lets the opponent strike you as you go (battlefield.md).
-- **Wait:** pass for as many ticks as you choose.
+- **Cycle:** breathe for as many ticks as you choose, drawing madra out of the segment you stand in. The first tick only settles your breath; after that you draw 7% of your pool per tick. Each segment holds 20 madra of aura at the start of the fight and it doesn't come back, so the ground you hold is part of your budget. You're open while you cycle (attacks on you get +2 to hit and do 1.5 times their damage), and being hurt or defending yourself breaks it off: you keep what you drew, and your next turn comes 1 tick later. In an empty segment, cycling only passes time.
 
 | Template | Type | Role | Madra | Wind-up | Damage | Notes |
 | --- | --- | --- | --- | --- | --- | --- |

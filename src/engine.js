@@ -15,6 +15,7 @@ export class Game {
     this.rng = rng;
     this.time = 0;
     this.arena = A.ARENA;
+    this.aura = Array(this.arena.segments).fill(R.CYCLE.aura); // what's left to cycle in each segment
     this.events = [];
     this.log = [];
     this.nextId = 1;
@@ -37,6 +38,7 @@ export class Game {
       seg: this.arena.starts[i], // the segment of the strip the fighter stands in
       dodges: 0,          // dodges made since their last turn: each is worth less than the one before
       pushed: 0,          // ticks their dodges and blocks have cost since their last turn
+      cycling: null,      // drawing in madra until the next turn: { from }; a hit or a defence ends it
       moving: null,       // a Move or Launch under way: { start, end, from, to, flight }
       constructs: [],     // Forged constructs: { id, kind, name, hp, maxHp, madra? }
       zones: [],          // areas this fighter has left lingering on the field (see zones)
@@ -441,6 +443,26 @@ export class Game {
   spentBelow(f) { return R.SPENT.below * f.stats.pool; }
   isSpent(f) { return f.madra < this.spentBelow(f) - EPS; }
 
+  // Hits do more to a fighter who is spent, and to one who is cycling.
+  // (t: when an attack lands, for a preview: cycling is over by their next turn.)
+  isOpen(f, t = this.time) { return (!!f.cycling && (f.cycling.ending || t < f.nextTurn - EPS)) || this.isSpent(f); }
+  openWhy(f) { return f.cycling ? 'cycling' : 'spent'; }
+
+  // Madra per tick a fighter would draw by cycling where they stand.
+  cycleRate(f) { return this.aura[f.seg] > EPS ? R.CYCLE.rate * f.stats.pool : 0; }
+  // What cycling for t ticks would bring in, with the usual regeneration left out.
+  cycleGain(f, t) { return this.drawn(f, Math.max(0, t - R.CYCLE.settle)); }
+  drawn(f, t) { return Math.max(0, Math.min(this.aura[f.seg], R.CYCLE.rate * f.stats.pool * t, f.stats.pool - f.madra)); }
+
+  // Cycling stops: what was drawn so far is kept, and the next turn comes soon.
+  // stillOpen: they defended, and stay open until the attack is over.
+  endCycle(f, why, stillOpen = false) {
+    if (!f.cycling || f.cycling.ending) return;
+    f.cycling = stillOpen ? { ...f.cycling, ending: true } : null;
+    f.nextTurn = Math.min(f.nextTurn, this.time + R.TIMING.interruptStagger);
+    this.addLog(`${f.name}'s cycling is broken off${why}.`, 'warn', f.index, { on: f.index, kind: 'break', text: 'cycling broken' });
+  }
+
   // Say so when a fighter becomes spent, or recovers from it.
   tellSpent(f, was) {
     const now = this.isSpent(f);
@@ -560,9 +582,9 @@ export class Game {
     return hits;
   }
 
-  defense(attacker, defender, dodging) {
+  defense(attacker, defender, dodging, t = this.time) {
     const sm = R.speedMod(this.speed(defender), this.speed(attacker));
-    let d = 6 + defender.stats.perception + sm - (this.isSpent(defender) ? R.SPENT.toHit : 0);
+    let d = 6 + defender.stats.perception + sm - (this.isOpen(defender, t) ? R.SPENT.toHit : 0);
     if (dodging) d += this.dodgeBonus(defender, attacker);
     return d;
   }
@@ -585,7 +607,7 @@ export class Game {
   // t: when it lands, for a wind-up (someone may be moving).
   hitChance(attacker, defender, prof, dodging = false, t = this.time) {
     if (prof.area) return 1;
-    const need = this.defense(attacker, defender, dodging) - attacker.stats.precision - prof.toHit + this.shot(attacker, defender, prof, null, t).pen;
+    const need = this.defense(attacker, defender, dodging, t) - attacker.stats.precision - prof.toHit + this.shot(attacker, defender, prof, null, t).pen;
     return R.chanceAtLeast(need);
   }
 
@@ -606,7 +628,7 @@ export class Game {
   }
 
   // What one hit does to a fighter. Pure: doesn't change anything. In order:
-  //   a spent fighter takes more;
+  //   an open fighter (spent or cycling) takes more;
   //   a dodge that doesn't get out of an area cuts its damage (cut: the fraction taken off);
   //   Hollow Armor halves technique and spiritual damage;
   //   damage reduction comes off: Spirit/10 for spiritual hits, otherwise Toughness (less
@@ -614,8 +636,8 @@ export class Game {
   //   what gets through is soaked by a barrier (not spiritual hits), then by a block (blockLeft:
   //   what the block has left to soak, shared by the attack's hits).
   //   Spiritual damage goes to the spirit track and counts double against thresholds.
-  hitResult(att, def, prof, { blockLeft = 0, barrierHp = null, cut = 0 } = {}) {
-    let raw = prof.damage * (1 - cut) * (this.isSpent(def) ? R.SPENT.damage : 1);
+  hitResult(att, def, prof, { blockLeft = 0, barrierHp = null, cut = 0, t = this.time } = {}) {
+    let raw = prof.damage * (1 - cut) * (this.isOpen(def, t) ? R.SPENT.damage : 1);
     if (prof.dtype !== 'physical' && this.stanceFlag(def, 'halvesTechniques')) raw *= 0.5;
     const spiritual = prof.dtype === 'spiritual';
     const dr = spiritual ? def.stats.spirit / 10 : Math.max(0, def.stats.toughness - prof.sharpness) + this.stanceDR(def);
@@ -677,7 +699,8 @@ export class Game {
       { key: 'strike', label: 'Strike', group: 'basic' },
       { key: 'move', label: 'Move', group: 'basic', point: { reach: 1 } },
       {
-        key: 'wait', label: 'Wait', group: 'basic',
+        key: 'wait', label: 'Cycle', group: 'basic',
+        desc: 'Breathe, and draw madra out of the segment you stand in until its aura is gone. The first tick only settles your breath. You are open while you do: easier to hit, and hurt half again as much. Being hurt or defending yourself breaks it off. What you drew by then is yours.',
         slider: { label: 'Ticks', min: R.TIMING.waitMin, max: R.TIMING.waitMax, step: 0.1, initial: R.TIMING.waitDefault },
       },
     ];
@@ -757,10 +780,10 @@ export class Game {
       const dmg = this.constructDamage(prof);
       return `${hits > 1 ? hits + ' hits × ' : ''}${dmg} damage to ${tc.name} · ${pct(this.constructHitChance(f, prof, tc))} to hit`;
     }
-    const res = this.hitResult(f, o, prof);
+    const res = this.hitResult(f, o, prof, { t: landAt });
     const soak = res.absorbed ? ` (barrier soaks ${fmt(res.absorbed)})` : '';
     const where = res.track === 'spirit' ? ' to spirit' : '';
-    return `${hits > 1 ? hits + ' hits × ' : ''}${fmt(prof.damage)} damage (${res.dmg}${where} after reduction${soak}${this.isSpent(o) ? `, ×${R.SPENT.damage} because ${o.name} is spent` : ''}) · ${this.hitText(f, o, prof, landAt)}`;
+    return `${hits > 1 ? hits + ' hits × ' : ''}${fmt(prof.damage)} damage (${res.dmg}${where} after reduction${soak}${this.isOpen(o, landAt) ? `, ×${R.SPENT.damage} because ${o.name} is ${this.openWhy(o)}` : ''}) · ${this.hitText(f, o, prof, landAt)}`;
   }
 
   attackNotes(f, t, prof, madra) {
@@ -860,7 +883,7 @@ export class Game {
     const landing = p.queue.find((q) => q.type === 'attack');
     const hit = (prof, hits) => {
       if (target) { out.notes[o.index] = 'aimed at a construct'; return; }
-      const res = this.hitResult(f, o, prof);
+      const res = this.hitResult(f, o, prof, { t: landing ? landing.time : this.time });
       add(o.index, res.track, -res.dmg * hits);
       out.notes[o.index] = prof.area
         ? `${hits > 1 ? `${hits} hits, ` : ''}no roll`
@@ -1023,7 +1046,7 @@ export class Game {
     if (!p.enabled) return;
     if (p.free) { p.apply(); return; } // still their turn
 
-    const what = key === 'strike' ? 'strikes' : key === 'move' ? 'moves' : key === 'wait' ? 'waits' : tk.label || tk.name || key;
+    const what = key === 'strike' ? 'strikes' : key === 'move' ? 'moves' : key === 'wait' ? 'cycles' : tk.label || tk.name || key;
     this.history.push({ key: `turn:${f.index}:${Math.round(f.nextTurn * 1000)}`, time: this.time, label: `${f.name}: ${what}`, who: f.index, kind: 'turn', type: 'turn' });
     if (!['strike', 'move', 'wait'].includes(key)) {
       const id = key.split(':')[0];
@@ -1076,6 +1099,7 @@ export class Game {
       return;
     }
     const delay = R.physTime(R.TIMING.strikeWindup, this.speed(f));
+    this.endCycle(f, ' to strike');
     this.delayTurn(f, delay);
     this.addLog(`${f.name} strikes at ${mover.name} as they leave (next turn ${fmt(delay)} later).`, '', f.index);
     const profile = { ...this.attackProfile(f, 'strike'), target: '' };
@@ -1133,6 +1157,8 @@ export class Game {
     // An interrupt frees a fighter's turn, but not from the time this defence takes.
     def.defending = this.defenceTime(def, time);
     def.dodging = time ? (def.defending * dodgeTime) / time : 0;
+    // Defending breaks off cycling, but the attack still finds them open.
+    if (choice !== 'take') this.endCycle(def, ' to defend', true);
     this.delayTurn(def, def.defending);
     def.pushed += def.defending;
 
@@ -1173,6 +1199,7 @@ export class Game {
       if (a.profile.area) this.areaConstructHits(att, def, a.profile, a.hits);
     } else if (choice !== 'redirect') this.resolveAttack(att, def, a.profile, a.hits, dodging && !step, dr, step ? ro.dodge.reduction : 0);
     def.defending = 0;
+    if (choice !== 'take') def.cycling = null;
     if (dodging) def.dodges = (def.dodges || 0) + 1;
     // The block is paid for once the attack is over, so emptying the pool on it can't make this
     // same attack worse.
@@ -1249,6 +1276,7 @@ export class Game {
       }
     }
     def[res.track] -= res.dmg;
+    if (res.dmg > 0) this.endCycle(def, ' by the hit');
     if (res.interrupts) this.interrupt(def);
     if (res.breaksStances) this.breakStances(def);
   }
@@ -1452,6 +1480,11 @@ export class Game {
           }
         }
         f.madra = Math.min(f.stats.pool, f.madra + R.REGEN * f.stats.pool * step);
+        if (f.cycling) {
+          const got = this.drawn(f, Math.max(0, Math.min(step, this.time + step - f.cycling.from)));
+          f.madra += got;
+          this.aura[f.seg] -= got;
+        }
       }
       this.time += step;
       remaining -= step;
@@ -1473,6 +1506,7 @@ export class Game {
         this.advanceTo(fNext.nextTurn);
         if (this.checkEnd()) return;
         fNext.pushed = 0;
+        fNext.cycling = null;
         fNext.dodges = 0;
         this.prompt = { kind: 'turn', fighter: fNext.index };
         this.decision++;

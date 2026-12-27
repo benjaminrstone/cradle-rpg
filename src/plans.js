@@ -57,11 +57,22 @@ export const PLANS = {
 
   wait(g, f, { amount }) {
     const t = R.waitTime(amount);
+    const gain = g.cycleGain(f, t);
+    const left = g.aura[f.seg];
     return {
-      enabled: true, reason: '', lines: [`Next turn in ${fmt(t)}`],
+      enabled: true, reason: '',
+      lines: [
+        `${gain > 0.05 ? `Draws ${fmt(gain)} madra` : f.madra >= f.stats.pool ? 'Your pool is full, so it only passes time' : left < 0.05 ? 'No aura left in this segment, so it only passes time' : 'The first tick only settles your breath, so this draws nothing'} · next turn in ${fmt(t)}`,
+        `Aura here: ${fmt(left)}${gain > 0.05 ? ` → ${fmt(left - gain)}` : ''}`,
+        ...(gain > 0.05 ? [`You're open while you cycle: +${R.SPENT.toHit} to hit you, hits do ×${R.SPENT.damage}, and being hurt or defending breaks it off`] : []),
+      ],
       nextTurn: g.time + t,
       queue: [TURN],
-      apply: () => g.addLog(`${f.name} waits ${fmt(t)} ticks.`, 'dim', f.index),
+      project: (p) => { if (gain > 0.05) { p.add(f.index, 'madra', gain); p.out.notes[f.index] = `if nothing breaks it off · +${R.SPENT.toHit} to hit you, hits do ×${R.SPENT.damage}`; } },
+      apply: () => {
+        f.cycling = gain > 0.05 ? { from: g.time + R.CYCLE.settle } : null;
+        g.addLog(f.cycling ? `${f.name} cycles for ${fmt(t)} ticks in ${A.segName(f.seg)} (${fmt(gain)} madra if nothing breaks it off).` : `${f.name} waits ${fmt(t)} ticks.`, 'dim', f.index);
+      },
     };
   },
 

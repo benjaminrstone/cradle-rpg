@@ -6,6 +6,10 @@ Fights take place on a strip: a row of segments, with a wall at each end. A figh
 
 The Courtyard is 9 segments long, numbered 1 to 9, each about 4 m. Segments 3 and 7 have cover. Fighters start in segments 4 and 6: two apart, at Mid range, each with three segments behind them.
 
+## Aura
+
+Each segment holds 20 madra of aura, shared by both fighters. Cycling draws it out (techniques.md), and it doesn't come back. The strip shows what's left in each segment.
+
 ## Range
 
 Distance is the number of segments between two fighters. Each attack has a reach (how far it gets at all) and a best distance, and takes −1 to hit for every segment past its best. Close, Mid and Far name the distances:
@@ -23,7 +27,7 @@ So "any range, best at Mid" reaches anywhere and is accurate within 2 segments: 
 ## Movement
 
 - **Move** is an action: one segment left or right, 1.5 ticks at Speed 100 (a physical action, so × (100 / Speed)²; half as long again for a spent fighter, stats.md). You're in your old segment until it finishes, and in the new one from then. Your next turn comes when you arrive.
-- **Nothing else moves you.** Techniques, stances and waiting leave you where you are. The exceptions are stepping in with a strike, stepping out of an area with a dodge, and Launch.
+- **Nothing else moves you.** Techniques, stances and cycling leave you where you are. The exceptions are stepping in with a strike, stepping out of an area with a dodge, and Launch.
 - **Fighters don't block each other.** Two can share a segment, and one can move past the other.
 - **Leaving a shared segment** lets the opponent strike you as you go, if they were already in it when your Move began. They choose when your Move finishes: the strike lands at once (you react to it as usual), and their next turn comes later by the strike's time. Keeping distance is free; getting out of melee costs something.
 - **Launch** (Oathsign) flies you up to 2 segments in 0.5 ticks. It's too fast to strike at as it leaves.

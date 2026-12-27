@@ -56,6 +56,8 @@ def fighter_line(f):
         lines.append(f"    has dodged {f['dodges']} time(s) since their last turn: the next dodge is worth {f['dodges']} less Defense")
     if f.get("pushed"):
         lines.append(f"    dodges and blocks have pushed their next turn back {f['pushed']} ticks since their last one (4 at most; after that defending costs no time)")
+    if f.get("cycling"):
+        lines.append("    CYCLING: drawing in madra; attacks on them get +2 to hit and do 1.5x damage before reduction, and being hurt or defending breaks it off")
     for s in f["stances"]:
         nxt = f", next at t={s['nextBuildUp']}" if s.get("nextBuildUp") is not None else ""
         lines.append(f"    stance: {s['name']} (build-up {s['buildUp']}{nxt}, upkeep {s['upkeep']}/tick)")
@@ -100,6 +102,8 @@ def describe(s, served_version=None):
         )
     if served_version is not None and s.get("codeVersion") != served_version:
         out.append("WARNING: the app tab is running old code; ask the user to reload (Ctrl+Shift+R).")
+    if s.get("aura"):
+        out.append("Aura left to cycle, by segment: " + ", ".join(f"{i + 1}: {a}" for i, a in enumerate(s["aura"])))
     if s.get("result"):
         out.append(f"FIGHT OVER: {s['result']}")
     for f in s["fighters"]:

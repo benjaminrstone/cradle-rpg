@@ -21,7 +21,7 @@ Nine stats in three groups: Body, Spirit, and Mind. Stage multiplies Body and Sp
 - **Interrupts:** the threshold comes from Control: how firmly you hold a technique together. Spiritual hits count extra against it. Traits like an iron body can raise it.
 - **Speed:** physical speed is a Body stat and scales with stage. Technique speed comes from Control and doesn't.
 - **Perception:** a fighter with higher Perception sees more of a wind-up and notices more about an opponent than one with lower Perception.
-- **Madra regeneration** isn't a stat: every fighter gets back 0.3% of their pool per tick.
+- **Madra regeneration** isn't a stat: every fighter gets back 0.3% of their pool per tick, and 7% per tick while cycling, after the first tick (techniques.md).
 
 ## Where build expression comes from
 
@@ -93,6 +93,7 @@ Body and Spirit steps are fractions of the stage's typical value, so they scale 
   - A defender can dodge and block the same attack, paying both. A step that gets you out of an area means the block isn't spent.
   - Some stances add their own option (the Hollow King's Mantle can redirect a technique).
 - **Spent:** a fighter with less than a tenth of their pool left is spent: too little madra is holding their body together. Attacks on them get +2 to hit, every hit does 1.5 times its damage (before anything else), and their Moves take 1.5 times as long. A block paid for with the last of the pool still counts in full against the attack it was raised for; being spent starts with the next one.
+- **Open:** a spent fighter is open, and so is one who is cycling: +2 to hit them and 1.5 times the damage. It doesn't stack. Cycling doesn't slow your Moves.
 - **Order of a hit:** being spent raises its damage; Hollow Armor halves technique and spiritual damage; damage reduction comes off; then a barrier soaks what gets through (not spiritual hits), then a block.
 - **Damage reduction:** Toughness against physical and technique hits; Spirit / 10 against spiritual hits. Comes off every hit, so small hits vanish against Guard while a block is insurance against one big hit. Resistance to one element doesn't help against another.
 - **Physical damage:** a base value that scales with stage, changed by iron bodies, weapons, artifacts, and Enforcer techniques. Costs no madra.

@@ -282,7 +282,7 @@ export function snapshot(game, side = state.side, error = state.error) {
     health: r1(f.health), maxHealth: f.stats.health,
     spirit: r1(f.spirit), maxSpirit: f.stats.spirit,
     madra: r1(f.madra), maxMadra: f.stats.pool,
-    spent: game.isSpent(f), spentBelow: r1(game.spentBelow(f)),
+    cycling: !!f.cycling, spent: game.isSpent(f), spentBelow: r1(game.spentBelow(f)),
     pushed: r1(f.pushed || 0), dodges: f.dodges || 0,
     speed: r1(game.speed(f)),
     nextTurn: r1(f.nextTurn),
@@ -370,6 +370,7 @@ export function snapshot(game, side = state.side, error = state.error) {
     time: r1(game.time),
     range: RANGES[game.band()],
     gap: game.gap(),
+    aura: game.aura.map((x) => Math.round(x)),
     arena: {
       name: game.arena.name, segments: game.arena.segments, cover: game.arena.cover.map(seg),
       bands: { midUpTo: RANGE_SEGS[1], farUpTo: RANGE_SEGS[2] },
