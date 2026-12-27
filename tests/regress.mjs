@@ -11,8 +11,10 @@
 //   node tests/regress.mjs --only lindon-yerin-3   run one fight
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const { Game } = await import('../src/engine.js');
@@ -20,7 +22,7 @@ const { FIGHTERS, PATHS, statsFrom } = await import('../src/data.js');
 const { compilePath, defaultKnobs } = await import('../src/paths.js');
 const { refineTechnique } = await import('../src/builds.js');
 
-const args = process.argv.slice(2);
+const args = isMainThread ? process.argv.slice(2) : workerData.args;
 const flag = (name) => args.includes(name);
 const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
 const SEEDS = Number(opt('--seeds') || 6);
@@ -195,40 +197,66 @@ for (const a of ROSTER) for (const b of ROSTER) {
 
 const only = opt('--only');
 const dump = opt('--dump');
-if (dump) mkdirSync(dump, { recursive: true });
-const hashes = {};
-let decisions = 0;
-for (const fight of fights) {
-  if (only && fight.name !== only) continue;
+
+// Plays fight number i, and returns its hash and how many decisions it had.
+function record(i) {
+  const fight = fights[i];
   let rec;
+  let error = null;
   try {
     rec = playFight(fight.defs, fight.seed);
   } catch (err) {
-    rec = [['error', String(err && err.stack || err)]];
+    error = String(err && err.stack || err);
+    rec = [['error', error]];
   }
-  if (rec[0][0] === 'error') console.log(`${fight.name}: ${rec[0][1]}`);
-  decisions += rec.filter(([k]) => k === 'prompt').length;
   const text = JSON.stringify(rec);
-  hashes[fight.name] = createHash('sha256').update(text).digest('hex').slice(0, 16);
   if (dump) writeFileSync(join(dump, `${fight.name}.json`), rec.map((r) => JSON.stringify(r)).join('\n'));
+  return { i, error, decisions: rec.filter(([k]) => k === 'prompt').length, hash: createHash('sha256').update(text).digest('hex').slice(0, 16) };
 }
 
-const basePath = join(here, 'baseline.json');
-if (flag('--update')) {
-  writeFileSync(basePath, `${JSON.stringify(hashes, null, 1)}\n`);
-  console.log(`Baseline written: ${Object.keys(hashes).length} fights, ${decisions} decisions.`);
-  process.exit(0);
+// The fights are shared out over the machine's cores.
+if (!isMainThread) {
+  parentPort.on('message', (i) => parentPort.postMessage(record(i)));
+} else {
+  if (dump) mkdirSync(dump, { recursive: true });
+  const queue = fights.map((_, i) => i).filter((i) => !only || fights[i].name === only);
+  const results = [];
+  await Promise.all(Array.from({ length: Math.min(availableParallelism(), queue.length) }, () => new Promise((ok, bad) => {
+    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { args } });
+    const next = () => { if (queue.length) w.postMessage(queue.shift()); else { w.terminate(); ok(); } };
+    w.on('message', (r) => { results.push(r); next(); });
+    w.on('error', bad);
+    next();
+  })));
+  compare(results.sort((a, b) => a.i - b.i));
 }
-if (!existsSync(basePath)) {
-  console.log('No baseline yet: run with --update first.');
-  process.exit(1);
+
+function compare(results) {
+  const hashes = {};
+  let decisions = 0;
+  for (const r of results) {
+    const { name } = fights[r.i];
+    if (r.error) console.log(`${name}: ${r.error}`);
+    hashes[name] = r.hash;
+    decisions += r.decisions;
+  }
+  const basePath = join(here, 'baseline.json');
+  if (flag('--update')) {
+    writeFileSync(basePath, `${JSON.stringify(hashes, null, 1)}\n`);
+    console.log(`Baseline written: ${Object.keys(hashes).length} fights, ${decisions} decisions.`);
+    process.exit(0);
+  }
+  if (!existsSync(basePath)) {
+    console.log('No baseline yet: run with --update first.');
+    process.exit(1);
+  }
+  const base = JSON.parse(readFileSync(basePath, 'utf8'));
+  const bad = Object.keys(hashes).filter((k) => base[k] !== hashes[k]);
+  const errors = Object.keys(hashes).length;
+  if (bad.length) {
+    console.log(`${bad.length} of ${errors} fights differ from the baseline: ${bad.slice(0, 12).join(', ')}${bad.length > 12 ? ', …' : ''}`);
+    console.log('Use --dump DIR on both versions and diff the files to see where.');
+    process.exit(1);
+  }
+  console.log(`All ${errors} fights match the baseline (${decisions} decisions).`);
 }
-const base = JSON.parse(readFileSync(basePath, 'utf8'));
-const bad = Object.keys(hashes).filter((k) => base[k] !== hashes[k]);
-const errors = Object.keys(hashes).length;
-if (bad.length) {
-  console.log(`${bad.length} of ${errors} fights differ from the baseline: ${bad.slice(0, 12).join(', ')}${bad.length > 12 ? ', …' : ''}`);
-  console.log('Use --dump DIR on both versions and diff the files to see where.');
-  process.exit(1);
-}
-console.log(`All ${errors} fights match the baseline (${decisions} decisions).`);
