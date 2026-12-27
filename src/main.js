@@ -67,7 +67,7 @@ function saveFight() {
   const result = r.agreed ? 'Agreed draw' : r.draw ? 'Both fall: draw' : `${game.fighters[r.winner].name} wins`;
   const side = claudeSide();
   // Saving needs the sync key on the hosted site; without it the save is quietly skipped.
-  syncFetch('/api/fight', {
+  syncFetch('api/fight', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -651,7 +651,7 @@ function renderPrompt() {
 // files on disk change, since a reload is needed to pick up the new rules.
 async function fetchCodeVersion() {
   try {
-    const r = await fetch('/api/version');
+    const r = await fetch('api/version');
     return r.ok ? (await r.json()).version : null;
   } catch { return null; }
 }

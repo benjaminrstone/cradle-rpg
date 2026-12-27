@@ -1,0 +1,22 @@
+name: Version
+
+# A push to a branch named v/<name> publishes it at cradle.ben-stone.xyz/v/<name>/, beside the
+# main game. Deleting the branch retires it. The work is done by main's publish-version.yml, so a
+# version branch can't fall behind or change how publishing works by accident. See versions.md.
+run-name: Version ${{ github.event_name == 'delete' && github.event.ref || github.ref_name }}
+on:
+  push:
+    branches: ['v/*']
+  delete:
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    if: github.event_name == 'push' || (github.event.ref_type == 'branch' && startsWith(github.event.ref, 'v/'))
+    uses: benjaminrstone/cradle-rpg/.github/workflows/publish-version.yml@main
+    with:
+      branch: ${{ github.event_name == 'delete' && github.event.ref || github.ref_name }}
+      deleted: ${{ github.event_name == 'delete' }}
+    secrets: inherit

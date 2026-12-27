@@ -66,7 +66,7 @@ export function initClaude(gameGetter, render) {
     if (e.target.closest('[data-claude-retry]')) {
       state.error = '';
       if (state.api) state.api = { ...state.api, error: '', thinking: true };
-      syncFetch('/api/claude/retry', { method: 'POST' }).catch(() => {});
+      syncFetch('api/claude/retry', { method: 'POST' }).catch(() => {});
       rerender();
     }
   });
@@ -190,7 +190,7 @@ export async function syncFetch(url, opts = {}, { ask = true } = {}) {
 
 async function postState(game) {
   try {
-    await syncFetch('/api/state', {
+    await syncFetch('api/state', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(snapshot(game)),
@@ -200,7 +200,7 @@ async function postState(game) {
 
 async function pollStatus(game) {
   try {
-    const r = await syncFetch(`/api/claude?game=${encodeURIComponent(game.id)}`);
+    const r = await syncFetch(`api/claude?game=${encodeURIComponent(game.id)}`);
     if (r.status !== 200) return;
     const api = await r.json();
     if (JSON.stringify(api) !== JSON.stringify(state.api)) {
@@ -216,7 +216,7 @@ async function pollMove() {
   if (state.via === 'api') pollStatus(game);
   let move;
   try {
-    const r = await syncFetch('/api/move');
+    const r = await syncFetch('api/move');
     if (r.status !== 200) return;
     move = await r.json();
   } catch {

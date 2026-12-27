@@ -4,6 +4,7 @@ A dueling game set in Will Wight's Cradle, played on a shared initiative timelin
 
 - **Design:** `seed.md` (the overview), `battlefield.md`, `stats.md`, `techniques.md`, `paths.md`, `traits.md`.
 - **App:** `index.html`, `styles.css`, `src/` (vanilla ES modules, no build step), served by `serve.py`. `claude_player.py` lets Claude play through the API.
+- **Versions:** ideas get their own playable copy at `/v/<name>/`, listed at https://cradle.ben-stone.xyz/versions. A push to a branch named `v/<name>` publishes one. See `versions.md`.
 - **Hosted at** https://cradle.ben-stone.xyz. Pushes to `main` that touch the app deploy automatically (`.github/workflows/deploy.yml`; ops notes in `.claude/skills/prod-ops/`).
 
 ## Run it locally

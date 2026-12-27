@@ -10,3 +10,4 @@ animations/
 !cradle-techniques-and-paths.xlsx
 __pycache__/
 release.tar.gz
+/versions/
