@@ -24,6 +24,7 @@ export function copy(g, rng) {
   c.drawOffers = [false, false];
   c.events = g.events.map((e) => ({ ...e, action: { ...e.action } }));
   c.prompt = g.prompt ? { ...g.prompt } : null;
+  if (g.aura) c.aura = [...g.aura];
   c.fighters = g.fighters.map((f) => ({
     ...f,
     stances: Object.fromEntries(Object.entries(f.stances).map(([k, v]) => [k, { ...v }])),
