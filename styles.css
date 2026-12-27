@@ -96,7 +96,9 @@ select {
 }
 .topbar h1 { font-size: 16px; margin: 0 8px 0 0; letter-spacing: 0.02em; }
 .topbar-gap { flex: 1; }
-.claude-pick { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.claude-pick { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--muted); }
+.weighed { display: flex; justify-content: space-between; gap: 10px; padding: 2px 6px; font-size: 13px; color: var(--muted); }
+.weighed.on { color: var(--text); font-weight: 600; }
 
 /* ---------- layout: the board on the left, choices and log on the right ---------- */
 .layout {
