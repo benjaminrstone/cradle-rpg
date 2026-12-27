@@ -45,9 +45,11 @@ def span_text(a):
 
 
 def fighter_line(f):
+    # Some of what follows only exists in versions of the game with their own rules (versions.md).
+    spent = f" (spent below {f['spentBelow']})" if f.get("spentBelow") is not None else ""
     lines = [
         f"{f['name']} ({f['path']}): health {f['health']}/{f['maxHealth']}, spirit {f['spirit']}/{f['maxSpirit']}, "
-        f"madra {f['madra']}/{f['maxMadra']} (spent below {f.get('spentBelow', '?')}), speed {f['speed']}, next turn t={f['nextTurn']}, "
+        f"madra {f['madra']}/{f['maxMadra']}{spent}, speed {f['speed']}, next turn t={f['nextTurn']}, "
         f"interrupt threshold {f['threshold']} (stances {f.get('stanceThreshold', '?')}; spiritual damage counts double), weapon {f['weapon'] or 'none'}"
     ]
     if f.get("spent"):
@@ -56,6 +58,8 @@ def fighter_line(f):
         lines.append(f"    has dodged {f['dodges']} time(s) since their last turn: the next dodge is worth {f['dodges']} less Defense")
     if f.get("pushed"):
         lines.append(f"    dodges and blocks have pushed their next turn back {f['pushed']} ticks since their last one (4 at most; after that defending costs no time)")
+    if f.get("cycling"):
+        lines.append("    CYCLING: drawing in madra; attacks on them get +2 to hit and do 1.5x damage before reduction, and being hurt or defending breaks it off")
     for s in f["stances"]:
         nxt = f", next at t={s['nextBuildUp']}" if s.get("nextBuildUp") is not None else ""
         lines.append(f"    stance: {s['name']} (build-up {s['buildUp']}{nxt}, upkeep {s['upkeep']}/tick)")
@@ -100,6 +104,8 @@ def describe(s, served_version=None):
         )
     if served_version is not None and s.get("codeVersion") != served_version:
         out.append("WARNING: the app tab is running old code; ask the user to reload (Ctrl+Shift+R).")
+    if s.get("aura"):
+        out.append("Aura left to cycle, by segment: " + ", ".join(f"{i + 1}: {a}" for i, a in enumerate(s["aura"])))
     if s.get("result"):
         out.append(f"FIGHT OVER: {s['result']}")
     for f in s["fighters"]:
