@@ -91,7 +91,7 @@ function measure(g, f, o, mine, theirs) {
   let upkeep = 0;
   for (const d of g.activeStances(f)) upkeep += g.upkeepRate(f, d);
   let invested = 0;
-  for (const w of f.windups) invested += w.madra;
+  for (const w of f.windups) if (!w.project) invested += w.madra;
   const left = mine.track === 'spirit' ? (o.spirit / o.stats.spirit) * o.stats.health : o.health;
   return [
     h, Math.max(0, 0.35 - h),
@@ -123,11 +123,37 @@ export function measures(g, side) {
   return x;
 }
 
+// A project is a long wind-up that isn't a technique, such as advancing a stage (only some
+// versions of the engine have them). How far along a fighter's is, from 0 to 1: finished counts
+// in full, one that was broken for less than one still building.
+export function projectOf(g, f) {
+  if (f.grew) return 1;
+  const w = f.windups.find((x) => x.project);
+  const p = w ? w.project : f.paused;
+  if (!p) return 0;
+  const done = (p.step - 1 + (w ? (g.time - w.start) / (w.end - w.start) : 0)) / p.steps;
+  return w ? 0.35 + 0.55 * done : 0.05 + 0.35 * done;
+}
+
+// What finishing one is worth beside the measures above, and what each segment of distance
+// past the first costs whoever wants to stop it.
+const PROJECT = 2.6;
+const AFAR = 0.25;
+
 export function evaluate(g, side, weights = WEIGHTS) {
   if (g.result) return g.result.draw ? 0.5 : g.result.winner === side ? 1 : 0;
   const x = measures(g, side);
   let sum = 0;
   for (let i = 0; i < x.length; i++) sum += weights[i] * x[i];
+  const f = g.fighters[side];
+  const o = g.fighters[1 - side];
+  const [mine, theirs] = [projectOf(g, f), projectOf(g, o)];
+  if (mine || theirs) {
+    sum += PROJECT * (mine - theirs);
+    const far = AFAR * Math.max(0, g.gap() - 1);
+    if (theirs && !o.grew) sum -= far;
+    if (mine && !f.grew) sum += far;
+  }
   // Never quite certain, so a real win always beats a good-looking position.
   return clamp(1 / (1 + Math.exp(-sum)), 0.005, 0.995);
 }
