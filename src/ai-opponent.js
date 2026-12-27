@@ -18,12 +18,15 @@ import { MEASURES } from './ai-eval.js';
 //   budget    lines played out per decision       horizon   how many ticks ahead they run
 //   overlook  chance of not noticing a wind-up    thrift    how much it minds spending madra
 //   settle    how far below the best a choice can look and still be taken now and then
+//   sure      choices it gave less thought than this share of the best one's aren't settled for;
+//             at 0 a lucky-looking one it hardly thought about will do
+//   opening   how much more it varies before anything has happened
 //   habit     how strongly style decides (weaker players follow their habits)
 //   recall    how much it expects you to do again what you have just been doing
 export const LEVELS = {
-  easy: { label: 'Easy', budget: 50, horizon: 4, overlook: 0.6, thrift: 0.2, settle: 0.09, habit: 2.5, width: 1, recall: 0 },
-  medium: { label: 'Medium', budget: 80, horizon: 7, overlook: 0.25, thrift: 0.6, settle: 0.035, habit: 1.6, width: 2, recall: 0.4 },
-  hard: { label: 'Hard', budget: 500, horizon: 12, overlook: 0, thrift: 1, settle: 0.01, habit: 1, width: 2, recall: 0.6 },
+  easy: { label: 'Easy', budget: 50, horizon: 4, overlook: 0.6, thrift: 0.2, settle: 0.09, sure: 0, opening: 0.025, habit: 2.5, width: 1, recall: 0 },
+  medium: { label: 'Medium', budget: 80, horizon: 7, overlook: 0.25, thrift: 0.6, settle: 0.035, sure: 0, opening: 0.025, habit: 1.6, width: 2, recall: 0.4 },
+  hard: { label: 'Hard', budget: 500, horizon: 12, overlook: 0, thrift: 1, settle: 0.006, sure: 0.5, opening: 0.015, habit: 0.7, width: 2, recall: 0.6 },
 };
 
 // Leans are in chances to win: 0.02 means "as good as a choice that looks 2% better".
@@ -75,7 +78,7 @@ function kindOf(game, f, c) {
   return { stance: 'stance', construct: 'build', forge: 'build', ring: 'build', command: 'shot', disrupt: 'seal', pulse: 'seal', launch: 'leap' }[t.kind] || null;
 }
 
-const LATE = 0.014;
+const LATE = 0.006;
 
 // How much a style likes a choice, before looking at where it leads.
 function leaning(game, me, c, s) {
@@ -94,7 +97,7 @@ function leaning(game, me, c, s) {
   const t = game.tech(me, c.key);
   if (t && c.amount && t.kind !== 'command') v += (s.big || 0) * (2 * (c.amount * (t.costMult || 1)) / (me.stats.cap * (t.ruler ? 2 : 1)) - 1);
   // One slow technique at a time: a second on top is only a habit, not a plan.
-  if (k === 'ruler' && me.windups.some((w) => w.end - game.time > 1)) v = Math.min(0, v) - 0.02;
+  if (k === 'ruler' && me.windups.some((w) => !w.project && w.end - game.time > 1)) v = Math.min(0, v) - 0.02;
   if (s.punish && (k === 'strike' || k === 'shot' || k === 'area' || k === 'seal') && o.windups.some((w) => w.madra >= 5)) v += s.punish;
   if (s.near && c.key === 'move') {
     const to = me.seg + (c.target === 'left' ? -1 : 1);
@@ -113,13 +116,13 @@ function noticed(e, chance) {
 
 function overlook(view, side, chance) {
   const o = view.fighters[1 - side];
-  const missed = new Set(o.windups.filter((w) => !noticed({ id: w.eventId, time: w.start }, chance) && w.end - view.time > 0.6).flatMap((w) => w.eventIds || [w.eventId]));
+  const missed = new Set(o.windups.filter((w) => !w.project && !noticed({ id: w.eventId, time: w.start }, chance) && w.end - view.time > 0.6).flatMap((w) => w.eventIds || [w.eventId]));
   if (!missed.size) return;
   o.windups = o.windups.filter((w) => !missed.has(w.eventId));
   view.events = view.events.filter((e) => !missed.has(e.id));
 }
 
-function opponent({ level = 'hard', style = 'auto', budget = null, ...more } = {}) {
+function opponent({ level = 'hard', style = 'auto', budget = null, after = null, ...more } = {}) {
   const L = { ...(LEVELS[level] || LEVELS.hard), ...more };
   const spending = new Set(['madra', 'madraLow', 'upkeep', 'gassed']);
   const weights = WEIGHTS.map((w, i) => (spending.has(MEASURES[i]) ? w * L.thrift : w));
@@ -131,17 +134,19 @@ function opponent({ level = 'hard', style = 'auto', budget = null, ...more } = {
       const s = STYLES[name] || STYLES.balanced;
       if (L.overlook) overlook(view, side, L.overlook);
       const think = playouts({
-        width: L.width, horizon: L.horizon, budget: budget || L.budget, weights, recall: L.recall,
+        width: L.width, horizon: L.horizon, budget: budget || L.budget, weights, recall: L.recall, after,
         patience: s.patience ?? 1, nerve: s.nerve || 0,
         lean: (c) => (view.prompt.kind === 'reaction' ? Math.min(1, L.habit) : L.habit) * leaning(view, me, c, s),
       });
       const out = think.choose(view, { rng, ms, sims });
       let pick = out;
       // Openings vary: before anything has happened, more choices are about as good.
-      const settle = L.settle + (view.time < 1.5 ? 0.025 : 0);
+      const settle = L.settle + (view.time < 1.5 ? L.opening : 0);
       if (settle && out.why.length > 1) {
-        const top = Math.max(...out.why.map((x) => x.value));
-        const close = out.why.filter((x) => x.value > top - settle);
+        const most = Math.max(...out.why.map((x) => x.n));
+        const sure = out.why.filter((x) => x.n >= most * L.sure);
+        const top = sure[0].value;
+        const close = sure.filter((x) => x.value > top - settle);
         pick = close[Math.floor(rng() * close.length)];
       }
       return { key: pick.key, amount: pick.amount, target: pick.target, why: out.why, style: name };
