@@ -197,7 +197,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_json(json.dumps({"fights": fights.listing(DATA)}).encode())
             return
         if site is MAIN and path.startswith("/api/fights/"):
-            body = fights.read(DATA, path.removeprefix("/api/fights/"))
+            body = fights.read(DATA, path[len("/api/fights/"):])
             if body is None:
                 self.send_empty(404)
             else:
