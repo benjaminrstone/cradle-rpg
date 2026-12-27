@@ -347,6 +347,8 @@ function turnMarks(f, o) {
   }
   const t = game.tech(f, o.key);
   if (!t || t.kind !== 'attack' || t.zone || targetFor(o)) return marks;
+  const all = Math.floor(f.madra / (t.costMult || 1));
+  if (all >= s.min && all < s.max) marks.push({ at: all, label: 'all your madra; past this burns health' });
   const target = ui.target[o.key] || '';
   const lands = (m) => { const p = game.plan(f, o.key, m, target); const q = p.enabled && p.queue.find((x) => x.time != null); return q ? q.time : Infinity; };
   if (theirs.length) {

@@ -455,6 +455,12 @@ export class Game {
   }
 
   drain(f, amount, burn, feeds = true) {
+    const life = this.lifeCost(f, amount);
+    if (life > 0) {
+      f.health -= life;
+      this.burned = amount - f.madra;
+      this.addLog(`${f.name} burns ${fmt(life)} health to force it through.`, 'warn', f.index, { on: f.index, kind: 'hit', text: `−${fmt(life)}` });
+    }
     f.madra = Math.max(0, f.madra - amount);
     if (burn) {
       const b = R.burn(amount);
@@ -466,10 +472,15 @@ export class Game {
     }
   }
 
-  // The most madra-power a technique can be used at. A technique with costMult spends that many
+  // The health burned to pay for madra a fighter doesn't have.
+  lifeCost(f, cost) { return cost > f.madra + EPS ? (cost - f.madra) * R.LIFE_PER_MADRA : 0; }
+
+  // The most madra-power a technique can be used at. Attack techniques can go past the madra left
+  // by burning health, down to the last point; nothing else can. A technique with costMult spends that many
   // madra per point of power, and what it spends is what the channel cap limits.
   maxMadra(f, t = null) {
-    const limit = Math.min(f.stats.cap * (t && t.ruler ? R.RULER_CAP : 1), f.madra);
+    const life = t && t.kind === 'attack' ? Math.max(0, f.health - 1) / R.LIFE_PER_MADRA : 0;
+    const limit = Math.min(f.stats.cap * (t && t.ruler ? R.RULER_CAP : 1), f.madra + life);
     return Math.max(0, Math.floor(limit / ((t && t.costMult) || 1)));
   }
 
@@ -702,7 +713,7 @@ export class Game {
       const max = this.maxMadra(f, t);
       if ((t.kind === 'attack' || t.kind === 'construct' || t.kind === 'forge' || t.kind === 'pulse') && max >= (t.minMadra || 1)) {
         const min = t.minMadra || 1;
-        opt.slider = { label: 'Madra', min, max, step: 1, initial: Math.max(min, Math.min(10, max)) };
+        opt.slider = { label: 'Madra', min, max, step: 1, initial: Math.max(min, Math.min(10, max, Math.floor(f.madra / (t.costMult || 1)))) };
       }
       if (t.kind === 'attack' && !t.area) opt = withTargets(opt, t);
       if (t.kind === 'attack' && t.area && t.shape === 'line') opt.point = { area: true, line: true };
@@ -728,7 +739,10 @@ export class Game {
     const t = this.tech(f, key);
     const kind = key === 'strike' || key === 'move' || key === 'wait' ? key : key.startsWith('drop:') ? 'drop' : t.kind;
     const ctx = { key, t, amount, target, o, spd: this.speed(f), tc: target ? o.constructs.find((c) => c.id === target) : null };
-    return PLANS[kind](this, f, ctx);
+    const p = PLANS[kind](this, f, ctx);
+    const life = p.enabled && p.cost ? this.lifeCost(f, p.cost) : 0;
+    if (life > 0) p.lines = [...p.lines, `Burns ${fmt(life)} health for the ${fmt(p.cost - f.madra)} madra you don't have`];
+    return p;
   }
 
   // Preview of a turn choice: { enabled, reason, warning, lines }
@@ -838,7 +852,9 @@ export class Game {
     const out = { deltas: [{}, {}], notes: ['', ''], queue: [], replacesTurn: f.index };
     const add = (who, k, v) => { out.deltas[who][k] = (out.deltas[who][k] || 0) + v; };
     if (p.cost != null) {
-      add(f.index, 'madra', -p.cost);
+      add(f.index, 'madra', -Math.min(p.cost, f.madra));
+      const life = this.lifeCost(f, p.cost);
+      if (life > 0) add(f.index, 'health', -life);
       if (!this.isSpent(f) && f.madra - p.cost < this.spentBelow(f) - EPS) out.notes[f.index] = `leaves you spent: +${R.SPENT.toHit} to hit you, and hits do ×${R.SPENT.damage}`;
       if (this.path(f).selfBurn) { const b = R.burn(p.cost); add(f.index, 'health', -b.health); add(f.index, 'spirit', -b.spirit); }
     }
@@ -1100,8 +1116,11 @@ export class Game {
   startWindup(f, duration, action, madra, extra = {}) {
     const ev = { id: this.nextId++, time: this.time + duration, type: 'resolve', actor: f.index, action };
     this.events.push(ev);
+    // How much of it was paid for with health: that part comes back as health if it's broken.
+    const life = Math.max(0, Math.min(madra, this.burned || 0));
+    this.burned = 0;
     const label = extra.label || (action.profile ? action.profile.name : this.tech(f, action.id).name);
-    f.windups.push({ eventId: ev.id, start: this.time, end: ev.time, madra, boost: 0, boostPerMadra: 0, ...extra, label });
+    f.windups.push({ eventId: ev.id, start: this.time, end: ev.time, madra, life, boost: 0, boostPerMadra: 0, ...extra, label });
   }
 
   react(choice, blockBase = 0) {
@@ -1402,7 +1421,9 @@ export class Game {
       const frac = Math.max(0, (p.end - this.time) / (p.end - p.start));
       const kept = p.madra * frac;
       const was = this.isSpent(f);
-      f.madra = Math.min(f.stats.pool, f.madra + kept);
+      const share = p.madra ? (p.life || 0) / p.madra : 0;
+      f.madra = Math.min(f.stats.pool, f.madra + kept * (1 - share));
+      f.health = Math.min(f.stats.health, f.health + kept * share * R.LIFE_PER_MADRA);
       this.tellSpent(f, was);
       // Madra that comes back was never spent, so it feeds nothing.
       if (!p.boostPerMadra) for (const w of f.windups) if (w !== p && w.boostPerMadra) w.boost = Math.max(0, w.boost - kept * w.boostPerMadra);

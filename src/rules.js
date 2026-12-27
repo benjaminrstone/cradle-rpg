@@ -48,6 +48,10 @@ export const DEFEND_MAX = 4;
 // A dodge that makes a physical attack miss altogether costs only this share of its time.
 export const SLIP = 0.5;
 
+// An attack technique can be pushed past the madra a fighter has left: each missing point burns this
+// much of their health instead.
+export const LIFE_PER_MADRA = 1;
+
 // The dial: wind-up grows faster than madra, and damage per madra grows with it too. So a
 // small technique is quick and a big one is efficient. At TYPICAL_CAP madra the wind-up is
 // madra / divisor.
