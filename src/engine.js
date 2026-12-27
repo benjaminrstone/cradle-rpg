@@ -35,6 +35,7 @@ export class Game {
       lockedUntil: {},    // id -> time a dropped stance can be raised again
       windups: [],        // own wind-ups in progress; a hit over the threshold breaks them all
       seg: this.arena.starts[i], // the segment of the strip the fighter stands in
+      pushed: 0,          // ticks their dodges and blocks have cost since their last turn
       moving: null,       // a Move or Launch under way: { start, end, from, to, flight }
       constructs: [],     // Forged constructs: { id, kind, name, hp, maxHp, madra? }
       zones: [],          // areas this fighter has left lingering on the field (see zones)
@@ -68,6 +69,7 @@ export class Game {
       return out;
     });
     for (const f of g.fighters) {
+      f.pushed ??= 0; // a save from before this was counted
       for (const id of Object.keys(f.stances)) if (!g.tech(f, id)) delete f.stances[id];
     }
     return g;
@@ -121,9 +123,8 @@ export class Game {
       if (def.speedMult) s *= def.speedMult;
       if (def.buildUp) s *= 1 + def.buildUp.speed * this.buildUp(f, def);
     }
-    // The opponent's zones slow you while you stand in them.
-    for (const z of this.zoneAt(this.opponent(f), f.seg)) s *= 1 - (z.slow || 0);
-    return s;
+    // The opponent's zones slow you while you stand in them; where they overlap, the worst counts.
+    return s * (1 - Math.max(0, ...this.zoneAt(this.opponent(f), f.seg).map((z) => z.slow || 0)));
   }
 
   physBonus(f) {
@@ -233,6 +234,10 @@ export class Game {
     if (length > reach) return { error: reach === 1 ? 'A Move goes one segment' : `Too far: it reaches ${reach} segments`, dest };
     return { from, dest, length, flight, leaves: !flight && from === them };
   }
+
+  // What defending that takes d ticks costs a fighter: less once their defences have pushed their
+  // next turn back as far as they can, so nobody can be kept from ever acting.
+  defenceTime(f, d) { return Math.min(d, Math.max(0, R.DEFEND_MAX - f.pushed)); }
 
   // Push a fighter's next turn later.
   delayTurn(f, d) { f.nextTurn += d; }
@@ -869,7 +874,7 @@ export class Game {
     const block = (chance, total = 0) => {
       const need = Math.ceil(total / R.blockReduction(1) - EPS);
       return {
-        chance, factor: 1, hits: a.hits, maxBase: this.maxMadra(def), delay: R.TIMING.blockDelay,
+        chance, factor: 1, hits: a.hits, maxBase: this.maxMadra(def), delay: this.defenceTime(def, R.TIMING.blockDelay),
         soakPerMadra: R.blockReduction(1), zeroAt: need <= this.maxMadra(def) ? need : null,
       };
     };
@@ -908,7 +913,7 @@ export class Game {
         bonus,
         step: step && { escapes: step.escapes, to: step.to },
         reduction: cut,
-        delay: R.physTime(R.TIMING.dodge, this.speed(def)),
+        delay: this.defenceTime(def, R.physTime(R.TIMING.dodge, this.speed(def))),
       },
       block: block(chance, pulse ? a.profile.madra : each.reduce((s, d) => s + d, 0)),
       redirect: { available: canRedirect && def.madra >= redirectCost, shown: canRedirect, cost: redirectCost },
@@ -937,7 +942,7 @@ export class Game {
     // A step that gets you out of an area means the block isn't needed, so it isn't spent.
     const m = escapes ? 0 : (pulse || ro.construct ? choice === 'block' : blocking) ? this.blockAmount(ro, blockBase) : 0;
     const madraCost = m;
-    const blockDelay = m > 0 ? R.TIMING.blockDelay : 0;
+    const blockDelay = m > 0 ? ro.block.delay : 0;
     if (pulse) {
       const strength = Math.max(0, a.profile.madra - R.blockReduction(m));
       return {
@@ -970,7 +975,7 @@ export class Game {
       chance: a.profile.area ? (escapes ? 0 : 1) : dodging ? ro.dodge.chance : ro.take.chance,
       chances: a.profile.area ? null : dodging ? ro.dodge.chances : null,
       madraCost,
-      delay: (dodging ? ro.dodge.delay : 0) + blockDelay,
+      delay: this.defenceTime(def, (dodging ? R.physTime(R.TIMING.dodge, this.speed(def)) : 0) + (m > 0 ? R.TIMING.blockDelay : 0)),
       slips: dodging && this.slippery(a.profile),
       interrupts: each.some((r) => r.interrupts),
       breaksStances: each.some((r) => r.breaksStances),
@@ -1116,8 +1121,13 @@ export class Game {
     const m = blocking && !(step && step.escapes) ? this.blockAmount(ro, blockBase) : 0;
     const cost = m;
     const dr = R.blockReduction(m);
-    const before = def.nextTurn;
-    const payBlock = () => { this.delayTurn(def, R.TIMING.blockDelay); };
+    const dodgeTime = dodging ? R.physTime(R.TIMING.dodge, this.speed(def)) : 0;
+    const time = dodgeTime + (m > 0 ? R.TIMING.blockDelay : 0);
+    // An interrupt frees a fighter's turn, but not from the time this defence takes.
+    def.defending = this.defenceTime(def, time);
+    def.dodging = time ? (def.defending * dodgeTime) / time : 0;
+    this.delayTurn(def, def.defending);
+    def.pushed += def.defending;
 
     if (choice === 'redirect') {
       this.spend(def, ro.redirect.cost, false);
@@ -1126,17 +1136,14 @@ export class Game {
       this.addLog(`${def.name} catches ${att.name}'s ${a.profile.name} in the Mantle and throws it back (${ro.redirect.cost} madra, lands t=${fmt(this.time + 1)}).`, 'hit', def.index, { on: def.index, kind: 'miss', text: 'thrown back' });
     } else if (pulse) {
       if (m > 0) {
-        payBlock();
         this.addLog(`${def.name} braces against the pulse with ${fmt(cost)} madra (−${fmt(dr)} strength).`, '', def.index);
       } else this.addLog(`${def.name} lets the pulse come.`, 'dim', def.index);
     } else if (c) {
       if (m > 0) {
-        payBlock();
         this.addLog(`${def.name} reinforces ${c.name} with ${fmt(cost)} madra (soaks ${fmt(dr)}).`, '', def.index);
       } else this.addLog(`${def.name} leaves ${c.name} to take it.`, 'dim', def.index);
     } else {
       if (dodging) {
-        this.delayTurn(def, ro.dodge.delay);
         if (step && step.escapes) {
           const going = !!def.moving;
           this.cancelMove(def);
@@ -1147,14 +1154,11 @@ export class Game {
         } else this.addLog(`${def.name} dodges (+${ro.dodge.bonus} Defense).`, '', def.index);
       }
       if (m > 0) {
-        payBlock();
         this.addLog(`${def.name} blocks with ${fmt(cost)} madra (soaks up to ${fmt(dr)}${a.hits > 1 ? ` across ${a.hits} hits` : ''}).`, '', def.index);
       }
       if (!dodging && m === 0) this.addLog(`${def.name} lets it come.`, 'dim', def.index);
     }
     this.prompt = null;
-    // An interrupt frees a fighter's turn, but not from the time this defence takes.
-    def.defending = Math.max(0, def.nextTurn - before);
     if (pulse) this.applyPulse(att, def, a.profile, dr);
     else if (c) this.resolveConstructAttack(att, def, a.profile, c, dr);
     else if (step && step.escapes) {
@@ -1214,7 +1218,9 @@ export class Game {
       this.applyHit(def, res);
     }
     if (dodging && !landed && this.slippery(prof)) {
-      this.delayTurn(def, -(1 - R.SLIP) * R.physTime(R.TIMING.dodge, this.speed(def)));
+      const back = (1 - R.SLIP) * def.dodging;
+      this.delayTurn(def, -back);
+      def.pushed -= back;
       this.addLog(`${def.name} slips it: the dodge costs half its time.`, '', def.index);
     }
     if (prof.area && prof.effect !== 'disrupt') this.areaConstructHits(att, def, prof, hits);
@@ -1458,6 +1464,7 @@ export class Game {
       } else {
         this.advanceTo(fNext.nextTurn);
         if (this.checkEnd()) return;
+        fNext.pushed = 0;
         this.prompt = { kind: 'turn', fighter: fNext.index };
         this.decision++;
       }

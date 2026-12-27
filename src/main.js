@@ -1,6 +1,6 @@
 import { Game, fmt, pct } from './engine.js';
 import { TRAITS } from './data.js';
-import { SPENT } from './rules.js';
+import { SPENT, DEFEND_MAX } from './rules.js';
 import { allFighters } from './builds.js';
 import { openBuilder } from './builder.js';
 import { parseSeg, segName } from './arena.js';
@@ -552,7 +552,8 @@ function reactionModel() {
   if (o.madraCost && !game.isSpent(def) && def.madra - o.madraCost < game.spentBelow(def)) lines.push(`<span class="bad">Leaves you spent: later attacks get +${SPENT.toHit} to hit and do ×${SPENT.damage}</span>`);
   lines.push(o.madraCost || o.delay
     ? `Costs ${[o.madraCost ? `${fmt(o.madraCost)} madra` : '', o.delay ? `next turn ${inTicks(after)} instead of ${inTicks(def.nextTurn)}${o.slips ? ' (half the delay if it misses)' : ''}` : ''].filter(Boolean).join(' · ')}`
-    : 'No cost');
+    : o.choice !== 'take' && def.pushed >= DEFEND_MAX - EPS ? `Costs no time: your defences have already pushed your next turn back ${DEFEND_MAX} ticks, the most they can` : 'No cost');
+  if (o.delay && def.pushed + o.delay >= DEFEND_MAX - EPS) lines.push(`Any more defending before your next turn costs no time`);
 
   const label = { take: kind === 'pulse' ? 'Let it come' : 'Take it', dodge: 'Dodge', block: `${kind === 'construct' ? 'Reinforce' : kind === 'pulse' ? 'Brace' : 'Block'} ${block}`, dodgeBlock: `Dodge and block ${block}` }[o.choice];
 

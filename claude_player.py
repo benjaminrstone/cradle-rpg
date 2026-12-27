@@ -52,6 +52,8 @@ def fighter_line(f):
     ]
     if f.get("spent"):
         lines.append(f"    SPENT: under {f['spentBelow']} madra, so attacks on them get +2 to hit and do 1.5x damage before reduction, and their Moves are slower")
+    if f.get("pushed"):
+        lines.append(f"    dodges and blocks have pushed their next turn back {f['pushed']} ticks since their last one (4 at most; after that defending costs no time)")
     for s in f["stances"]:
         nxt = f", next at t={s['nextBuildUp']}" if s.get("nextBuildUp") is not None else ""
         lines.append(f"    stance: {s['name']} (build-up {s['buildUp']}{nxt}, upkeep {s['upkeep']}/tick)")

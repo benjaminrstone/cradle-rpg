@@ -283,6 +283,7 @@ export function snapshot(game, side = state.side, error = state.error) {
     spirit: r1(f.spirit), maxSpirit: f.stats.spirit,
     madra: r1(f.madra), maxMadra: f.stats.pool,
     spent: game.isSpent(f), spentBelow: r1(game.spentBelow(f)),
+    pushed: r1(f.pushed || 0),
     speed: r1(game.speed(f)),
     nextTurn: r1(f.nextTurn),
     threshold: r1(game.threshold(f)),

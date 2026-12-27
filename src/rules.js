@@ -42,6 +42,9 @@ export const REGEN = 0.003;
 // reduction), and their Moves take this much longer.
 export const SPENT = { below: 0.1, toHit: 2, damage: 1.5, move: 1.5 };
 
+// Dodges and blocks can push a fighter's next turn back this many ticks in all before they get one.
+export const DEFEND_MAX = 4;
+
 // A dodge that makes a physical attack miss altogether costs only this share of its time.
 export const SLIP = 0.5;
 
