@@ -594,7 +594,7 @@ export class Game {
   }
 
   // What one hit does to a fighter. Pure: doesn't change anything. In order:
-  //   a spent fighter takes more (spent: whether they are, if that was settled before a block);
+  //   a spent fighter takes more;
   //   a dodge that doesn't get out of an area cuts its damage (cut: the fraction taken off);
   //   Hollow Armor halves technique and spiritual damage;
   //   damage reduction comes off: Spirit/10 for spiritual hits, otherwise Toughness (less
@@ -602,8 +602,8 @@ export class Game {
   //   what gets through is soaked by a barrier (not spiritual hits), then by a block (blockLeft:
   //   what the block has left to soak, shared by the attack's hits).
   //   Spiritual damage goes to the spirit track and counts double against thresholds.
-  hitResult(att, def, prof, { blockLeft = 0, barrierHp = null, cut = 0, spent = this.isSpent(def) } = {}) {
-    let raw = prof.damage * (1 - cut) * (spent ? R.SPENT.damage : 1);
+  hitResult(att, def, prof, { blockLeft = 0, barrierHp = null, cut = 0 } = {}) {
+    let raw = prof.damage * (1 - cut) * (this.isSpent(def) ? R.SPENT.damage : 1);
     if (prof.dtype !== 'physical' && this.stanceFlag(def, 'halvesTechniques')) raw *= 0.5;
     const spiritual = prof.dtype === 'spiritual';
     const dr = spiritual ? def.stats.spirit / 10 : Math.max(0, def.stats.toughness - prof.sharpness) + this.stanceDR(def);
@@ -1117,8 +1117,7 @@ export class Game {
     const cost = m;
     const dr = R.blockReduction(m);
     const before = def.nextTurn;
-    const spent = this.isSpent(def);
-    const payBlock = () => { this.spend(def, cost, false); this.delayTurn(def, R.TIMING.blockDelay); };
+    const payBlock = () => { this.delayTurn(def, R.TIMING.blockDelay); };
 
     if (choice === 'redirect') {
       this.spend(def, ro.redirect.cost, false);
@@ -1161,8 +1160,11 @@ export class Game {
     else if (step && step.escapes) {
       this.addLog(`${att.name}'s ${a.profile.name} misses ${def.name}.`, 'miss', att.index, { on: def.index, kind: 'miss', text: 'out of it' });
       if (a.profile.area) this.areaConstructHits(att, def, a.profile, a.hits);
-    } else if (choice !== 'redirect') this.resolveAttack(att, def, a.profile, a.hits, dodging && !step, dr, step ? ro.dodge.reduction : 0, spent);
+    } else if (choice !== 'redirect') this.resolveAttack(att, def, a.profile, a.hits, dodging && !step, dr, step ? ro.dodge.reduction : 0);
     def.defending = 0;
+    // The block is paid for once the attack is over, so emptying the pool on it can't make this
+    // same attack worse.
+    if (m > 0) this.spend(def, cost, false);
     this.advance();
   }
 
@@ -1181,8 +1183,7 @@ export class Game {
   moveTime(f) { return R.physTime(R.TIMING.move, this.speed(f)) * (this.isSpent(f) ? R.SPENT.move : 1); }
 
   // cut: the fraction a dodge takes off an area attack it couldn't get out of.
-  // spent: whether the defender was spent as the attack landed, before paying for a block.
-  resolveAttack(att, def, prof, hits, dodging, block, cut = 0, spent = this.isSpent(def)) {
+  resolveAttack(att, def, prof, hits, dodging, block, cut = 0) {
     const perHit = this.hitProfiles(prof, hits);
     let blockLeft = block;
     let landed = 0;
@@ -1205,7 +1206,7 @@ export class Game {
         this.disrupt(def, prof);
         continue;
       }
-      const res = this.hitResult(att, def, hp, { blockLeft, cut, spent });
+      const res = this.hitResult(att, def, hp, { blockLeft, cut });
       blockLeft -= res.blocked;
       const soaked = [res.absorbed ? `barrier soaks ${fmt(res.absorbed)}` : '', res.blocked ? `block soaks ${fmt(res.blocked)}` : ''].filter(Boolean);
       const soak = soaked.length ? ` (${soaked.join(', ')})` : '';
