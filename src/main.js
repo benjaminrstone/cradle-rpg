@@ -135,7 +135,7 @@ function fighterChips(f) {
   for (const w of f.windups) {
     const detail = game.describeWindup(w);
     const verb = windupVerb(w);
-    chips.push(`<span class="chip windup" data-ev="${w.eventId}" title="${w.label}${detail ? `\n${detail}` : ''}"><span class="ic">${verb === 'lands' ? '▼' : verb === 'up' ? '◆' : '☆'}</span>`
+    chips.push(`<span class="chip windup" data-ev="${w.eventId}" title="${w.label}${w.madra ? `: ${fmt(w.madra)} madra, already paid` : ''}${detail ? `\n${detail}` : ''}"><span class="ic">${verb === 'lands' ? '▼' : verb === 'up' ? '◆' : '☆'}</span>`
       + `${w.label}${w.madra && !w.label.includes(`(${w.madra})`) ? ` · ${w.madra}` : ''}${w.boost ? ` <span class="muted">+${fmt(w.boost)}</span>` : ''}`
       + `<span class="r">${verb} ${inTicks(w.end)}</span><span class="prog" style="width:${progress(w) * 100}%"></span>`
       + `${detail ? `<span class="chip-detail">${detail}</span>` : ''}</span>`);
@@ -512,7 +512,7 @@ function reactionModel() {
     ? (st.escapes ? `From its edge, you step out of it into ${segName(st.to)}: <b>it misses you</b>` : `No way out of it from here: the dodge cuts its damage by ${pct(ro.dodge.reduction)}`)
     : `+${ro.dodge.bonus} Defense on ${a.hits > 1 ? 'every hit' : 'the hit'}`;
   const blockText = !canBlock ? '' : kind === 'pulse' ? `−${ro.block.soakPerMadra} strength per madra · up to ${ro.block.maxBase}`
-    : `soaks ${ro.block.soakPerMadra} per madra${a.hits > 1 ? ', shared by the hits' : ''} · up to ${ro.block.maxBase}`;
+    : `soaks ${ro.block.soakPerMadra} per madra${a.hits > 1 ? ', shared by the hits' : ''} · up to ${ro.block.maxBase}${prof.area ? '' : ' · spent even on a miss'}`;
 
   const o = current;
   const lines = [];

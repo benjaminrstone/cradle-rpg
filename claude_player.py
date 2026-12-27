@@ -66,7 +66,7 @@ def fighter_line(f):
             where = f", {kind} over {span_text(area)}{aim}"
             if area.get("zone"):
                 where += ", a zone that stays and pulses"
-        lines.append(f"    winding up: {p['label']} ({p['madra']} madra{boost}{where}), lands t={p['lands']}")
+        lines.append(f"    winding up: {p['label']} ({p['madra']} madra already paid{boost}{where}), lands t={p['lands']}")
     for z in f.get("zones", []):
         lines.append(f"    zone: {z['name']} over {span_text(z)}, until t={z['until']}" + (f", slows {round(z['slow'] * 100)}% inside" if z.get("slow") else ""))
     if f.get("segment") is not None:
@@ -165,7 +165,7 @@ def describe(s, served_version=None):
         else:
             most = f"{b['zeroAt']} soaks everything" if b.get("zeroAt") is not None else f"even {b['maxMadra']} lets some through"
             out.append(
-                f"  block N: costs N madra and soaks {b['soakPerMadra']}N damage in all, across every hit (N up to {b['maxMadra']}; {most}), next turn +{b['delay']}"
+                f"  block N: costs N madra and soaks {b['soakPerMadra']}N damage in all, across every hit{'' if a['area'] else ', spent even if it misses'} (N up to {b['maxMadra']}; {most}), next turn +{b['delay']}"
             )
             if d.get("available") is not False:
                 out.append("  dodgeBlock N: both at once (the dodge's effect and time, plus the block; a step that gets you out saves the block)")

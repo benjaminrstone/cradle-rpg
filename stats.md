@@ -89,7 +89,7 @@ Body and Spirit steps are fractions of the stage's typical value, so they scale 
 - **Three ways to defend.** Every defense is one of three, each paid in a different currency:
   - **Take it (free):** static defenses only: damage reduction, stances, a barrier.
   - **Dodge (time):** pushes your next action 2 ticks later (a physical action, so it shrinks with Speed). Against a rolled attack it adds +2 to Defense plus the speed modifier a second time (minimum +0), on every hit. Against an area attack: from the area's edge segment you step into the next segment outside it, and the attack misses you; anywhere else (or with a wall behind you) the dodge cuts its damage by 15% for each point of that Defense bonus, up to 75%.
-  - **Block (madra):** up to your channel cap. Each madra soaks 1 damage, in all, shared by the attack's hits (so blocking several hits costs no more than one big one). Pushes your next action 1 tick later.
+  - **Block (madra):** up to your channel cap. Each madra soaks 1 damage, in all, shared by the attack's hits (so blocking several hits costs no more than one big one). You channel it before the roll, so it's spent even if the attack misses. Pushes your next action 1 tick later.
   - A defender can dodge and block the same attack, paying both. A step that gets you out of an area means the block isn't spent.
   - Some stances add their own option (the Hollow King's Mantle can redirect a technique).
 - **Order of a hit:** Hollow Armor halves technique and spiritual damage; damage reduction comes off; then a barrier soaks what gets through (not spiritual hits), then a block.
