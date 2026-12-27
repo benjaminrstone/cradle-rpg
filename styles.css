@@ -573,3 +573,4 @@ span.draw-offer { font-size: 12px; padding: 2px 9px; border: 1px solid; border-r
   .mrow { grid-template-columns: 18px auto 1fr auto; }
   .mrow .gist { grid-row: 3; grid-column: 2 / -1; text-align: left; white-space: normal; }
 }
+body { width: 390px; }
