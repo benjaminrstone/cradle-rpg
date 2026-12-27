@@ -948,6 +948,7 @@ export class Game {
       chances: a.profile.area ? null : dodging ? ro.dodge.chances : null,
       madraCost,
       delay: (dodging ? ro.dodge.delay : 0) + blockDelay,
+      slips: dodging && this.slippery(a.profile),
       interrupts: each.some((r) => r.interrupts),
       breaksStances: each.some((r) => r.breaksStances),
     };
@@ -1145,10 +1146,14 @@ export class Game {
     return { hit: total >= defense, text };
   }
 
+  // A dodge that makes a physical attack miss altogether costs no time: you were moving anyway.
+  slippery(prof) { return prof.dtype === 'physical' && !prof.area; }
+
   // cut: the fraction a dodge takes off an area attack it couldn't get out of.
   resolveAttack(att, def, prof, hits, dodging, block, cut = 0) {
     const perHit = this.hitProfiles(prof, hits);
     let blockLeft = block;
+    let landed = 0;
     for (let i = 0; i < hits; i++) {
       if (this.checkEnd()) return;
       const hp = perHit[i];
@@ -1162,6 +1167,7 @@ export class Game {
           continue;
         }
       }
+      landed++;
       if (prof.effect === 'disrupt') {
         this.addLog(`${att.name}'s ${label} hits ${def.name}. ${rollText}`, 'hit', att.index, { on: def.index, kind: 'break', text: 'sealed' });
         this.disrupt(def, prof);
@@ -1173,6 +1179,10 @@ export class Game {
       const soak = soaked.length ? ` (${soaked.join(', ')})` : '';
       this.addLog(`${att.name}'s ${label} hits ${def.name} for ${res.dmg}${res.track === 'spirit' ? ' spirit' : ''}${soak}. ${rollText}`, 'hit', att.index, this.hitFx(def, res));
       this.applyHit(def, res);
+    }
+    if (dodging && !landed && this.slippery(prof)) {
+      this.delayTurn(def, -R.physTime(R.TIMING.dodge, this.speed(def)));
+      this.addLog(`${def.name} slips it: the dodge costs no time.`, '', def.index);
     }
     if (prof.area && prof.effect !== 'disrupt') this.areaConstructHits(att, def, prof, hits);
     this.checkEnd();

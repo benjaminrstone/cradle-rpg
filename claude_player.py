@@ -158,7 +158,7 @@ def describe(s, served_version=None):
             elif st:
                 out.append(f"  dodge: no way out of it from here, so it only cuts the damage by {pct(st['reduction'])}; next turn +{d['delay']}")
             else:
-                out.append(f"  dodge: {pct(d['chance'])} to hit on every hit (+{d['bonus']} Defense), next turn +{d['delay']}")
+                out.append(f"  dodge: {pct(d['chance'])} to hit on every hit (+{d['bonus']} Defense), next turn +{d['delay']}{', or no delay at all if it misses' if d.get('slips') else ''}")
         b = r["block"]
         if b["maxMadra"] <= 0:
             out.append("  block: not possible, no madra to spend")

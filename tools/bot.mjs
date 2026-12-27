@@ -56,7 +56,7 @@ export function quickReaction(g, rnd) {
     const weight = o.track === 'spirit' ? def.stats.health / def.stats.spirit : 1;
     const fatal = o.total >= track ? 200 : 0;
     const lose = (o.interrupts ? held * 1.2 + 1 : 0) + (o.breaksStances ? raised + 2 : 0);
-    return o.chance * (o.total * weight + lose + fatal) + o.madraCost * MADRA * scarce + o.delay * TICK;
+    return o.chance * (o.total * weight + lose + fatal) + o.madraCost * MADRA * scarce + o.delay * TICK * (o.slips ? o.chance : 1);
   };
   const tries = [['take', 0]];
   if (ro.dodge.available) tries.push(['dodge', 0]);

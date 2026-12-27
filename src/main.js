@@ -508,9 +508,10 @@ function reactionModel() {
 
   // Controls: what the dodge and the block do, from the API.
   const st = ro.dodge.step;
+  const slips = kind === 'attack' && game.slippery(prof);
   const dodgeText = !canDodge ? '' : st
     ? (st.escapes ? `From its edge, you step out of it into ${segName(st.to)}: <b>it misses you</b>` : `No way out of it from here: the dodge cuts its damage by ${pct(ro.dodge.reduction)}`)
-    : `+${ro.dodge.bonus} Defense on ${a.hits > 1 ? 'every hit' : 'the hit'}`;
+    : `+${ro.dodge.bonus} Defense on ${a.hits > 1 ? 'every hit' : 'the hit'}${slips ? ` · <b>no time lost</b> if ${a.hits > 1 ? 'they all miss' : 'it misses'}` : ''}`;
   const blockText = !canBlock ? '' : kind === 'pulse' ? `−${ro.block.soakPerMadra} strength per madra · up to ${ro.block.maxBase}`
     : `soaks ${ro.block.soakPerMadra} per madra${a.hits > 1 ? ', shared by the hits' : ''} · up to ${ro.block.maxBase}${prof.area ? '' : ' · spent even on a miss'}`;
 
@@ -546,7 +547,7 @@ function reactionModel() {
   }
   const after = def.nextTurn + (o.delay || 0);
   lines.push(o.madraCost || o.delay
-    ? `Costs ${[o.madraCost ? `${fmt(o.madraCost)} madra` : '', o.delay ? `next turn ${inTicks(after)} instead of ${inTicks(def.nextTurn)}` : ''].filter(Boolean).join(' · ')}`
+    ? `Costs ${[o.madraCost ? `${fmt(o.madraCost)} madra` : '', o.delay ? `next turn ${inTicks(after)} instead of ${inTicks(def.nextTurn)}${o.slips ? ' (sooner if it misses)' : ''}` : ''].filter(Boolean).join(' · ')}`
     : 'No cost');
 
   const label = { take: kind === 'pulse' ? 'Let it come' : 'Take it', dodge: 'Dodge', block: `${kind === 'construct' ? 'Reinforce' : kind === 'pulse' ? 'Brace' : 'Block'} ${block}`, dodgeBlock: `Dodge and block ${block}` }[o.choice];
