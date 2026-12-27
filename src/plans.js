@@ -16,7 +16,7 @@ export const PLANS = {
     const prof = { ...g.attackProfile(f, 'strike'), target };
     const w = R.physTime(R.TIMING.strikeWindup, spd);
     const gate = g.rangeGate(f, prof, g.time + w, tc);
-    const lines = [`Wind-up ${fmt(w)} · next turn in ${fmt(w)}`, g.attackLines(f, prof, prof.hits, tc)];
+    const lines = [`Wind-up ${fmt(w)} · next turn in ${fmt(w)}`, g.attackLines(f, prof, prof.hits, tc, g.time + w)];
     if (gate.note) lines.push(gate.note);
     return {
       enabled: true, reason: '', warning: gate.warning, lines,
@@ -190,7 +190,7 @@ export const PLANS = {
     const lines = [`Costs ${t.fixedCost} madra · wind-up ${fmt(w)} (lands t=${fmt(g.time + w)}) · next turn in ${fmt(w)}`];
     lines.push(t.area
       ? `Breaks ${o.name}'s wind-ups, stances${t.destroysConstructs ? ' and constructs' : ''} within ${bands} · no roll`
-      : `If it hits, breaks ${o.name}'s wind-ups and stances · ${g.hitText(f, o, prof)}`);
+      : `If it hits, breaks ${o.name}'s wind-ups and stances · ${g.hitText(f, o, prof, g.time + w)}`);
     if (gate.note) lines.push(gate.note);
     return {
       enabled: enough, reason: enough ? '' : 'Not enough madra', warning: gate.warning, lines,
@@ -322,7 +322,7 @@ export const PLANS = {
       };
     }
     const gate = g.rangeGate(f, prof, g.time + w, tc);
-    const lines = [timing, g.attackLines(f, prof, tc ? 1 : g.hitsAgainst(f, o, prof), tc)];
+    const lines = [timing, g.attackLines(f, prof, tc ? 1 : g.hitsAgainst(f, o, prof), tc, g.time + w)];
     if (gate.note) lines.push(gate.note);
     return {
       enabled: true, reason: '', warning: gate.warning, lines: [...lines, ...notes],

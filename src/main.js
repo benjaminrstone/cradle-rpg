@@ -135,7 +135,7 @@ function fighterChips(f) {
   for (const w of f.windups) {
     const detail = game.describeWindup(w);
     const verb = windupVerb(w);
-    chips.push(`<span class="chip windup" data-ev="${w.eventId}" title="${w.label}${w.madra ? `: ${fmt(w.madra)} madra, already paid` : ''}${detail ? `\n${detail}` : ''}"><span class="ic">${verb === 'lands' ? '▼' : verb === 'up' ? '◆' : '☆'}</span>`
+    chips.push(`<span class="chip windup" data-ev="${w.eventId}" title="${w.label}${w.madra ? `: ${fmt(w.madra)} madra committed` : ''}${detail ? `\n${detail}` : ''}"><span class="ic">${verb === 'lands' ? '▼' : verb === 'up' ? '◆' : '☆'}</span>`
       + `${w.label}${w.madra && !w.label.includes(`(${w.madra})`) ? ` · ${w.madra}` : ''}${w.boost ? ` <span class="muted">+${fmt(w.boost)}</span>` : ''}`
       + `<span class="r">${verb} ${inTicks(w.end)}</span><span class="prog" style="width:${progress(w) * 100}%"></span>`
       + `${detail ? `<span class="chip-detail">${detail}</span>` : ''}</span>`);
