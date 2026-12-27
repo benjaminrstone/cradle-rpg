@@ -12,10 +12,12 @@
     <label class="claude-pick">Fighters
       <select id="pick0"></select> vs <select id="pick1"></select>
     </label>
-    <label class="claude-pick">Claude plays
-      <select id="claude-side"></select>
-      via <select id="claude-via"><option value="api">the API</option><option value="chat">a chat</option></select>
-    </label>
+    <span class="claude-pick">You face
+      <select id="claude-side" aria-label="Which side is played for you"></select>
+      <select id="claude-via" aria-label="Who plays it"><option value="computer">the computer</option><option value="api">Claude, via the API</option><option value="chat">Claude, via a chat</option></select>
+      <select id="computer-level" aria-label="How well the computer plays"></select>
+      <select id="computer-style" aria-label="How the computer likes to fight"></select>
+    </span>
     <span class="topbar-gap"></span>
     <button id="restart" class="ghost">Restart</button>
     <button id="open-builder" class="ghost">Builder</button>
@@ -32,7 +34,7 @@
     <section class="side">
       <div id="prompt" class="panel prompt"></div>
       <details id="claude-mind" class="panel mind" hidden>
-        <summary><span class="label">Claude's thinking</span> <span id="claude-mind-count" class="muted small"></span></summary>
+        <summary><span class="label" id="claude-mind-title">Claude's thinking</span> <span id="claude-mind-count" class="muted small"></span></summary>
         <div id="claude-mind-list"></div>
       </details>
       <section id="log" class="panel log"></section>

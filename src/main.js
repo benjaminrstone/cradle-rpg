@@ -5,7 +5,7 @@ import { allFighters } from './builds.js';
 import { openBuilder } from './builder.js';
 import { parseSeg, segName } from './arena.js';
 import { renderField, showFx } from './field.js';
-import { initClaude, claudeToAct, waitingPanel, syncClaude, claudeSide, syncFetch } from './claude.js';
+import { initClaude, claudeToAct, waitingPanel, syncClaude, claudeSide, syncFetch, byComputer, computerText, playerName } from './claude.js';
 
 let game;
 const ui = {
@@ -74,11 +74,11 @@ function saveFight() {
       gameId: game.id,
       result,
       time: game.time,
-      claude: side == null ? null : game.fighters[side].name,
+      claude: side == null || byComputer() ? null : game.fighters[side].name,
       fighters: game.fighters.map((f) => ({
         name: f.name, path: game.path(f).name, health: fmt(f.health), spirit: fmt(f.spirit), madra: fmt(f.madra),
       })),
-      log: game.log.map((l) => `t=${fmt(l.time)} ${l.text}`),
+      log: [...(byComputer() ? [`The computer played ${game.fighters[side].name} (${computerText(game)}).`] : []), ...game.log.map((l) => `t=${fmt(l.time)} ${l.text}`)],
     }),
   }, { ask: false }).catch(() => { /* server not reachable */ });
 }
@@ -245,7 +245,7 @@ function drawControl(f) {
   if (game.result) return '';
   const offering = game.drawOffers[f.index];
   if (claudeSide() === f.index) {
-    return offering ? '<span class="draw-offer on">Claude is offering a draw</span>' : '';
+    return offering ? `<span class="draw-offer on">${playerName()} is offering a draw</span>` : '';
   }
   return `<button class="ghost draw-offer${offering ? ' on' : ''}" data-draw="${f.index}">${offering ? 'Withdraw draw offer' : 'Offer draw'}</button>`;
 }
