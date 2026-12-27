@@ -14,7 +14,8 @@ const { Game } = await import('../src/engine.js');
 const { FIGHTERS, PATHS, statsFrom } = await import('../src/data.js');
 const { viewFor, applyChoice, whyIllegal, mulberry32 } = await import('../src/ai-sim.js');
 const { createBot } = await import('../src/ai-bots.js');
-await import('../src/ai-search.js').catch((e) => { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; });
+await import('../src/ai-opponent.js');
+await import('./sparring.mjs');
 
 // ---------- fighters ----------
 // Canon fighters by id, the Paths with no canon fighter, and any in a JSON file (--file): a list
@@ -39,7 +40,7 @@ export function roster(file) {
 export function fight(defs, bots, seed, { maxDecisions = 600, sims = null, ms = null, reveal = false, onDecision = null } = {}) {
   const game = new Game(defs, mulberry32(seed));
   const mind = [mulberry32(seed * 31 + 7), mulberry32(seed * 57 + 11)];
-  const side = () => ({ decisions: 0, think: 0, slowest: 0, used: {}, madraIn: {}, reactions: {}, moves: 0 });
+  const side = () => ({ decisions: 0, think: 0, slowest: 0, used: {}, madraIn: {}, reactions: {}, gap: 0, spent: 0, casts: 0, waited: 0 });
   const rec = { sides: [side(), side()], illegal: [], lead: 0, swings: 0 };
   let n = 0;
   for (; n < maxDecisions && !game.result; n++) {
@@ -63,6 +64,13 @@ export function fight(defs, bots, seed, { maxDecisions = 600, sims = null, ms = 
       const key = p.kind === 'opportunity' ? `free strike: ${c.key}` : c.key;
       s.used[key] = (s.used[key] || 0) + 1;
       if (c.amount && key !== 'wait') s.madraIn[key] = (s.madraIn[key] || 0) + c.amount;
+    }
+    s.gap += game.gap();
+    if (p.kind === 'turn') {
+      const f = game.fighters[i];
+      const t = game.tech(f, c.key);
+      if (c.key === 'wait') s.waited += c.amount;
+      else if (t && c.amount && t.kind !== 'command') { s.spent += (c.amount * (t.costMult || 1)) / f.stats.cap; s.casts++; }
     }
     if (onDecision) onDecision(game, c, i);
     applyChoice(game, c);
@@ -161,9 +169,14 @@ export function summary(jobs, recs, ids, names) {
       const pt = points(rec, seat);
       const cell = ((wins[me] ??= {})[them] ??= [0, 0]);
       cell[0] += pt; cell[1]++;
-      const b = (byBot[job.bots[seat]] ??= { pts: 0, n: 0, think: 0, decisions: 0, slowest: 0 });
+      const b = (byBot[job.bots[seat]] ??= { pts: 0, n: 0, think: 0, decisions: 0, slowest: 0, gap: 0, spent: 0, casts: 0, waited: 0, turns: 0, strikes: 0, answers: 0, take: 0, dodge: 0, block: 0, time: 0 });
       const s = rec.sides[seat];
       b.pts += pt; b.n++; b.think += s.think; b.decisions += s.decisions; b.slowest = Math.max(b.slowest, s.slowest);
+      for (const k of ['gap', 'spent', 'casts', 'waited']) b[k] += s[k];
+      b.time += rec.time;
+      b.strikes += s.used.strike || 0;
+      for (const n of Object.values(s.used)) b.turns += n;
+      for (const [key, n] of Object.entries(s.reactions)) { b.answers += n; b[key === 'take' ? 'take' : key.startsWith('dodge') ? 'dodge' : 'block'] += n; }
       for (const [key, n] of Object.entries(s.used)) {
         const u = ((use[me] ??= {})[key] ??= { n: 0, madra: 0, fights: 0, points: 0 });
         u.n += n; u.madra += s.madraIn[key] || 0; u.fights++; u.points += pt;
@@ -181,7 +194,7 @@ export function summary(jobs, recs, ids, names) {
   };
 }
 
-function print(s, { uses = true } = {}) {
+function print(s, { uses = true, habits = false } = {}) {
   const nm = (id) => s.names[id] || id;
   const bots = Object.entries(s.byBot);
   if (bots.length > 1) {
@@ -191,6 +204,12 @@ function print(s, { uses = true } = {}) {
   } else {
     const [k, b] = bots[0];
     console.log(`Both sides played by ${k}, ${(b.think / b.decisions).toFixed(1)} ms per decision (slowest ${b.slowest.toFixed(0)}).`);
+  }
+  if (habits) {
+    console.log('\nHow each one fights');
+    console.log(table([['', 'distance', 'strikes', 'waiting', 'size', 'take', 'dodge', 'block', 'ticks'], ...bots.map(([k, b]) =>
+      [k, (b.gap / b.decisions).toFixed(1), pc(b.strikes / b.turns), pc(b.waited / b.time), pc(b.spent / Math.max(1, b.casts)), pc(b.take / b.answers), pc(b.dodge / b.answers), pc(b.block / b.answers), (b.time / b.n).toFixed(0)])]));
+    console.log('(distance in segments; strikes as a share of turns; waiting as a share of the clock; size of techniques against the channel cap)');
   }
   console.log('\nWin rate of the row against the column');
   const rows = [['', ...s.ids.map((i) => nm(i).slice(0, 8)), 'all', '±']];
@@ -239,7 +258,7 @@ if (isMainThread && process.argv[1] === fileURLToPath(import.meta.url)) {
   if (missing.length) { console.log(`No fighter called ${missing.join(', ')}. There are: ${all.map((f) => f.id).join(', ')}`); process.exit(1); }
   const same = opt('bot', 'brawler');
   const league = opt('bots') && opt('bots').split(';').flatMap((x) => (x.includes('=') ? [x] : x.split(',')));
-  const pairs = league ? league.flatMap((a, i) => league.slice(i + 1).map((b) => [a, b])) : [[opt('a', same), opt('b', opt('a', same))]];
+  const pairs = league ? (opt('against') ? league.map((a) => [a, opt('against')]) : league.flatMap((a, i) => league.slice(i + 1).map((b) => [a, b]))) : [[opt('a', same), opt('b', opt('a', same))]];
   for (const spec of new Set(pairs.flat())) createBot(spec); // a typo stops here
   const seeds = Number(opt('seeds', league ? 5 : 20));
   const settings = {
@@ -250,6 +269,6 @@ if (isMainThread && process.argv[1] === fileURLToPath(import.meta.url)) {
   const recs = await runAll(jobs, settings, Number(opt('jobs', Math.max(1, availableParallelism() - 1))));
   const names = Object.fromEntries(all.map((f) => [f.id, f.name]));
   const s = summary(jobs, recs, ids, names);
-  print(s, { uses: !has('no-uses') && !league });
+  print(s, { uses: !has('no-uses') && !league, habits: has('habits') });
   if (opt('json')) { writeFileSync(opt('json'), JSON.stringify({ settings, summary: s, fights: jobs.map((j, i) => ({ ...j, ...recs[i] })) })); console.log(`\nEverything saved to ${opt('json')}.`); }
 }

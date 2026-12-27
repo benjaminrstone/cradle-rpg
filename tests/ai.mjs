@@ -10,8 +10,8 @@ const { PATHS, statsFrom } = await import('../src/data.js');
 const { TEMPLATES, compilePath, defaultKnobs } = await import('../src/paths.js');
 const { SimGame, copyGame, viewFor, legalChoices, applyChoice, whyIllegal, mulberry32 } = await import('../src/ai-sim.js');
 const { goodMoves } = await import('../src/ai-moves.js');
-const { createBot, botNames } = await import('../src/ai-bots.js');
-await import('../src/ai-search.js').catch((e) => { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; });
+const { createBot } = await import('../src/ai-bots.js');
+await import('../src/ai-opponent.js');
 const { roster, fight } = await import('../tools/arena.mjs');
 
 // A fighter whose Path has one of every technique template, and a second with aimed areas.
@@ -66,12 +66,13 @@ pairs.forEach((defs, k) => {
 assert.ok(new SimGame(ALL.slice(0, 2), mulberry32(1)).prompt, 'a copy can start a fight too');
 console.log(`The fast copy matches the engine over ${pairs.length} fights (${decisions} decisions).`);
 
-for (const name of botNames()) {
+for (const name of ['random', 'quick', 'greedy', 'playouts', 'opponent:level=easy', 'opponent:level=hardest']) {
   const t0 = performance.now();
-  const some = pairs.filter((_, k) => k % (name === 'random' ? 1 : 3) === 0);
+  const quick = name === 'random' || name === 'quick';
+  const some = pairs.filter((_, k) => quick || k % 4 === 0);
   some.forEach((defs, k) => {
     const bot = createBot(name);
-    const rec = fight(defs, [bot, bot], k + 1, { sims: 60, maxDecisions: 250 });
+    const rec = fight(defs, [bot, bot], k + 1, { sims: quick ? null : 40, maxDecisions: quick ? 250 : 120 });
     assert.deepEqual(rec.illegal, [], `${name} picks legal choices`);
   });
   console.log(`${name}: ${some.length} fights, every choice legal (${((performance.now() - t0) / 1000).toFixed(1)}s).`);

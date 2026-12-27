@@ -1,15 +1,12 @@
-// The thinking opponents. All three judge positions with ai-eval.js and differ in how they
-// look ahead:
-//   greedy  tries each choice once and takes the best-looking result
-//   search  looks a few decisions deep for both sides, averaging over the dice (expectimax),
-//           following only the more promising choices at each step
-//   tree    plays thousands of short lines, spending more of them on the choices that do well
-//           (Monte Carlo tree search)
-import { copyGame, applyChoice, outcomes } from './ai-sim.js';
+// The thinking opponents. Both judge positions with ai-eval.js:
+//   greedy    tries each choice once and takes the best-looking result
+//   playouts  plays each choice on many times with a quick player and takes the one that turns
+//             out best; the strongest we have (tools/arena.md has the comparison)
+import { copyGame, applyChoice, outcomes, mulberry32 } from './ai-sim.js';
 import { goodMoves } from './ai-moves.js';
 import { evaluate } from './ai-eval.js';
 import { quickMove } from './ai-quick.js';
-import { WEIGHTS } from './ai-weights.js';
+import { WEIGHTS, QUICK } from './ai-weights.js';
 import { registerBot } from './ai-bots.js';
 
 const now = () => performance.now();
@@ -21,7 +18,7 @@ const best = (list) => list.reduce((a, b) => (b.value > a.value ? b : a));
 // been since anything landed.
 const RESTLESS = { perTick: 0.006, growth: 0.004, max: 0.08 };
 
-function holdingBack(g, mover, c) {
+export function holdingBack(g, mover, c) {
   let ticks = 0;
   if (c.key === 'wait') ticks = mover.windups.length ? 0 : c.amount;
   else if (c.key === 'move') {
@@ -34,7 +31,7 @@ function holdingBack(g, mover, c) {
 }
 
 // Every choice at a decision with what it leads to and how that looks to `side`.
-function expand(game, side, rng, width, weights, most) {
+export function expand(game, side, rng, width, weights, most) {
   const mover = game.fighters[game.prompt.fighter];
   const turn = game.prompt.kind === 'turn';
   return goodMoves(game, width).map((c) => {
@@ -56,127 +53,58 @@ function greedy({ width = 2, weights = WEIGHTS } = {}) {
   };
 }
 
-// ---------- expectimax ----------
-// Lines run to the same moment on the clock, not the same number of decisions, so a Wait
-// can't look good by using up the look-ahead. Each decision also counts for `ply` ticks, to
-// keep flurries of reactions in bounds. `beam` is how many choices are followed at each later
-// decision; the look-ahead deepens a step at a time until the work or the time runs out.
-function search({ width = 2, beam = 4, horizon = 14, ply = 0.5, step = 1, weights = WEIGHTS, think } = {}) {
+// ---------- playouts ----------
+// Plays each choice on for `horizon` ticks, many times over, with a quick player in both seats
+// (ai-quick.js), and keeps the choice whose futures turn out best. Every choice meets the same
+// luck, so they are compared fairly, and the weaker half is dropped after each round so the
+// later rounds go to the close calls. For ai-opponent.js:
+//   lean      (choice) => an amount added to how good it looks
+//   patience  how cheap holding back is; above 1 dearer, below 1 cheaper
+//   nerve     above 0 likes futures that differ a lot, below 0 ones that don't
+export function playouts({ width = 2, horizon = 14, budget = 200, weights = WEIGHTS, quick = QUICK, lean = null, patience = 1, nerve = 0 } = {}) {
   return {
     choose(view, { rng, sims, ms }) {
-      if (think) { sims = think; ms = null; }
-      const side = view.prompt.fighter;
+      const p = view.prompt;
+      const side = p.fighter;
+      const total = sims || budget;
       const deadline = ms ? now() + ms : Infinity;
-      const limit = sims || (ms ? Infinity : 1500);
-      let nodes = 0;
-      const stop = {};
-      const look = (g, until, plies, seen) => {
-        if (g.result || g.time + plies * ply >= until) return seen;
-        const list = expand(g, side, rng, 1, weights, 2);
-        nodes += list.length;
-        if (nodes > limit || now() > deadline) throw stop;
-        const sign = g.prompt.fighter === side ? 1 : -1;
-        list.sort((a, b) => sign * (b.value - a.value));
-        let top = -Infinity;
-        for (const x of list.slice(0, beam)) {
-          let v = x.extra;
-          for (const o of x.outs) v += o.p * look(o.game, until, plies + 1, o.value);
-          if (sign * v > top) top = sign * v;
-        }
-        return sign * top;
+      const all = goodMoves(view, width).map((c) => ({
+        c, n: 0, sum: 0, squares: 0,
+        extra: (lean ? lean(c) : 0) - (p.kind === 'turn' ? patience * holdingBack(view, view.fighters[side], c) : 0),
+      }));
+      const score = (x) => {
+        if (!x.n) return 0.5 + x.extra;
+        const m = x.sum / x.n;
+        return m + x.extra + (nerve ? nerve * 0.2 * Math.sqrt(Math.max(0, x.squares / x.n - m * m)) : 0);
       };
-      let list = expand(view, side, rng, width, weights, 4);
-      nodes += list.length;
-      list.sort((a, b) => b.value - a.value);
-      let reached = 0;
-      if (list.length > 1) {
-        try {
-          for (let d = step; d <= horizon; d += step) {
-            const next = [];
-            for (const x of list) {
-              let v = x.extra;
-              for (const o of x.outs) v += o.p * look(o.game, view.time + d, 1, o.value);
-              next.push({ ...x, value: v });
-            }
-            list = next.sort((a, b) => b.value - a.value);
-            // Later steps only follow choices still in the running.
-            if (d >= 2 * step) list = list.filter((x, i) => i < beam + 2 || list[0].value - x.value < 0.02);
-            reached = d;
+      let live = all;
+      let used = 0;
+      const rounds = Math.max(1, Math.ceil(Math.log2(all.length)));
+      for (let r = 0; r < rounds && live.length > 1 && now() < deadline; r++) {
+        const each = Math.max(2, Math.floor(total / rounds / live.length));
+        for (let i = 0; i < each && now() < deadline; i++) {
+          const seed = Math.floor(rng() * 2 ** 31);
+          for (const x of live) {
+            const g = copyGame(view, mulberry32(seed));
+            const mind = mulberry32(seed ^ 0x5bd1e995);
+            const until = g.time + horizon;
+            applyChoice(g, x.c);
+            for (let k = 0; k < 80 && !g.result && g.time < until; k++) applyChoice(g, quickMove(g, mind, quick));
+            const v = evaluate(g, side, weights);
+            x.sum += v;
+            x.squares += v * v;
+            x.n++;
+            used++;
           }
-        } catch (e) { if (e !== stop) throw e; }
-      }
-      return { ...list[0].c, why: list.map((x) => ({ ...x.c, value: x.value })), depth: reached, nodes };
-    },
-  };
-}
-
-// ---------- tree search ----------
-function tree({ width = 2, explore = 0.35, weights = WEIGHTS, plies = 10, roll = 0, blend = 1, temper = 14, think } = {}) {
-  const makeNode = (g) => ({ g, kids: null, n: 0 });
-  return {
-    choose(view, { rng, sims, ms }) {
-      if (think) { sims = think; ms = null; }
-      const side = view.prompt.fighter;
-      const deadline = ms ? now() + ms : Infinity;
-      const limit = sims || (ms ? Infinity : 1500);
-      const root = makeNode(view);
-      let nodes = 0;
-      // Play a line on for `roll` ticks with the quick player and judge where it ends up.
-      const playOn = (from) => {
-        const g = copyGame(from, rng);
-        const until = g.time + roll;
-        for (let i = 0; i < 40 && !g.result && g.time < until; i++) applyChoice(g, quickMove(g, rng));
-        nodes += 5;
-        return evaluate(g, side, weights);
-      };
-      const open = (node, w) => {
-        const sign = node.g.prompt.fighter === side ? 1 : -1;
-        const list = expand(node.g, side, rng, w, weights, 2);
-        nodes += list.length;
-        const top = Math.max(...list.map((x) => sign * x.value));
-        let total = 0;
-        node.sign = sign;
-        node.kids = list.map((x) => {
-          const prior = Math.exp((sign * x.value - top) * temper);
-          total += prior;
-          return { c: x.c, outs: x.outs.map((o) => ({ p: o.p, value: o.value, node: makeNode(o.game) })), prior, n: 0, sum: 0, first: x.value, extra: x.extra };
-        });
-        for (const k of node.kids) k.prior /= total;
-        return sign * top;
-      };
-      const visit = (node, left) => {
-        node.n++;
-        nodes++;
-        if (node.g.result) return evaluate(node.g, side, weights);
-        if (!node.kids) { const v = open(node, left === plies ? width : 1); return roll ? v + blend * (playOn(node.g) - v) : v; }
-        if (left <= 0) return evaluate(node.g, side, weights);
-        let pick = null;
-        let top = -Infinity;
-        const root2 = Math.sqrt(node.n);
-        for (const k of node.kids) {
-          const q = k.n ? k.sum / k.n : k.first;
-          const u = node.sign * q + explore * k.prior * (root2 / (1 + k.n));
-          if (u > top) { top = u; pick = k; }
         }
-        let r = rng();
-        let o = pick.outs[pick.outs.length - 1];
-        for (const x of pick.outs) { r -= x.p; if (r <= 0) { o = x; break; } }
-        const v = visit(o.node, left - 1) + pick.extra;
-        pick.n++;
-        pick.sum += v;
-        return v;
-      };
-      visit(root, plies);
-      if (root.kids.length > 1) while (nodes < limit && now() < deadline) visit(root, plies);
-      const kids = root.kids.map((k) => ({ ...k.c, value: k.n ? k.sum / k.n : k.first, n: k.n }));
-      const pick = kids.reduce((a, b) => (b.n > a.n || (b.n === a.n && b.value > a.value) ? b : a));
-      return { key: pick.key, amount: pick.amount, target: pick.target, why: kids.sort((a, b) => b.n - a.n), nodes };
+        live = [...live].sort((a, b) => score(b) - score(a)).slice(0, Math.max(1, Math.ceil(live.length / 2)));
+      }
+      const why = all.map((x) => ({ ...x.c, value: score(x), n: x.n })).sort((a, b) => b.n - a.n || b.value - a.value);
+      return { key: why[0].key, amount: why[0].amount, target: why[0].target, why, nodes: used };
     },
   };
 }
 
+registerBot('quick', ({ quick = QUICK } = {}) => ({ choose: (view, { rng }) => quickMove(view, rng, quick) }));
+registerBot('playouts', playouts);
 registerBot('greedy', greedy);
-registerBot('search', search);
-registerBot('tree', tree);
-
-export { copyGame, applyChoice };

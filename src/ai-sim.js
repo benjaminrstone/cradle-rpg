@@ -207,3 +207,16 @@ export function mulberry32(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+// A view as plain data, to hand to a worker, and back.
+export function packView(view) {
+  const { rng, log, history, script, odds, ...data } = view;
+  return data;
+}
+export function unpackView(data, rng = Math.random) {
+  const g = Object.assign(Object.create(SimGame.prototype), data);
+  g.rng = rng;
+  g.log = NONE;
+  g.history = NO_HISTORY;
+  return g;
+}

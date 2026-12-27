@@ -8,6 +8,8 @@
 //   node tools/duel_table.mjs move DIR 1 block 4                 key [amount] [@target], several joined by " , ")
 //   node tools/duel_table.mjs move DIR 0 move @toward --note "closing in"
 //   node tools/duel_table.mjs log DIR                           the whole fight log
+//   node tools/duel_table.mjs new DIR lindon yerin --ai 1:hard:presser
+//                                                               the computer plays side 1 (level, then style; both optional)
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -17,6 +19,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { Game } = await import('../src/engine.js');
 const { FIGHTERS } = await import('../src/data.js');
 const { snapshot } = await import('../src/claude.js');
+const { viewFor, applyChoice, whyIllegal } = await import('../src/ai-sim.js');
+const { createBot } = await import('../src/ai-bots.js');
+await import('../src/ai-opponent.js');
 
 const [cmd, dir, ...rest] = process.argv.slice(2);
 const file = dir && join(dir, 'fight.json');
@@ -63,6 +68,20 @@ function board(game, saved, side) {
   return text.stdout.replace(/\u00b7/g, '|').replace(/[\u2212\u2013\u2014]/g, '-').replace(/\u2019/g, "'") + note;
 }
 
+// The computer's moves, if it has a side, until it's the other side's decision.
+function computerPlays(saved, game) {
+  if (!saved.ai) return;
+  const bot = createBot('opponent', { level: saved.ai.level, style: saved.ai.style });
+  while (!game.result && game.prompt.fighter === saved.ai.side) {
+    const c = bot.choose(viewFor(game, saved.ai.side), { rng: Math.random });
+    const kind = game.prompt.kind;
+    const why = whyIllegal(game, c);
+    if (why) throw new Error(`The computer chose ${JSON.stringify(c)}: ${why}`);
+    saved.moves.push({ t: game.time, side: saved.ai.side, kind, actions: [{ key: c.key, amount: c.amount, target: c.target }], weighed: (c.why || []).slice(0, 4).map((x) => `${x.key} ${x.amount || ''}${x.target ? `@${x.target}` : ''} ${x.value.toFixed(2)}`) });
+    applyChoice(game, c);
+  }
+}
+
 if (cmd === 'new') {
   const ids = rest.filter((a, i) => !a.startsWith('--') && !(rest[i - 1] || '').startsWith('--')).slice(0, 2);
   const defs = ids.map((id) => FIGHTERS.find((f) => f.id === id));
@@ -76,7 +95,10 @@ if (cmd === 'new') {
   const game = new Game(defs, rng);
   game.id = `table-${ids.join('-')}-${seed}`;
   mkdirSync(dir, { recursive: true });
-  save({ ids, seed, notes: ['', ''], errors: ['', ''], moves: [] }, game, rng);
+  const who = rest.includes('--ai') ? rest[rest.indexOf('--ai') + 1].split(':') : null;
+  const saved = { ids, seed, notes: ['', ''], errors: ['', ''], moves: [], ai: who && { side: Number(who[0]), level: who[1] || 'hard', style: who[2] || 'auto' } };
+  computerPlays(saved, game);
+  save(saved, game, rng);
   console.log(`${defs[0].name} (side 0) against ${defs[1].name} (side 1) in ${dir}. ${game.fighters[game.prompt.fighter].name} decides first.`);
 } else if (cmd === 'wait') {
   const side = Number(rest[0]);
@@ -137,6 +159,7 @@ if (cmd === 'new') {
   saved.errors[side] = stuck ? `Your move wasn't valid${entry.rejected ? `: ${entry.rejected}` : ''}.` : '';
   if (note != null && !stuck) saved.notes[side] = note;
   saved.moves.push(entry);
+  if (!stuck) computerPlays(saved, game);
   save(saved, game, rng);
   if (stuck) console.log(`Not valid${entry.rejected ? `: ${entry.rejected}` : ''}. Still your decision.`);
   else console.log(game.result ? `Done. The fight is over: ${game.result.draw ? 'a draw' : `${game.fighters[game.result.winner].name} wins`}.` : 'Done. Run wait for your next decision.');
