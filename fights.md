@@ -7,7 +7,7 @@ Every fight played at https://cradle.ben-stone.xyz, on the main game or any vers
 From a clone of this repo:
 
 ```bash
-node tools/fights.mjs list                    # the newest; --version breathe, --since 2026-12-27, --all
+node tools/fights.mjs list                    # the newest; --version breathe, --since 2026-12-27, --people, --all
 node tools/fights.mjs show ID                 # every choice, who made it, how long they took, what it did
 node tools/fights.mjs show ID --board         # and the board and options before each choice
 node tools/fights.mjs numbers ID              # actions used, ticks waited, lowest madra, for each side
@@ -32,9 +32,11 @@ for await (const step of replay(record)) console.log(step.time, step.by, step.ar
 
 `step.game` is the real engine at that point, so anything the page could show can be asked of it (`turnOptions`, `reactionOptions`, `preview`). It holds the board after the choice; for the board before it, pass `{ before: (step) => ... }`.
 
+**Playing as an agent?** Open the game once as `https://cradle.ben-stone.xyz/?agent`. That marks the browser on every version, so your fights say `agent` instead of `person`, and `list --people` leaves them out.
+
 ## What's in one
 
-- **Each choice:** which fighter, what they did, and the seconds they took. Who chose is `person`, `Claude`, or `computer (Medium, presser)`.
+- **Each choice:** which fighter, what they did, and the seconds they took. Who chose is `person`, `agent`, `Claude`, or `computer (Medium, presser)`.
 - **The board at the start and every roll,** so a replay goes exactly as the fight did. `show` ends by saying whether it matched.
 - **The version and the commit** it was played on. A replay runs that commit's rules, whatever has changed since.
 - **Unfinished fights too,** up to the last time the page sent something: every 20 choices, when a fight is left for a new one, and when the page is hidden or the phone locks.
