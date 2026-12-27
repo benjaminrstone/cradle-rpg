@@ -168,6 +168,9 @@ function worthTrying(g, x) {
     const at = g.pos(g.opponent(f));
     const covers = (w) => { const p = g.windupProfile(w); return p && p.zone && g.inArea(g.areaShape(f, p, w.end), at).inside; };
     if (g.scaledWindup(f, t, x.amount) > CLOUD_WAIT || f.windups.some(covers)) return false;
+    // Nor one that lands once the project is finished.
+    const w = project(g.opponent(f));
+    if (w && g.time + g.scaledWindup(f, t, x.amount) >= w.end + (w.project.steps - w.project.step) * w.project.ticks) return false;
     const up = g.zoneAt(f, at);
     return !up.length || up.every((z) => z.until - g.time < g.scaledWindup(f, t, x.amount));
   }
