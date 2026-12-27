@@ -36,7 +36,7 @@ Numbers are for a typical fighter in units of their own stage (see stats.md): He
 
 Everyone can strike, dodge, block, move, and wait. The rest come from a fighter's Path.
 
-- **Move:** one segment left or right, 2 × (100 / Speed)² ticks. You're there, and your next turn comes, when it finishes. Leaving a segment you share lets the opponent strike you as you go (battlefield.md).
+- **Move:** one segment left or right, 1.5 × (100 / Speed)² ticks. You're there, and your next turn comes, when it finishes. Leaving a segment you share lets the opponent strike you as you go (battlefield.md).
 - **Wait:** pass for as many ticks as you choose.
 
 | Template | Type | Role | Madra | Wind-up | Damage | Notes |
@@ -46,7 +46,7 @@ Everyone can strike, dodge, block, move, and wait. The rest come from a fighter'
 | Striker technique | Striker | Press to Build, by madra | Any, up to channel cap | ÷ 4: 6 madra → 1, 10 → 2, 15 → 3.75 | 6 madra → 8, 10 → 15, 15 → 26 | Any range; best at Mid |
 | Guard stance | Enforcer | Guard | 4 to raise | 1 | | +6 damage reduction. Upkeep 1 madra per 2 ticks. 4-tick delay before it can be raised again |
 | Swift stance | Enforcer | Movement | 4 to raise | 1 | | +25% Speed. Upkeep 1 madra per 2 ticks |
-| Block | Anyone, reaction | Guard | Any, up to channel cap | Instant | | Soaks 1 damage per madra, in all, shared by the attack's hits, after damage reduction. Pushes your next action 1 tick later |
+| Block | Anyone, reaction | Guard | Any, up to channel cap | Instant | | Soaks 1 damage per madra, in all, shared by the attack's hits, after damage reduction. The madra is spent whether or not the attack hits. Pushes your next action 1 tick later |
 | Forged star | Forger | Build | Any, up to channel cap | ÷ 3 | Madra × ⅔ per attack, every 5 ticks: 15 madra → 10 | HP = madra |
 | Aura field | Ruler | Build | Any, up to twice channel cap | ÷ 2 | 5 pulses of madra × 0.6, one every 4 ticks: 20 madra → 12 | No roll. Avoided by leaving the zone. Can trade the damage for a field effect of similar value that scales the same way, like −25% enemy Speed at 20 madra |
 

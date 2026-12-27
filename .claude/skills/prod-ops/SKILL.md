@@ -11,7 +11,8 @@ description: Check, roll back, or debug the hosted Cradle Duel site (cradle.ben-
 | pm2 name | `cradle` (python3 `serve.py 3010`) |
 | port | 3010, behind nginx (`/etc/nginx/sites-enabled/cradle`, certbot TLS) |
 | release | `/srv/cradle/current/` (previous release in `/srv/cradle/previous/`) |
-| data | `/srv/cradle/data/`: `.duel/` (Claude sync), `fights/` (saved fights), `sync.key`, `anthropic.key` (Claude API) |
+| versions | `/srv/cradle/versions/<name>/`, served at `/v/<name>/` and listed at `/versions` |
+| data | `/srv/cradle/data/`: `.duel/` (Claude sync), `fights/` (saved fights), `versions/<name>/` (the same two for each version), `sync.key`, `anthropic.key` (Claude API) |
 
 - SSH alias `sl` reaches the box. Use the Bash tool for ssh.
 - **Read-only checks: run freely.** Anything that changes the box (sudo, nginx, files outside a deploy): give Ben a paste block.
@@ -19,7 +20,9 @@ description: Check, roll back, or debug the hosted Cradle Duel site (cradle.ben-
 
 ## Deploys
 
-A push to `main` touching the app (`index.html`, `styles.css`, `src/**`, `serve.py`, `claude_player.py`, the design docs Claude reads, `ecosystem.config.cjs`, the workflow) runs `.github/workflows/deploy.yml`: it checks every module parses, ships a tarball, swaps it in as `current/`, reloads pm2 and polls `127.0.0.1:3010`. A failed health check restores `previous/`. Pushes touching only other files don't deploy. Re-run by hand: `gh workflow run deploy.yml`; check with `gh run list --workflow=deploy.yml --limit 3`.
+A push to `main` touching the app (`index.html`, `styles.css`, `src/**`, `serve.py`, `versions.py`, `version-chip.js`, `claude_player.py`, the design docs Claude reads, `ecosystem.config.cjs`, the workflow) runs `.github/workflows/deploy.yml`: it checks every module would load, ships a tarball, swaps it in as `current/`, reloads pm2 and polls `127.0.0.1:3010`. A failed health check restores `previous/`. Pushes touching only other files don't deploy. Re-run by hand: `gh workflow run deploy.yml`; check with `gh run list --workflow=deploy.yml --limit 3`.
+
+A push to a branch named `v/<name>` publishes that version and nothing else (`version.yml`, which always uses `main`'s `publish-version.yml` and `deploy/`). It never restarts pm2, and a version that doesn't answer is replaced by its previous copy. Deleting the branch, or `"retired": true` in its `version.json`, takes it down. See `versions.md`.
 
 Secrets on the repo: `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY` (the same values as shattered-lands').
 

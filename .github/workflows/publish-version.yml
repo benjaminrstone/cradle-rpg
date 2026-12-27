@@ -1,0 +1,76 @@
+name: Publish version
+
+# Called by version.yml, always as it is on main. The branch's files are checked and packed but
+# never run here or on the server, and only that version's folder changes.
+on:
+  workflow_call:
+    inputs:
+      branch: { type: string, required: true }
+      deleted: { type: boolean, required: true }
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ inputs.branch }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: main, path: trusted, persist-credentials: false }
+
+      # The newest commit on the branch, so a run that waited its turn never puts back older code.
+      - uses: actions/checkout@v7
+        if: ${{ !inputs.deleted }}
+        with: { ref: "${{ inputs.branch }}", path: version, persist-credentials: false }
+
+      - name: Check and pack
+        id: pack
+        env:
+          BRANCH: ${{ inputs.branch }}
+          DELETED: ${{ inputs.deleted }}
+        run: |
+          mkdir upload
+          cp trusted/deploy/publish_version.sh upload/
+          folder=version
+          if [ "$DELETED" = true ]; then folder=-; fi
+          commit=$(git -C version rev-parse HEAD 2>/dev/null || true)
+          python3 -I trusted/deploy/pack_version.py "$BRANCH" "$folder" upload --main trusted \
+            --commit "$commit" --updated "$(date -u +%FT%TZ)" > packed
+          cat packed | tee -a "$GITHUB_OUTPUT"
+
+      - name: Check the scripts would load
+        if: steps.pack.outputs.action == 'publish'
+        run: node --no-warnings --experimental-vm-modules trusted/deploy/check_app.mjs version
+
+      - name: Upload to server
+        uses: appleboy/scp-action@v1
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          source: upload/*
+          strip_components: 1
+          target: /tmp/cradle-version-${{ steps.pack.outputs.name }}/
+
+      - name: Put it in place
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            set -e
+            UP=/tmp/cradle-version-${{ steps.pack.outputs.name }}
+            bash "$UP/publish_version.sh" ${{ steps.pack.outputs.action }} ${{ steps.pack.outputs.name }} "$UP/version.tar.gz"
+            rm -rf "$UP"
+
+      - name: Open it from outside
+        if: steps.pack.outputs.action == 'publish'
+        run: |
+          url="https://cradle.ben-stone.xyz/v/${{ steps.pack.outputs.name }}/"
+          curl -fsS --retry 3 "$url" | grep -q 'data-name="${{ steps.pack.outputs.name }}"'
+          echo "Playable at $url" | tee -a "$GITHUB_STEP_SUMMARY"

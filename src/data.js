@@ -110,7 +110,7 @@ export const PATHS = {
       },
       {
         id: 'dropStars', name: 'Crown of the Hollow King', label: 'Drop stars', card: 'crown', kind: 'command', type: 'Forger',
-        desc: 'Drop any number of your forged stars, biggest first. A quick action: they land 0.5 ticks later and your next turn comes then. Stars dropped together are one attack with a hit per star, so the defender reacts once and blocks them all at the multi-hit rate. Each hit is a rolled spiritual attack doing 2 × the star’s madra, +1 to hit, at any range.',
+        desc: 'Drop any number of your forged stars, biggest first. A quick action: they land 0.5 ticks later and your next turn comes then. Stars dropped together are one attack with a hit per star, so the defender reacts once, and one block soaks across all of them. Each hit is a rolled spiritual attack doing 2 × the star’s madra, +1 to hit, at any range.',
       },
       {
         id: 'hollowMantle', cost: 1, name: "Hollow King's Mantle", kind: 'stance', type: 'Striker stance',

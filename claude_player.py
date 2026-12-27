@@ -66,7 +66,7 @@ def fighter_line(f):
             where = f", {kind} over {span_text(area)}{aim}"
             if area.get("zone"):
                 where += ", a zone that stays and pulses"
-        lines.append(f"    winding up: {p['label']} ({p['madra']} madra{boost}{where}), lands t={p['lands']}")
+        lines.append(f"    winding up: {p['label']} ({p['madra']} madra already paid{boost}{where}), lands t={p['lands']}")
     for z in f.get("zones", []):
         lines.append(f"    zone: {z['name']} over {span_text(z)}, until t={z['until']}" + (f", slows {round(z['slow'] * 100)}% inside" if z.get("slow") else ""))
     if f.get("segment") is not None:
@@ -165,7 +165,7 @@ def describe(s, served_version=None):
         else:
             most = f"{b['zeroAt']} soaks everything" if b.get("zeroAt") is not None else f"even {b['maxMadra']} lets some through"
             out.append(
-                f"  block N: costs N madra and soaks {b['soakPerMadra']}N damage in all, across every hit (N up to {b['maxMadra']}; {most}), next turn +{b['delay']}"
+                f"  block N: costs N madra and soaks {b['soakPerMadra']}N damage in all, across every hit{'' if a['area'] else ', spent even if it misses'} (N up to {b['maxMadra']}; {most}), next turn +{b['delay']}"
             )
             if d.get("available") is not False:
                 out.append("  dodgeBlock N: both at once (the dodge's effect and time, plus the block; a step that gets you out saves the block)")
@@ -233,10 +233,10 @@ MOVE_TOOL = {
 }
 
 
-def system_blocks():
+def system_blocks(folder=ROOT):
     docs = []
     for name in DOCS:
-        path = ROOT / name
+        path = folder / name
         if path.exists():
             docs.append(f"<doc name=\"{name}\">\n{path.read_text(encoding='utf-8')}\n</doc>")
     return [
@@ -263,7 +263,8 @@ def cost_of(model, usage):
 
 
 class AutoPlayer:
-    def __init__(self, data_dir, write_move):
+    def __init__(self, data_dir, write_move, docs=ROOT):
+        self.docs = docs  # the folder whose design docs Claude reads
         self.data_dir = Path(data_dir)
         self.write_move = write_move
         self.lock = threading.Lock()
@@ -401,7 +402,7 @@ class AutoPlayer:
             response = self.client.beta.messages.create(
                 model=model,
                 max_tokens=16000,
-                system=system_blocks(),
+                system=system_blocks(self.docs),
                 tools=[MOVE_TOOL],
                 messages=messages,
                 output_config={"effort": self.effort()},
