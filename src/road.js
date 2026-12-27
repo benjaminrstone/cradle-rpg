@@ -2,7 +2,7 @@
 // advancement, and the fight opens and closes with a few words. The rules it needs are in
 // engine.js (openWith), the setup is in road-fights.js, and Kral's thinking is in road-ai.js.
 import { Game, fmt } from './engine.js';
-import { roadFight, roadEnds } from './road-fights.js';
+import { roadFight, roadEnds, ROAD } from './road-fights.js';
 import { applyChoice } from './ai-sim.js';
 import { think } from './road-ai.js';
 
@@ -18,13 +18,14 @@ function load() {
 export const roadDefs = () => roadFight(state.kind);
 
 export function newRoadFight() {
-  const g = new Game(roadDefs());
+  const g = new Game(roadDefs(), Math.random, ROAD);
   g.road = state.kind;
   state.intro = true;
   return g;
 }
 
-export const sameRoadFight = (saved) => saved.road === state.kind;
+export const sameRoadFight = (saved) => saved.road === state.kind && saved.arena && saved.arena.name === ROAD.name;
+export { ROAD };
 export const resumed = (g) => { state.intro = g.decision <= 1; };
 
 export function initRoad(get, rerender, restart) {
@@ -80,7 +81,7 @@ export function roadPanel(g) {
         <li>It builds by itself while you act.</li>
         <li>One hit of <b>${fmt(g.threshold(g.fighters[0]))} or more</b> breaks the step you're on. Finished steps are safe.</li>
         <li>After a break you can <b>resume</b>, for ${p.madra} madra and that step again.</li>
-        <li>Finish it and you're a Highgold in the middle of the fight. Kral runs once he's at half health or nearly out of madra.</li>
+        <li>Finish it and you're a Highgold in the middle of the fight. After that Kral runs, once you've hurt him and he's at half health or nearly out of madra. Until then he fights to the end.</li>
         <li>You can't dodge or block Kral's gas. A big cloud breaks the step, so be out of it when it pulses.</li>
       </ul>
       <button class="primary" data-road-begin>Begin</button>`;
@@ -116,7 +117,7 @@ export function renderRoadBar(g) {
   if (el.hidden) return;
   if (me.grew) {
     el.className = 'panel road-bar done';
-    el.innerHTML = `<b>Highgold</b><span>Body and Spirit ×1.5 (placeholder). Kral runs at half his health, or nearly out of madra.</span>`;
+    el.innerHTML = `<b>Highgold</b><span>Body and Spirit ×1.5 (placeholder). Hurt Kral: he runs at half health, or nearly out of madra.</span>`;
     return;
   }
   const pips = Array.from({ length: p.steps }, (_, i) => {

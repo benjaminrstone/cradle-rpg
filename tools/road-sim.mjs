@@ -6,11 +6,14 @@ import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Game } from '../src/engine.js';
 import { think } from '../src/road-ai.js';
-import { roadFight, roadEnds, KRAL, LINDON } from '../src/road-fights.js';
+import { roadFight, roadEnds, KRAL, LINDON, ROAD } from '../src/road-fights.js';
 import { applyChoice, mulberry32 } from '../src/ai-sim.js';
 
-// The laziest way to protect it: walk to the wall behind you, then wait and block just enough.
-function wallSitter(g) {
+// Lazy ways to play it, to check none of them solves it. 1: walk to the wall behind you, then
+// wait and block just enough. 2: the same, but run past him to the far wall. 3: raise Burning
+// Cloak, then only close in and strike.
+function wallSitter(g, how = 1) {
+  if (how === 3) return masher(g);
   const p = g.prompt, f = g.fighters[0];
   if (p.kind === 'opportunity') return { key: 'strike' };
   if (p.kind === 'reaction') {
@@ -21,19 +24,30 @@ function wallSitter(g) {
   }
   if (f.grew) return think(g, 0, Math.random, { budget: 60 }).choice;
   if (f.paused && f.madra >= f.paused.madra) return { key: 'resume' };
+  if (how === 4) return { key: 'wait', amount: 1 }; // 4: stand still
+  if (how === 5 && g.time < 1) return { key: 'move', target: 'left' }; // 5: one step left, then the far wall
+  if (how === 2 || how === 5) return f.seg < g.arena.segments - 1 ? { key: 'move', target: 'right' } : { key: 'wait', amount: 1 };
   return f.seg > 0 ? { key: 'move', target: 'left' } : { key: 'wait', amount: 1 };
+}
+function masher(g) {
+  const p = g.prompt, f = g.fighters[0], o = g.fighters[1];
+  if (p.kind === 'opportunity') return { key: 'strike' };
+  if (p.kind === 'reaction') return wallSitter(g, 1);
+  if (!f.stances.burningCloak && f.madra >= 25 && !f.windups.some((w) => w.id === 'burningCloak') && g.plan(f, 'burningCloak', 0, '').enabled) return { key: 'burningCloak' };
+  if (f.paused && f.madra >= f.paused.madra) return { key: 'resume' };
+  return Math.abs(f.seg - o.seg) > 1 ? { key: 'move', target: 'toward' } : { key: 'strike' };
 }
 
 export function play(o, seed) {
   const adv = { ticks: o.ticks, ...(o.fee ? { madra: o.fee } : {}), ...(o.tied != null ? { madra: o.tied } : {}), ...(o.grow ? { grow: Object.fromEntries(['health', 'toughness', 'speed', 'pool', 'cap', 'spirit'].map((k) => [k, o.grow])) } : {}) };
-  const g = new Game(roadFight(o.kind, { madra: o.madra, health: o.health, advance: adv, kral: { madra: o.kmadra, health: o.khealth, seg: o.kseg } }), mulberry32(seed));
+  const g = new Game(roadFight(o.kind, { madra: o.madra, health: o.health, advance: adv, kral: { madra: o.kmadra, health: o.khealth, seg: o.kseg } }), mulberry32(seed), o.place ? { ...ROAD, ...JSON.parse(o.place) } : ROAD);
   const rnd = mulberry32(seed * 7 + 3);
   const L = g.fighters[0];
   const used = [{}, {}]; let breaks = 0, resumes = 0, broke = null, n = 0, moved = 0, at = null;
   while (!g.result && g.time < 200 && n < 500) {
     const side = g.prompt.fighter;
     const had = L.windups.some((w) => w.project);
-    const choice = side === 0 && o.wall ? wallSitter(g) : think(g, side, rnd, { budget: side === 0 ? o.mybudget : o.budget, weight: side === 0 ? o.mine : o.his, blind: !!(side === 0 ? o.blind : o.kblind) }).choice;
+    const choice = side === 0 && o.wall ? wallSitter(g, o.wall) : think(g, side, rnd, { budget: side === 0 ? o.mybudget : o.budget, weight: side === 0 ? o.mine : o.his, blind: !!(side === 0 ? o.blind : o.kblind) }).choice;
     const k = g.prompt.kind === 'reaction' ? `r:${choice.key}` : choice.key;
     if (had) used[side][k] = (used[side][k] || 0) + 1;
     const last = g.log.length;
@@ -51,7 +65,8 @@ else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const a = process.argv.slice(2);
   const num = (k, d) => { const i = a.indexOf(`--${k}`); return i >= 0 ? Number(a[i + 1]) : d; };
   const i = a.indexOf('--kind');
-  const o = { kind: i >= 0 ? a[i + 1] : 'advance', madra: num('madra', LINDON.madra), health: num('health', LINDON.health), kmadra: num('kmadra', KRAL.madra), khealth: num('khealth', KRAL.health), kseg: num('kseg', KRAL.seg), wall: num('wall', 0), fee: num('fee', 0), blind: num('blind', 0), kblind: num('kblind', 0), ticks: num('ticks', 5), tied: num('tied', null), grow: num('grow', 0), mine: num('mine', 1), his: num('his', 1), budget: num('budget', 200), mybudget: num('mybudget', 200), log: a.includes('--log') };
+  const j = a.indexOf('--place');
+  const o = { place: j >= 0 ? a[j + 1] : '', kind: i >= 0 ? a[i + 1] : 'advance', madra: num('madra', LINDON.madra), health: num('health', LINDON.health), kmadra: num('kmadra', KRAL.madra), khealth: num('khealth', KRAL.health), kseg: num('kseg', KRAL.seg), wall: num('wall', 0), fee: num('fee', 0), blind: num('blind', 0), kblind: num('kblind', 0), ticks: num('ticks', 5), tied: num('tied', null), grow: num('grow', 0), mine: num('mine', 1), his: num('his', 1), budget: num('budget', 200), mybudget: num('mybudget', 200), log: a.includes('--log') };
   const N = num('n', 60), W = Math.min(num('jobs', availableParallelism()), N), from = num('from', 1);
   const res = [];
   await Promise.all(Array.from({ length: W }, (_, w) => new Promise((ok, bad) => {

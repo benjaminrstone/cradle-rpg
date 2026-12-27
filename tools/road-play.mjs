@@ -5,7 +5,7 @@
 //   node tools/road-play.mjs try FILE KEY [AMOUNT] [TARGET]    what the page would preview, without doing it
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Game, fmt, pct } from '../src/engine.js';
-import { roadFight, roadEnds } from '../src/road-fights.js';
+import { roadFight, roadEnds, ROAD } from '../src/road-fights.js';
 import { applyChoice, whyIllegal, mulberry32 } from '../src/ai-sim.js';
 import { think } from '../src/road-ai.js';
 
@@ -18,12 +18,12 @@ function setRng() { meta.rnd = mulberry32(meta.seed); for (let i = 0; i < meta.r
 if (cmd === 'new') {
   meta = { kind: flag('kind', 'advance'), seed: Number(flag('seed', 1)), rolls: 0, shown: 0 };
   setRng();
-  g = new Game(roadFight(meta.kind), rng);
+  g = new Game(roadFight(meta.kind), rng, ROAD);
 } else {
   const s = JSON.parse(readFileSync(file, 'utf8'));
   meta = s.meta;
   setRng();
-  g = Game.restore(s.game, roadFight(meta.kind), rng);
+  g = Game.restore(s.game, roadFight(meta.kind), rng, ROAD);
 }
 const mine = { key, amount: Number(amount), target };
 if (cmd === 'do') {
@@ -33,7 +33,7 @@ if (cmd === 'do') {
 }
 if (cmd === 'try') {
   if (whyIllegal(g, mine)) { console.log(`Can't: ${whyIllegal(g, mine)}`); process.exit(1); }
-  if (g.prompt.kind === 'reaction') { const r = g.reactionOutcome(key, Number(amount)); console.log(`${pct(r.chance)} to be hit for ${r.perHitText || r.total}; costs ${fmt(r.madraCost)} madra and ${fmt(r.delay)} ticks${r.interrupts ? '; BREAKS your wind-ups' : ''}`); }
+  if (g.prompt.kind === 'reaction') { const r = g.reactionOutcome(key, Number(amount)); console.log(`${pct(r.chance)} to be hit for ${r.perHitText || r.total}; costs ${fmt(r.madraCost)} madra and ${fmt(r.delay)} ticks${r.interrupts ? '; a hit breaks what you have building' : ''}`); }
   else { const p = g.preview(g.current(), key, Number(amount), target); console.log([...p.lines, p.reason, p.warning].filter(Boolean).join('\n')); }
   process.exit(0);
 }
@@ -53,7 +53,7 @@ if (g.result) console.log(`OVER: ${g.result.draw ? 'draw' : `${g.fighters[g.resu
 else if (g.prompt.kind === 'reaction') {
   const a = g.prompt.attack; const ro = g.reactionOptions();
   console.log(`REACT to ${a.profile.name}${a.profile.madra ? ` (${a.profile.madra} madra)` : ''}. Choices: take | dodge | block N (up to ${ro.block.maxBase}) | dodgeBlock N${ro.redirect.available ? ' | redirect' : ''}`);
-  for (const c of ['take', 'dodge']) { const r = g.reactionOutcome(c, 0); console.log(`   ${c}: ${pct(r.chance)} to be hit for ${r.perHitText || r.total}, costs ${fmt(r.delay)} ticks${r.interrupts ? ', BREAKS your wind-ups' : ''}`); }
+  for (const c of ['take', 'dodge']) { const r = g.reactionOutcome(c, 0); console.log(`   ${c}: ${pct(r.chance)} to be hit for ${r.perHitText || r.total}, costs ${fmt(r.delay)} ticks${r.interrupts ? ', a hit breaks what you have building' : ''}`); }
   if (g.reactionOutcome('take', 0).interrupts) for (let m = 1; m <= ro.block.maxBase; m++) if (!g.reactionOutcome('block', m).interrupts) { console.log(`   block ${m} is the least that keeps your wind-ups (1 tick; paid even if it misses)`); break; }
 } else if (g.prompt.kind === 'opportunity') console.log('Kral is leaving your segment. Choices: strike | let');
 else {

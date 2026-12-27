@@ -9,6 +9,7 @@ import * as A from './arena.js';
 import * as R from './rules.js';
 import { copyGame, viewFor, applyChoice, mulberry32 } from './ai-sim.js';
 import { goodMoves } from './ai-moves.js';
+import { roadEnds } from './road-fights.js';
 
 const TICK = 3.5;   // what a tick is worth, in health
 const MADRA = 0.7;  // and a point of madra
@@ -114,6 +115,12 @@ function step(g, rnd, weights) {
   else if (k === 'opportunity') g.opportunity(rnd() < 0.7 ? 'strike' : 'let');
 }
 
+// STOCK: what madra in hand is worth beside health. BEHIND: what each tick until your next turn
+// costs. Blocking everything looks free without it, until you notice you never act.
+const STOCK = 0.6;
+const BEHIND = 0.03;
+const AFAR = 0.05; // and each segment past the first, to someone who has a project to break
+
 // How a position looks for a fighter, 0 to 1.
 function outlook(g, side, weight) {
   if (g.result) return g.result.draw ? 0.45 : g.result.winner === side ? 1 : 0;
@@ -121,19 +128,41 @@ function outlook(g, side, weight) {
     const life = Math.min(f.health / 100, f.spirit / 50);
     const stock = f.madra + f.constructs.reduce((s, x) => s + (x.kind === 'barrier' ? x.hp / 2 : x.madra || 0), 0)
       + f.windups.reduce((s, w) => s + (w.project ? 0 : w.madra), 0);
-    return Math.max(0.01, 0.8 * life + 0.2 * (f.health / 100) + (0.4 * stock) / 100) * projectWorth(g, f, weight);
+    return Math.max(0.01, 0.8 * life + 0.2 * (f.health / 100) + (STOCK * stock) / 100 - BEHIND * Math.min(4, Math.max(0, f.nextTurn - g.time))) * projectWorth(g, f, weight);
   };
-  const a = worth(g.fighters[side]) ** 2;
-  const b = worth(g.fighters[1 - side]) ** 2;
+  // Someone after a project has to stay near enough to threaten it.
+  const near = (f, o) => (project(o) || o.paused ? 1 - AFAR * Math.max(0, A.dist(f.seg, g.pos(o)) - 1) : 1);
+  const [me, foe] = [g.fighters[side], g.fighters[1 - side]];
+  const a = (worth(me) * near(me, foe)) ** 2;
+  const b = (worth(foe) * near(foe, me)) ** 2;
   return 0.04 + (0.92 * a) / (a + b); // never as good as having won
 }
 
-// Leaves out shots that can't do anything: hardly any chance to hit where they'd be when it
+// Leaves out what isn't worth thinking about, such as shots that can't do anything: hardly any chance to hit where they'd be when it
 // lands, or no damage left after reduction.
+// Clouds too: no second one where the first still catches them, and none that takes
+// more than CLOUD_WAIT ticks lands on nobody.
+const CLOUD_WAIT = 10;
 function worthTrying(g, x) {
+  if (g.prompt.kind === 'reaction') {
+    // Every dodge and block puts off your next turn, so answering each plain strike means never
+    // acting again. Answer one, then act.
+    const d = g.fighters[g.prompt.fighter];
+    const prof = g.prompt.attack.profile;
+    return x.key === 'take' || prof.madra || prof.dtype !== 'physical' || d.nextTurn - g.time < 1;
+  }
   if (g.prompt.kind !== 'turn') return true;
   const f = g.current();
+  // With a project building across from him, time is on its owner's side: no long waits.
+  if (x.key === 'wait' && x.amount > 1 && project(g.opponent(f))) return false;
   const t = g.tech(f, x.key);
+  if (t && t.zone) {
+    const at = g.pos(g.opponent(f));
+    const covers = (w) => { const p = g.windupProfile(w); return p && p.zone && g.inArea(g.areaShape(f, p, w.end), at).inside; };
+    if (g.scaledWindup(f, t, x.amount) > CLOUD_WAIT || f.windups.some(covers)) return false;
+    const up = g.zoneAt(f, at);
+    return !up.length || up.every((z) => z.until - g.time < g.scaledWindup(f, t, x.amount));
+  }
   if (!t || t.kind !== 'attack' || t.area || x.target) return true;
   const o = g.opponent(f);
   const prof = g.attackProfile(f, x.key, x.amount);
@@ -170,7 +199,7 @@ export function think(game, side, rnd = Math.random, { budget = 240, horizon = 1
         const rr = mulberry32(s ^ 0x5bd1e995);
         const end = g.time + horizon;
         applyChoice(g, m.x);
-        for (let i = 0; i < 80 && !g.result && g.time < end; i++) step(g, rr, weights);
+        for (let i = 0; i < 80 && !roadEnds(g) && !g.result && g.time < end; i++) step(g, rr, weights);
         m.sum += outlook(g, side, weight);
         m.n++;
       }

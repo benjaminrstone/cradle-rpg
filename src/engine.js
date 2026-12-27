@@ -11,10 +11,10 @@ const SAVE = 3;
 const { STAR, CONSTRUCT_DEFENSE } = R;
 
 export class Game {
-  constructor(defs, rng = Math.random) {
+  constructor(defs, rng = Math.random, place = A.ARENA) { // place: another strip to fight on
     this.rng = rng;
     this.time = 0;
-    this.arena = A.ARENA;
+    this.arena = place;
     this.events = [];
     this.log = [];
     this.nextId = 1;
@@ -103,10 +103,10 @@ export class Game {
   // traits, weapon) come from the current data, so rule and number changes apply from here on;
   // health, madra, stances, wind-ups and the queue carry over.
   // A save from other rules throws, and the app starts a new fight instead.
-  static restore(state, defs, rng = Math.random) {
+  static restore(state, defs, rng = Math.random, place = A.ARENA) {
     if (state.save !== SAVE) throw new Error('This fight was saved under other rules.');
     const g = Object.create(Game.prototype);
-    Object.assign(g, state, { rng, arena: A.ARENA });
+    Object.assign(g, state, { rng, arena: place });
     g.fighters = state.fighters.map((f) => {
       const def = defs.find((d) => d.id === f.id);
       const out = def ? { ...f, ...def, stats: { ...def.stats } } : f;

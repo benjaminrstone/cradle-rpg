@@ -556,7 +556,7 @@ span.draw-offer { font-size: 12px; padding: 2px 9px; border: 1px solid; border-r
 
 /* ---------- the road's first fight ---------- */
 .road-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 8px 12px; border-left: 3px solid var(--warn); }
-.road-bar[hidden] { display: none; }
+.road-bar[hidden], .claude-pick[hidden], #open-builder[hidden] { display: none; }
 .road-bar b { color: var(--warn); }
 .road-bar span { color: var(--muted); }
 .road-bar.off { border-left-color: var(--health); }

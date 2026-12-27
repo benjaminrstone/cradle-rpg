@@ -5,7 +5,7 @@ import { openBuilder } from './builder.js';
 import { parseSeg, segName } from './arena.js';
 import { renderField, showFx } from './field.js';
 import { initClaude, syncClaude, claudeSide, syncFetch } from './claude.js';
-import { initRoad, newRoadFight, roadDefs, sameRoadFight, resumed, kralToAct, syncRoad, roadPanel, roadOver, renderRoadBar } from './road.js';
+import { initRoad, newRoadFight, ROAD, roadDefs, sameRoadFight, resumed, kralToAct, syncRoad, roadPanel, roadOver, renderRoadBar } from './road.js';
 
 let game;
 const ui = {
@@ -953,7 +953,7 @@ function resumeOrStart() {
     const saved = JSON.parse(localStorage.getItem(FIGHT_KEY) || 'null');
     const all = roadDefs();
     if (saved && saved.fighters && sameRoadFight(saved)) {
-      game = Game.restore(saved, all);
+      game = Game.restore(saved, all, Math.random, ROAD);
       resumed(game);
       resetView();
       return;
