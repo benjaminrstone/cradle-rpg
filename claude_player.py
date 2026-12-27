@@ -233,10 +233,10 @@ MOVE_TOOL = {
 }
 
 
-def system_blocks():
+def system_blocks(folder=ROOT):
     docs = []
     for name in DOCS:
-        path = ROOT / name
+        path = folder / name
         if path.exists():
             docs.append(f"<doc name=\"{name}\">\n{path.read_text(encoding='utf-8')}\n</doc>")
     return [
@@ -263,7 +263,8 @@ def cost_of(model, usage):
 
 
 class AutoPlayer:
-    def __init__(self, data_dir, write_move):
+    def __init__(self, data_dir, write_move, docs=ROOT):
+        self.docs = docs  # the folder whose design docs Claude reads
         self.data_dir = Path(data_dir)
         self.write_move = write_move
         self.lock = threading.Lock()
@@ -401,7 +402,7 @@ class AutoPlayer:
             response = self.client.beta.messages.create(
                 model=model,
                 max_tokens=16000,
-                system=system_blocks(),
+                system=system_blocks(self.docs),
                 tools=[MOVE_TOOL],
                 messages=messages,
                 output_config={"effort": self.effort()},
