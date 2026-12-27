@@ -430,7 +430,7 @@ export function snapshot(game, side = state.side, error = state.error) {
         available: ro.dodge.available, chance: r3(ro.dodge.chance), bonus: ro.dodge.bonus, delay: r1(ro.dodge.delay),
         step: ro.dodge.step && { escapes: ro.dodge.step.escapes, to: ro.dodge.step.to == null ? null : seg(ro.dodge.step.to), reduction: r3(ro.dodge.reduction) },
       },
-      block: { maxMadra: ro.block.maxBase, soakPerMadra: ro.block.soakPerMadra, zeroAt: ro.block.zeroAt, delay: ro.block.delay },
+      block: { maxMadra: ro.block.maxBase, soakPerMadra: ro.block.soakPerMadra, zeroAt: ro.block.zeroAt, delay: r1(ro.block.delay) },
       redirect: ro.redirect,
       effect: a.profile.effect || null,
       construct: ro.construct ? { id: ro.construct.id, name: ro.construct.name, hp: r1(ro.construct.hp) } : null,
