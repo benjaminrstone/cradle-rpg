@@ -30,7 +30,9 @@ export function holdingBack(g, mover, c) {
     if (mover.seg === them) extra = 0.015;
   }
   if (!ticks) return 0;
-  return extra + ticks * Math.min(RESTLESS.max, RESTLESS.perTick + RESTLESS.growth * Math.max(0, g.time - (g.lastHit || 0) - 3));
+  // Time is on the side of someone with a project building.
+  const race = g.opponent(mover).windups.some((w) => w.project) ? 0.02 * ticks : 0;
+  return extra + race + ticks * Math.min(RESTLESS.max, RESTLESS.perTick + RESTLESS.growth * Math.max(0, g.time - (g.lastHit || 0) - 3));
 }
 
 // Every choice at a decision with what it leads to and how that looks to `side`.
@@ -64,8 +66,9 @@ function greedy({ width = 2, weights = WEIGHTS } = {}) {
 //   lean      (choice) => an amount added to how good it looks
 //   patience  how cheap holding back is; above 1 dearer, below 1 cheaper
 //   recall    how often the other side is taken to repeat what it did in its last few turns
+//   after     (game) => called after every choice in a line, for a fight with its own ending
 //   nerve     above 0 likes futures that differ a lot, below 0 ones that don't
-export function playouts({ width = 2, horizon = 14, budget = 200, weights = WEIGHTS, quick = QUICK, lean = null, patience = 1, nerve = 0, recall = 0.6 } = {}) {
+export function playouts({ width = 2, horizon = 14, budget = 200, weights = WEIGHTS, quick = QUICK, lean = null, patience = 1, nerve = 0, recall = 0.6, after = null } = {}) {
   return {
     choose(view, { rng, sims, ms }) {
       const p = view.prompt;
@@ -93,10 +96,11 @@ export function playouts({ width = 2, horizon = 14, budget = 200, weights = WEIG
             const g = copyGame(view, mulberry32(seed));
             const mind = mulberry32(seed ^ 0x5bd1e995);
             applyChoice(g, x.c);
+            if (after) after(g);
             // Always as far as its own next turn and a little past it, so an answer that costs
             // the turn is seen to.
             const until = Math.max(view.time + horizon, Math.min(view.time + 2.5 * horizon, g.fighters[side].nextTurn + horizon / 3));
-            for (let k = 0; k < 80 && !g.result && g.time < until; k++) applyChoice(g, quickMove(g, mind, quick, repeat));
+            for (let k = 0; k < 80 && !g.result && g.time < until; k++) { applyChoice(g, quickMove(g, mind, quick, repeat)); if (after) after(g); }
             const v = evaluate(g, side, weights);
             x.sum += v;
             x.squares += v * v;

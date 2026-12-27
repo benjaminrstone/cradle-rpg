@@ -13,7 +13,30 @@ export function goodMoves(game, width = 2) {
   const p = game.prompt;
   if (p.kind === 'opportunity') return [c0('strike'), c0('let')];
   if (p.kind === 'reaction') return reactionMoves(game, width);
-  return turnMoves(game, width);
+  const all = turnMoves(game, width);
+  const f = game.current();
+  const some = all.filter((c) => !hopeless(game, f, c));
+  return some.length ? some : all;
+}
+
+// Not worth thinking about: a shot that will hardly ever hit or barely scratch them, and a
+// lingering area while one is already on them or on its way, or that takes too long to form.
+const CLOUD_WAIT = 10;
+function hopeless(game, f, c) {
+  const tech = game.tech(f, c.key);
+  if (!tech || tech.kind !== 'attack' || tech.guess) return false;
+  const o = game.opponent(f);
+  const windup = game.scaledWindup(f, tech, c.amount);
+  if (tech.zone) {
+    const at = game.pos(o);
+    const covers = (w) => { const q = game.windupProfile(w); return q && q.zone && game.inArea(game.areaShape(f, q, w.end), at).inside; };
+    return windup > CLOUD_WAIT || f.windups.some(covers) || f.zones.some((z) => game.inArea(z.shape, at).inside && z.until - game.time >= windup);
+  }
+  if (tech.area || c.target) return false;
+  const prof = game.attackProfile(f, c.key, c.amount);
+  const res = game.hitResult(f, o, prof);
+  if (res.dmg < 3 && !tech.boostPerMadra && !res.interrupts && !game.barrier(o)) return true;
+  return R.chanceAtLeast(game.defense(f, o, false) - f.stats.precision - prof.toHit + game.shot(f, o, prof, null, game.time + windup).pen) <= 0.1;
 }
 
 function sizes(max, min, width) {
@@ -46,7 +69,7 @@ function turnMoves(game, width) {
       add('move', 0, 'right');
     } else if (key === 'wait') {
       for (const t of waits(game, f, o, width)) add('wait', t, '');
-    } else if (opt.group === 'drop') {
+    } else if (opt.group === 'drop' || opt.group === 'project') {
       add(key, 0, '');
     } else {
       const t = game.tech(f, key);
@@ -92,6 +115,10 @@ function attackMoves(game, f, o, opt, t, amounts, { add, them, breakable, firstW
     for (const m of [breaks, topples, kills]) if (m) amounts.add(m);
     if (before && breakable.length) amounts.add(before);
   }
+  // An area that lingers lands several times, each for a share: the least that still breaks something.
+  if (t.zone && breakable.length) {
+    for (let m = min; m <= max; m++) if (game.hitResult(f, o, eachPulse(game, f, opt.key, t, m)).interrupts) { amounts.add(m); break; }
+  }
   for (const m of amounts) {
     if (!t.guess && !doesSomething(game, f, o, opt.key, t, m)) continue;
     if (t.area && t.shape === 'line') {
@@ -116,11 +143,17 @@ function attackMoves(game, f, o, opt, t, amounts, { add, them, breakable, firstW
   }
 }
 
+// One pulse of an area that lingers.
+function eachPulse(game, f, key, t, m) {
+  const prof = game.attackProfile(f, key, m);
+  return { ...prof, zone: undefined, damage: prof.damage * R.ZONE_TOTAL / (Math.floor(t.zone.duration / t.zone.every + EPS) + 1) };
+}
+
 // Too little madra to get through their reduction, or to slow them much, is madra thrown away.
 function doesSomething(game, f, o, key, t, m) {
   const prof = game.attackProfile(f, key, m);
   if (t.zone && t.zone.slowPerMadra * m >= 0.12) return true;
-  const each = t.zone ? { ...prof, damage: prof.damage * R.ZONE_TOTAL / (Math.floor(t.zone.duration / t.zone.every + EPS) + 1) } : prof;
+  const each = t.zone ? eachPulse(game, f, key, t, m) : prof;
   if (game.hitResult(f, o, each).dmg > 0 || game.barrier(o)) return true;
   return !!t.boostPerMadra && m >= 6;
 }
@@ -143,6 +176,13 @@ function reactionMoves(game, width) {
   const pulse = p.attack.profile.effect === 'pulse';
   const disrupt = p.attack.profile.effect === 'disrupt';
   const out = [c0('take')];
+  // Each dodge or block puts off its next turn, so a fighter that answers every plain strike
+  // never acts again. It answers one, then takes them until it has acted, unless one could kill.
+  const hit = p.attack.profile;
+  if (!hit.madra && hit.dtype === 'physical' && def.nextTurn - game.time >= 1) {
+    const r = game.reactionOutcome('take', 0);
+    if (r.track === 'construct' || r.total < def[r.track]) return out;
+  }
   const escapes = !!(ro.dodge.step && ro.dodge.step.escapes);
   if (ro.dodge.available) out.push(c0('dodge'));
   if (ro.redirect.available) out.push(c0('redirect'));
