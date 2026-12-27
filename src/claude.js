@@ -53,6 +53,13 @@ export function computerText(game) {
   return `${LEVELS[state.level].label}, ${STYLES[styleOf(f, game.techList(f))].label.toLowerCase()}`;
 }
 
+// Who is making this fighter's choice right now, for the fight's record.
+export function playedBy(game, fighter) {
+  const handed = state.side === fighter && state.takeOver !== decisionKey(game);
+  if (!handed) return 'person';
+  return byComputer() ? `computer (${computerText(game)})` : 'Claude';
+}
+
 export function initClaude(gameGetter, render) {
   getGame = gameGetter;
   rerender = render;

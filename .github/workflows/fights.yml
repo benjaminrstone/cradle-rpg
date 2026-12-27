@@ -1,0 +1,34 @@
+name: Fights
+
+# Copies the fights saved on the hosted game to the "fights" branch, so they can be read from
+# anywhere that reaches this repo (tools/fights.mjs, fights.md). It only reads the site's public
+# list, so it needs none of the server's secrets. The branch is one commit, replaced each time.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 * * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fights
+  cancel-in-progress: false
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: main }
+      - name: Copy the new ones
+        run: |
+          if git fetch -q --depth 1 origin fights; then git worktree add -q --detach ../fights FETCH_HEAD; else git worktree add -q --detach ../fights; git -C ../fights rm -rqf .; fi
+          python3 tools/pull_fights.py ../fights
+          cd ../fights
+          git add -A
+          if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          commit=$(git commit-tree "$(git write-tree)" -m "Fights played on the hosted game")
+          git push -q --force origin "$commit:refs/heads/fights"

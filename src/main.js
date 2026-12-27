@@ -4,7 +4,8 @@ import { allFighters } from './builds.js';
 import { openBuilder } from './builder.js';
 import { parseSeg, segName } from './arena.js';
 import { renderField, showFx } from './field.js';
-import { initClaude, claudeToAct, waitingPanel, syncClaude, claudeSide, syncFetch, byComputer, computerText, playerName } from './claude.js';
+import { initClaude, claudeToAct, waitingPanel, syncClaude, claudeSide, byComputer, playedBy, playerName } from './claude.js';
+import { track, sendFight, rescueFights } from './record.js';
 
 let game;
 const ui = {
@@ -47,6 +48,7 @@ function start() {
 }
 
 function resetView() {
+  track(game, (fighter) => playedBy(game, fighter));
   ui.logSeen = game.log.length;
   ui.amount = {};
   ui.target = {};
@@ -56,30 +58,6 @@ function resetView() {
   ui.hover = null;
   renderPicker();
   render();
-}
-
-// ---------- saving finished fights ----------
-function saveFight() {
-  if (!game.result || game.saved) return;
-  game.saved = true;
-  const r = game.result;
-  const result = r.agreed ? 'Agreed draw' : r.draw ? 'Both fall: draw' : `${game.fighters[r.winner].name} wins`;
-  const side = claudeSide();
-  // Saving needs the sync key on the hosted site; without it the save is quietly skipped.
-  syncFetch('api/fight', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      gameId: game.id,
-      result,
-      time: game.time,
-      claude: side == null || byComputer() ? null : game.fighters[side].name,
-      fighters: game.fighters.map((f) => ({
-        name: f.name, path: game.path(f).name, health: fmt(f.health), spirit: fmt(f.spirit), madra: fmt(f.madra),
-      })),
-      log: [...(byComputer() ? [`The computer played ${game.fighters[side].name} (${computerText(game)}).`] : []), ...game.log.map((l) => `t=${fmt(l.time)} ${l.text}`)],
-    }),
-  }, { ask: false }).catch(() => { /* server not reachable */ });
 }
 
 // ---------- text helpers ----------
@@ -625,7 +603,7 @@ function renderPrompt() {
   if (p.kind === 'over') {
     const r = game.result;
     const text = r.agreed ? 'Both fighters agree to a draw.' : r.draw ? 'Both fighters fall. A draw.' : `${game.fighters[r.winner].name} wins.`;
-    el.innerHTML = `<div class="prompt-title">Fight over</div><p class="big">${text}</p><p class="muted small">Saved to the fights folder.</p><button data-restart>Fight again</button>`;
+    el.innerHTML = `<div class="prompt-title">Fight over</div><p class="big">${text}</p><p class="muted small">This fight is saved so it can be replayed.</p><button data-restart>Fight again</button>`;
     return;
   }
 
@@ -934,7 +912,7 @@ function render() {
   }
   renderLog();
   syncClaude(game);
-  saveFight();
+  sendFight(game);
   storeFight();
 }
 
@@ -1151,4 +1129,5 @@ document.addEventListener('mouseleave', () => {
 });
 
 initClaude(() => game, render);
+rescueFights();
 resumeOrStart();
