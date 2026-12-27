@@ -177,7 +177,7 @@ def summary(path):
         _summaries[path] = (stamp, {
             "id": path.stem, "version": r.get("version", ""), "first": r.get("first", ""), "saved": r.get("saved", ""),
             "key": bool(r.get("key")), "fighters": r.get("fighters", []), "result": r.get("result"), "time": r.get("time"),
-            "who": r.get("who", []), "choices": choices(r), "code": r["parts"][-1]["code"] if r.get("parts") else "",
+            "who": r.get("who", []), "settings": r.get("settings", ""), "choices": choices(r), "code": r["parts"][-1]["code"] if r.get("parts") else "",
             "kind": "replay" if r.get("parts") else "log",
         })
     return _summaries[path][1]
