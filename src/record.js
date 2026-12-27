@@ -21,6 +21,8 @@ const METHODS = ['act', 'react', 'opportunity', 'setDrawOffer'];
 let rec = null;
 let live = null;
 
+// A browser marked as an agent's (version-chip.js) says so instead of "person".
+const PERSON = document.documentElement?.dataset.agent ? 'agent' : 'person';
 const codeStamp = () => document.querySelector('script[data-code]')?.dataset.code || '';
 const stamp = (game) => `${game.decision}:${game.log.length}`;
 const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -138,7 +140,7 @@ function post(r) {
   const was = r.sent;
   r.sent = n;
   r.tried = count(r);
-  send('api/fight', { format: 2, ...body }, r.parts[0].from.fighters)
+  send('api/fight', { format: 2, ...body, who: r.who.map((w) => (w === 'person' ? PERSON : w)) }, r.parts[0].from.fighters)
     .then((ok) => { if (!ok && r.sent === n) r.sent = was; if (r === rec) store(); });
 }
 
@@ -184,7 +186,7 @@ export function rescueFights() {
       finish(r, g);
       // The log doesn't say who played, so these are the settings the page still remembers.
       const setting = (k, usual) => localStorage.getItem(`${at[1] || ''}${k}`) ?? usual;
-      r.settings = `${at[2] ? `version ${at[2]}, ` : ''}side ${setting('claudeSide', '1') || 'nobody'} by ${setting('claudeVia', 'computer')}, ${setting('computerLevel', 'medium')}, ${setting('computerStyle', 'auto')}`;
+      r.settings = `${PERSON} played, ${at[2] ? `version ${at[2]}, ` : ''}side ${setting('claudeSide', '1') || 'nobody'} by ${setting('claudeVia', 'computer')}, ${setting('computerLevel', 'medium')}, ${setting('computerStyle', 'auto')}`;
       // A version that's gone can't take its fight any more, so the main game does.
       send(`${at[1] || ''}api/fight`, r, g.fighters).then((ok) => ok || (!!at[1] && send('api/fight', r, g.fighters))).then((ok) => {
         if (!ok) return;

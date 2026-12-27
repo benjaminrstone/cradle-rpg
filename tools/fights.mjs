@@ -1,6 +1,6 @@
 // Reads and replays fights played on the hosted game, the main one and every version.
 //
-//   node tools/fights.mjs list                 the newest fights (--all, --version breathe, --since 2026-12-27)
+//   node tools/fights.mjs list                 the newest fights (--all, --version breathe, --since 2026-12-27, --people)
 //   node tools/fights.mjs show ID              the whole fight: each choice, who made it, what it did
 //   node tools/fights.mjs show ID --board      also the board and the options before each choice
 //   node tools/fights.mjs numbers ID           madra, waits, gaps and which actions each side used
@@ -193,10 +193,11 @@ async function main() {
   if (what === 'list') {
     const since = opt('--since') || '';
     const version = opt('--version');
-    const all = listFights().filter((r) => r.saved >= since && (!version || versionText(r) === version));
+    const all = listFights().filter((r) => r.saved >= since && (!version || versionText(r) === version)
+      && (!args.includes('--people') || !/^agent/.test([...(r.who || []), r.settings || ''].filter((w) => !/^(computer|Claude)/.test(w)).join())));
     for (const r of args.includes('--all') ? all : all.slice(0, 25)) {
       console.log([r.id, r.saved, versionText(r).padEnd(10), r.key ? 'key' : 'open', r.fighters ? r.fighters.map((f) => f.name).join(' v ') : r.title, resultText(r),
-        r.time != null ? `t=${r.time}` : '', r.choices ? `${r.choices} choices` : 'log only', (r.who || []).join(' / ')].filter(Boolean).join('  '));
+        r.time != null ? `t=${r.time}` : '', r.choices ? `${r.choices} choices` : 'log only', (r.who || []).join(' / ') || r.settings].filter(Boolean).join('  '));
     }
     if (!all.length) console.log('No fights match.');
     return;

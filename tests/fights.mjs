@@ -50,6 +50,7 @@ globalThis.localStorage = {
 };
 globalThis.document = {
   visibilityState: 'visible', addEventListener: (k, f) => { listeners[k] = f; },
+  documentElement: { dataset: {} },
   querySelector: (q) => { assert.equal(q, 'script[data-code]'); return { dataset: { code } }; },
 };
 globalThis.fetch = (url, opts) => { const p = realFetch(new URL(url, page), opts); pending.push(p); return p; };
@@ -145,7 +146,7 @@ try {
   const rescued = (await list()).filter((r) => r.kind === 'log');
   assert.deepEqual(rescued.map((r) => r.version).sort(), ['', '', 'one'], 'each goes to its version, or the main game if that is gone');
   const fromOne = await one(rescued.find((r) => r.version === 'one').id);
-  assert.match(fromOne.settings, /hard/);
+  assert.match(fromOne.settings, /^person played, version one, .*hard/);
   assert.ok(fromOne.log.length > 5 && !JSON.stringify(fromOne).includes('Bob'));
   assert.ok(existsSync(join(data, 'versions', 'one', 'fights', `${fromOne.id}.json`)));
   rescueFights();
