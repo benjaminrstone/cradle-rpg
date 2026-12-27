@@ -8,6 +8,10 @@ import { physTime, TIMING } from './rules.js';
 
 const c0 = (key, amount = 0, target = '') => ({ key, amount, target });
 
+// Taking a broken project up again, and what having one broken costs, in madra.
+const RESUME = 5;
+const PROJECT_HELD = 40;
+
 export function quickMove(g, rng, Q = QUICK, repeat = null) {
   const p = g.prompt;
   if (p.kind === 'opportunity') return c0(rng() < 0.8 ? 'strike' : 'let');
@@ -24,12 +28,16 @@ export function quickMove(g, rng, Q = QUICK, repeat = null) {
       return c0(key, Math.max(3, Math.round(g.maxMadra(f, t) * (0.4 + 0.6 * rng()))), t.shape === 'line' || t.aim === 'set' ? 'them' : '');
     }
   }
+  // Someone whose project is building has time on their side: close in and break it.
+  const hunting = o.windups.some((w) => w.project);
+  const free = f.windups.every((w) => w.project);
   const list = [];
   let total = 0;
   const add = (weight, c) => { total += weight; list.push([total, c]); };
   if (gap <= 1) add(Q.strike, c0('strike'));
-  if (gap > 0) add(gap > 2 ? Q.closeFar : gap > 1 ? Q.close : Q.closeNear, c0('move', 0, o.seg < f.seg ? 'left' : 'right'));
+  if (gap > 0) add(gap > 2 || (hunting && gap > 1) ? Q.closeFar : gap > 1 ? Q.close : Q.closeNear, c0('move', 0, o.seg < f.seg ? 'left' : 'right'));
   add(Q.wait, c0('wait', 1));
+  if (f.paused && f.madra >= (f.paused.madra || 0)) add(RESUME, c0('resume'));
   // Standing where something is about to land: walk out, if there is time.
   for (const w of o.windups) {
     if (w.end - g.time > 5) continue;
@@ -46,7 +54,7 @@ export function quickMove(g, rng, Q = QUICK, repeat = null) {
     if (right <= left) go(right, 'right', shape.hi < g.arena.segments - 1);
   }
   const rich = f.madra / f.stats.pool;
-  const busy = o.windups.some((w) => w.madra >= 6);
+  const busy = hunting || o.windups.some((w) => w.madra >= 6);
   for (const t of g.techList(f)) {
     if (t.kind === 'attack') {
       const max = g.maxMadra(f, t);
@@ -54,8 +62,8 @@ export function quickMove(g, rng, Q = QUICK, repeat = null) {
       const m = Math.max(3, Math.round(max * Math.min(1, Q.small + (1 - Q.small) * rng() * 1.3)));
       const aim = t.shape === 'line' || t.aim === 'set' ? 'them' : '';
       if (t.aim === 'set' && !g.reaches(t, f, o)) continue;
-      if (t.zone) { if (!f.windups.length && !f.zones.length && gap <= 2) add(Q.zone, c0(t.id, m, aim)); }
-      else if (t.ruler) { if (!f.windups.length && max > 9) add(Q.ruler, c0(t.id, m, aim)); }
+      if (t.zone) { if (free && !f.zones.length && gap <= 2) add(Q.zone, c0(t.id, m, aim)); }
+      else if (t.ruler) { if (free && max > 9) add(Q.ruler, c0(t.id, m, aim)); }
       else if (t.area && t.shape !== 'line') { if (gap <= g.areaSpread(t, m)) add(Q.area, c0(t.id, m, aim)); }
       else if (g.reaches(t, f, o)) add(busy ? Q.shotBusy : Q.shot, c0(t.id, m, aim));
     } else if (t.kind === 'stance') {
@@ -95,7 +103,7 @@ function quickReaction(g, rng, Q) {
   // answers never gets to act.
   const tick = Q.tick * (1 + Q.lock * Math.max(0, def.nextTurn - g.time - 1));
   let held = 0;
-  for (const w of def.windups) if (!g.isPlainStrike(w)) held += w.madra;
+  for (const w of def.windups) if (!g.isPlainStrike(w)) held += w.project ? PROJECT_HELD : w.madra;
   const stances = g.activeStances(def).length;
   const dodgeTime = physTime(TIMING.dodge, g.speed(def)) * tick;
   const chance = g.hitChance(att, def, a.profile);
