@@ -108,6 +108,7 @@ if (cmd === 'new') {
   }).filter((a) => a.key);
   const before = game.decision;
   const kind = game.prompt.kind;
+  let done = 0;
   const entry = { t: game.time, decision: before, side, kind, segs: game.fighters.map((f) => f.seg + 1),
     health: game.fighters.map((f) => Math.round(f.health)), madra: game.fighters.map((f) => Math.round(f.madra)), actions, note, rejected: '' };
   for (const a of actions) {
@@ -131,14 +132,17 @@ if (cmd === 'new') {
       why = `${a.key}: ${e.message}`;
     }
     if (why) { entry.rejected = why; break; }
+    done++;
     if (game.result || game.prompt.fighter !== side || game.prompt.kind !== kind) break;
   }
-  const stuck = game.decision === before && !game.result;
+  // Dropping a stance is free, so it leaves the same decision open.
+  const stuck = game.decision === before && !game.result && (!done || !!entry.rejected);
   saved.errors[side] = stuck ? `Your move wasn't valid${entry.rejected ? `: ${entry.rejected}` : ''}.` : '';
   if (note != null && !stuck) saved.notes[side] = note;
   saved.moves.push(entry);
   save(saved, game, rng);
   if (stuck) console.log(`Not valid${entry.rejected ? `: ${entry.rejected}` : ''}. Still your decision.`);
+  else if (game.decision === before && !game.result) console.log('Done. It is still your turn.');
   else console.log(game.result ? `Done. The fight is over: ${game.result.draw ? 'a draw' : `${game.fighters[game.result.winner].name} wins`}.` : 'Done. Run wait for your next decision.');
 } else if (cmd === 'log') {
   const { game } = load();

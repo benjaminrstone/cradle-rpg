@@ -45,11 +45,21 @@ def span_text(a):
 
 
 def fighter_line(f):
+    # Some of what follows only exists in versions of the game with their own rules (versions.md).
+    spent = f" (spent below {f['spentBelow']})" if f.get("spentBelow") is not None else ""
     lines = [
         f"{f['name']} ({f['path']}): health {f['health']}/{f['maxHealth']}, spirit {f['spirit']}/{f['maxSpirit']}, "
-        f"madra {f['madra']}/{f['maxMadra']}, speed {f['speed']}, next turn t={f['nextTurn']}, "
-        f"interrupt threshold {f['threshold']} (stances {f.get('stanceThreshold', '?')}), weapon {f['weapon'] or 'none'}"
+        f"madra {f['madra']}/{f['maxMadra']}{spent}, speed {f['speed']}, next turn t={f['nextTurn']}, "
+        f"interrupt threshold {f['threshold']} (stances {f.get('stanceThreshold', '?')}; spiritual damage counts double), weapon {f['weapon'] or 'none'}"
     ]
+    if f.get("spent"):
+        lines.append(f"    SPENT: under {f['spentBelow']} madra, so attacks on them get +2 to hit and do 1.5x damage before reduction, and their Moves are slower")
+    if f.get("dodges"):
+        lines.append(f"    has dodged {f['dodges']} time(s) since their last turn: the next dodge is worth {f['dodges']} less Defense")
+    if f.get("pushed"):
+        lines.append(f"    dodges and blocks have pushed their next turn back {f['pushed']} ticks since their last one (4 at most; after that defending costs no time)")
+    if f.get("cycling"):
+        lines.append("    CYCLING: drawing in madra; attacks on them get +2 to hit and do 1.5x damage before reduction, and being hurt or defending breaks it off")
     for s in f["stances"]:
         nxt = f", next at t={s['nextBuildUp']}" if s.get("nextBuildUp") is not None else ""
         lines.append(f"    stance: {s['name']} (build-up {s['buildUp']}{nxt}, upkeep {s['upkeep']}/tick)")
@@ -66,7 +76,7 @@ def fighter_line(f):
             where = f", {kind} over {span_text(area)}{aim}"
             if area.get("zone"):
                 where += ", a zone that stays and pulses"
-        lines.append(f"    winding up: {p['label']} ({p['madra']} madra already paid{boost}{where}), lands t={p['lands']}")
+        lines.append(f"    winding up: {p['label']} ({p['madra']} madra committed{boost}{where}), lands t={p['lands']}")
     for z in f.get("zones", []):
         lines.append(f"    zone: {z['name']} over {span_text(z)}, until t={z['until']}" + (f", slows {round(z['slow'] * 100)}% inside" if z.get("slow") else ""))
     if f.get("segment") is not None:
@@ -94,6 +104,8 @@ def describe(s, served_version=None):
         )
     if served_version is not None and s.get("codeVersion") != served_version:
         out.append("WARNING: the app tab is running old code; ask the user to reload (Ctrl+Shift+R).")
+    if s.get("aura"):
+        out.append("Aura left to cycle, by segment: " + ", ".join(f"{i + 1}: {a}" for i, a in enumerate(s["aura"])))
     if s.get("result"):
         out.append(f"FIGHT OVER: {s['result']}")
     for f in s["fighters"]:
@@ -158,9 +170,11 @@ def describe(s, served_version=None):
             elif st:
                 out.append(f"  dodge: no way out of it from here, so it only cuts the damage by {pct(st['reduction'])}; next turn +{d['delay']}")
             else:
-                out.append(f"  dodge: {pct(d['chance'])} to hit on every hit (+{d['bonus']} Defense), next turn +{d['delay']}")
+                out.append(f"  dodge: {pct(d['chance'])} to hit on every hit (+{d['bonus']} Defense), next turn +{d['delay']}{', or half of that if it misses' if d.get('slips') else ''}")
         b = r["block"]
-        if b["maxMadra"] <= 0:
+        if r.get("effect") == "disrupt":
+            pass  # nothing for a block to soak
+        elif b["maxMadra"] <= 0:
             out.append("  block: not possible, no madra to spend")
         else:
             most = f"{b['zeroAt']} soaks everything" if b.get("zeroAt") is not None else f"even {b['maxMadra']} lets some through"
