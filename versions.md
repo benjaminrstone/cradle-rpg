@@ -26,7 +26,7 @@ Push to the branch again. Open tabs show the "reload" banner, and a fight in pro
 
 ## Retire
 
-Either add `"retired": true` to `version.json` and push, which keeps the branch, or delete the branch. The address then says the version is gone. Fights it saved on the server stay in the data folder.
+Add `"retired": true` to `version.json` and push. The address then says the version is gone, and the branch stays as a record. Deleting the branch on GitHub does the same, but cloud sessions can't delete branches. Fights it saved on the server stay in the data folder.
 
 When a version wins, merge it to `main` **without its `version.json`**, then retire it.
 
