@@ -31,9 +31,9 @@ export const PLANS = {
   },
 
   // One segment along the strip. You are in the new segment when the Move finishes.
-  move(g, f, { target, spd, o }) {
-    const w = R.physTime(R.TIMING.move, spd);
-    const head = `One segment · takes ${fmt(w)} at your Speed · next turn then`;
+  move(g, f, { target, o }) {
+    const w = g.moveTime(f);
+    const head = `One segment · takes ${fmt(w)}${g.isSpent(f) ? ' (slower while spent)' : ' at your Speed'} · next turn then`;
     const plan = g.planMove(f, target);
     if (plan.error) return { enabled: false, reason: plan.error, lines: [head] };
     const land = g.time + w;

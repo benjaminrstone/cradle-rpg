@@ -439,24 +439,25 @@ export class Game {
   tellSpent(f, was) {
     const now = this.isSpent(f);
     if (now === was) return;
-    this.addLog(now ? `${f.name} is spent: every hit on them does ${pct(R.SPENT.damage - 1)} more until they have ${fmt(this.spentBelow(f))} madra.` : `${f.name} is no longer spent.`,
+    this.addLog(now ? `${f.name} is spent: easier to hit, and every hit does ${pct(R.SPENT.damage - 1)} more, until they have ${fmt(this.spentBelow(f))} madra.` : `${f.name} is no longer spent.`,
       now ? 'warn' : '', f.index, now ? { on: f.index, kind: 'break', text: 'spent' } : null);
   }
 
-  spend(f, amount, burn) {
+  spend(f, amount, burn, feeds = true) {
     const was = this.isSpent(f);
-    this.drain(f, amount, burn);
+    this.drain(f, amount, burn, feeds);
     this.tellSpent(f, was);
   }
 
-  drain(f, amount, burn) {
+  drain(f, amount, burn, feeds = true) {
     f.madra = Math.max(0, f.madra - amount);
     if (burn) {
       const b = R.burn(amount);
       f.health -= b.health;
       f.spirit -= b.spirit;
       // Fire and destruction in the area feed a boostable wind-up (Void Dragon's Dance).
-      for (const w of f.windups) if (w.boostPerMadra) w.boost += amount * w.boostPerMadra;
+      // Building another such technique doesn't: they draw on the same fire.
+      if (feeds) for (const w of f.windups) if (w.boostPerMadra) w.boost += amount * w.boostPerMadra;
     }
   }
 
@@ -552,7 +553,7 @@ export class Game {
 
   defense(attacker, defender, dodging) {
     const sm = R.speedMod(this.speed(defender), this.speed(attacker));
-    let d = 6 + defender.stats.perception + sm;
+    let d = 6 + defender.stats.perception + sm - (this.isSpent(defender) ? R.SPENT.toHit : 0);
     if (dodging) d += R.dodgeBonus(this.speed(defender), this.speed(attacker));
     return d;
   }
@@ -833,7 +834,7 @@ export class Game {
     const add = (who, k, v) => { out.deltas[who][k] = (out.deltas[who][k] || 0) + v; };
     if (p.cost != null) {
       add(f.index, 'madra', -p.cost);
-      if (!this.isSpent(f) && f.madra - p.cost < this.spentBelow(f) - EPS) out.notes[f.index] = `leaves you spent: hits on you do ×${R.SPENT.damage}`;
+      if (!this.isSpent(f) && f.madra - p.cost < this.spentBelow(f) - EPS) out.notes[f.index] = `leaves you spent: +${R.SPENT.toHit} to hit you, and hits do ×${R.SPENT.damage}`;
       if (this.path(f).selfBurn) { const b = R.burn(p.cost); add(f.index, 'health', -b.health); add(f.index, 'spirit', -b.spirit); }
     }
     // Queue item types: turn, attack, move, stance, construct, buildup (each gets its own marker shape).
@@ -1020,7 +1021,7 @@ export class Game {
         this.addLog(`${f.name} shows ${name} for the first time.`, 'first', f.index, { on: f.index, kind: 'reveal', text: name });
       }
     }
-    if (p.cost != null) this.spend(f, p.cost, this.path(f).selfBurn);
+    if (p.cost != null) this.spend(f, p.cost, this.path(f).selfBurn, !tk.boostPerMadra);
     f.nextTurn = p.nextTurn;
     p.apply();
     this.prompt = null;
@@ -1173,8 +1174,11 @@ export class Game {
     return { hit: total >= defense, text };
   }
 
-  // A dodge that makes a physical attack miss altogether costs no time: you were moving anyway.
+  // A dodge that makes a physical attack miss altogether costs only part of its time (SLIP).
   slippery(prof) { return prof.dtype === 'physical' && !prof.area; }
+
+  // Ticks a Move takes a fighter right now.
+  moveTime(f) { return R.physTime(R.TIMING.move, this.speed(f)) * (this.isSpent(f) ? R.SPENT.move : 1); }
 
   // cut: the fraction a dodge takes off an area attack it couldn't get out of.
   // spent: whether the defender was spent as the attack landed, before paying for a block.
@@ -1209,8 +1213,8 @@ export class Game {
       this.applyHit(def, res);
     }
     if (dodging && !landed && this.slippery(prof)) {
-      this.delayTurn(def, -R.physTime(R.TIMING.dodge, this.speed(def)));
-      this.addLog(`${def.name} slips it: the dodge costs no time.`, '', def.index);
+      this.delayTurn(def, -(1 - R.SLIP) * R.physTime(R.TIMING.dodge, this.speed(def)));
+      this.addLog(`${def.name} slips it: the dodge costs half its time.`, '', def.index);
     }
     if (prof.area && prof.effect !== 'disrupt') this.areaConstructHits(att, def, prof, hits);
     this.checkEnd();
@@ -1394,7 +1398,7 @@ export class Game {
       f.madra = Math.min(f.stats.pool, f.madra + kept);
       this.tellSpent(f, was);
       // Madra that comes back was never spent, so it feeds nothing.
-      for (const w of f.windups) if (w !== p && w.boostPerMadra) w.boost = Math.max(0, w.boost - kept * w.boostPerMadra);
+      if (!p.boostPerMadra) for (const w of f.windups) if (w !== p && w.boostPerMadra) w.boost = Math.max(0, w.boost - kept * w.boostPerMadra);
       const lost = `${fmt(p.madra - kept)} madra lost${kept > 0 ? `, ${fmt(kept)} kept` : ''}`;
       if (this.isEnforcedStrike(p)) {
         const ev = this.events.find((e) => e.id === p.eventId);

@@ -12,9 +12,9 @@ Fire and destruction madra. Black Flame hits harder for its madra than anything 
 
 | Technique | Type | Madra | Wind-up | Effect |
 | --- | --- | --- | --- | --- |
-| Dragon's Breath | Striker | Any, up to channel cap | ÷ 4 | A beam of black fire. 11 / 20 / 33 damage. +1 to hit. Any range; best at Mid |
+| Dragon's Breath | Striker | Any, up to channel cap | ÷ 4 | A beam of black fire. 11 / 20 / 33 damage. +2 to hit. Any range; best at Mid |
 | Burning Cloak | Enforcer stance | 6 to raise | 1 | Speed ×1.5 and +5 physical damage. Upkeep 5 madra per tick |
-| Void Dragon's Dance | Ruler | Any, up to twice channel cap | ÷ 2 | A finisher: a long build-up, then one blast of black fire over a wide area. As a Ruler technique, you keep acting while it builds. Area attack centred on you, no roll: the aura around you ignites, hitting everything in your segment and 1 segment each side, 2 from 8 madra, behind cover or not. 21 / 43 / 64 damage at 12 / 20 / 30 madra (wind-ups of about 4.5, 10 and 18 ticks). Boosted by fire and destruction in the area: +0.5 damage for every point of Black Flame madra spent while it winds up |
+| Void Dragon's Dance | Ruler | 10 or more, up to twice channel cap | ÷ 2 | A finisher: a long build-up, then one blast of black fire over a wide area. As a Ruler technique, you keep acting while it builds. Area attack centred on you, no roll: the aura around you ignites, hitting everything in your segment and 2 each side, behind cover or not. 21 / 43 / 64 damage at 12 / 20 / 30 madra (wind-ups of about 4.5, 10 and 18 ticks). Boosted by fire and destruction in the area: +0.5 damage for every point of Black Flame madra spent on anything but another Dance while it winds up |
 
 **Learning the Path:** Dragon's Breath, Burning Cloak and Void Dragon's Dance are core (free).
 
@@ -89,7 +89,7 @@ Venom madra from the Desolate Wilds: acid-green and corrosive. A bandit sect's P
 | Technique | Type | Madra | Wind-up | Effect |
 | --- | --- | --- | --- | --- |
 | Venom Needles | Striker | Any, up to channel cap | ÷ 4 | A spray of finger-length needles of venom madra. Any range; best within 2 segments |
-| Paralytic Cloud | Ruler (zone) | Any, up to twice channel cap | ÷ 2 | Toxic gas set on a segment within 2 of yours. It settles on that segment and 1 each side (2 from 12 madra) and fills them (cover doesn't help) for 8 ticks, pulsing when it forms and every 4 ticks: an opponent inside is slowed by 2% Speed per madra (up to 50%) and takes a little damage each pulse. As a Ruler technique, you keep acting while it builds |
+| Paralytic Cloud | Ruler (zone) | 6 or more, up to twice channel cap | ÷ 2 | Toxic gas set on a segment within 2 of yours. It settles on that segment and 1 each side (2 from 12 madra) and fills them (cover doesn't help) for 8 ticks, pulsing when it forms and every 4 ticks: an opponent inside is slowed by 2% Speed per madra (up to 50%) and takes a little damage each pulse. As a Ruler technique, you keep acting while it builds |
 
 **Learning the Path:** both techniques are core (free).
 

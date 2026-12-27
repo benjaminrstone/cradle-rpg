@@ -51,7 +51,7 @@ def fighter_line(f):
         f"interrupt threshold {f['threshold']} (stances {f.get('stanceThreshold', '?')}; spiritual damage counts double), weapon {f['weapon'] or 'none'}"
     ]
     if f.get("spent"):
-        lines.append(f"    SPENT: under {f['spentBelow']} madra, so every hit on them does 1.5x damage before reduction")
+        lines.append(f"    SPENT: under {f['spentBelow']} madra, so attacks on them get +2 to hit and do 1.5x damage before reduction, and their Moves are slower")
     for s in f["stances"]:
         nxt = f", next at t={s['nextBuildUp']}" if s.get("nextBuildUp") is not None else ""
         lines.append(f"    stance: {s['name']} (build-up {s['buildUp']}{nxt}, upkeep {s['upkeep']}/tick)")
@@ -160,7 +160,7 @@ def describe(s, served_version=None):
             elif st:
                 out.append(f"  dodge: no way out of it from here, so it only cuts the damage by {pct(st['reduction'])}; next turn +{d['delay']}")
             else:
-                out.append(f"  dodge: {pct(d['chance'])} to hit on every hit (+{d['bonus']} Defense), next turn +{d['delay']}{', or no delay at all if it misses' if d.get('slips') else ''}")
+                out.append(f"  dodge: {pct(d['chance'])} to hit on every hit (+{d['bonus']} Defense), next turn +{d['delay']}{', or half of that if it misses' if d.get('slips') else ''}")
         b = r["block"]
         if r.get("effect") == "disrupt":
             pass  # nothing for a block to soak

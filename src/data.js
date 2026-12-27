@@ -44,8 +44,8 @@ export const PATHS = {
     techniques: [
       {
         id: 'dragonsBreath', name: "Dragon's Breath", kind: 'attack', type: 'Striker',
-        divisor: 4, toHit: 1, ranges: [0, 1, 2], bestRange: 1,
-        desc: 'A beam of black fire. +1 to hit. Any range; best within 2 segments.',
+        divisor: 4, toHit: 2, ranges: [0, 1, 2], bestRange: 1,
+        desc: 'A beam of black fire. +2 to hit. Any range; best within 2 segments.',
       },
       {
         id: 'burningCloak', name: 'Burning Cloak', kind: 'stance', type: 'Enforcer stance',
@@ -54,8 +54,8 @@ export const PATHS = {
       },
       {
         id: 'voidDragonsDance', name: "Void Dragon's Dance", kind: 'attack', type: 'Ruler',
-        divisor: 2, toHit: 0, ranges: [0, 1], area: true, spread: 1, growEvery: 8, boostPerMadra: 0.5, ruler: true, fills: true,
-        desc: 'Finisher: a long build-up, then a wide blast. Ruler: up to twice your channel cap, and your next turn comes 1.5 ticks after you start, so you keep acting while it builds. Area attack centred on you, no roll: the fire and destruction aura around you ignites, hitting everything in your segment and the one each side, two each side from 8 madra, in cover or not. +0.5 damage per Black Flame madra you spend while it winds up.',
+        divisor: 2, minMadra: 10, toHit: 0, ranges: [0, 1], area: true, spread: 2, boostPerMadra: 0.5, ruler: true, fills: true,
+        desc: 'Finisher: a long build-up, then a wide blast. Takes at least 10 madra. Ruler: up to twice your channel cap, and your next turn comes 1.5 ticks after you start, so you keep acting while it builds. Area attack centred on you, no roll: the fire and destruction aura around you ignites, hitting everything in your segment and the two each side, in cover or not. +0.5 damage per Black Flame madra you spend on anything else while it winds up.',
       },
     ],
   },
@@ -176,9 +176,9 @@ PATHS.sandviper = {
     },
     {
       id: 'paralyticCloud', name: 'Paralytic Cloud', kind: 'attack', type: 'Ruler',
-      divisor: 2, ruler: true, area: true, aim: 'set', ranges: [0, 1], spread: 1, growEvery: 12, fills: true,
+      divisor: 2, minMadra: 6, ruler: true, area: true, aim: 'set', ranges: [0, 1], spread: 1, growEvery: 12, fills: true,
       zone: { duration: 8, every: 4, slowPerMadra: 0.02 },
-      desc: 'A Ruler technique that fills the air with toxic green gas. Set it on a segment up to 2 away: after its wind-up it settles on that segment and the one each side (two each side from 12 madra) and stays 8 ticks, in cover or not. Anyone of your opponent\u2019s inside is slowed by 2% Speed per madra (up to 50%), and it pulses when it forms and every 4 ticks after. Ruler: up to twice your channel cap, and your next turn comes 1.5 ticks after you start.',
+      desc: 'A Ruler technique that fills the air with toxic green gas. Takes at least 6 madra. Set it on a segment up to 2 away: after its wind-up it settles on that segment and the one each side (two each side from 12 madra) and stays 8 ticks, in cover or not. Anyone of your opponent\u2019s inside is slowed by 2% Speed per madra (up to 50%), and it pulses when it forms and every 4 ticks after. Ruler: up to twice your channel cap, and your next turn comes 1.5 ticks after you start.',
     },
   ],
 };

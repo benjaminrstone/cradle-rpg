@@ -38,8 +38,12 @@ export const RULER_CAP = 2;
 export const REGEN = 0.003;
 
 // With less than this share of the pool left, a fighter is spent: too little madra is holding
-// their body together, and every hit on them does this much more, before reduction.
-export const SPENT = { below: 0.1, damage: 1.5 };
+// their body together. Attacks on them get this much to hit, hits do this much more (before
+// reduction), and their Moves take this much longer.
+export const SPENT = { below: 0.1, toHit: 2, damage: 1.5, move: 1.5 };
+
+// A dodge that makes a physical attack miss altogether costs only this share of its time.
+export const SLIP = 0.5;
 
 // The dial: wind-up grows faster than madra, and damage per madra grows with it too. So a
 // small technique is quick and a big one is efficient. At TYPICAL_CAP madra the wind-up is
