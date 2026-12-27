@@ -77,6 +77,8 @@ export function showFx(game, list) {
 }
 
 // A band across the segments a shape covers.
+const left = (game, t) => fmt(Math.max(0, t - game.time));
+
 function band(game, shape, cls, label = '') {
   const n = game.arena.segments;
   const el = div(`band ${cls}`, label ? `<span class="band-label">${label}</span>` : '');
@@ -226,14 +228,14 @@ export function renderField(game, opts = {}) {
   const bands = [];
   for (const f of game.fighters) {
     for (const z of f.zones || []) {
-      bands.push(band(game, z.shape, `zone theme-${f.theme}`, `${z.name} · until t=${fmt(z.until)}${z.slow ? ` · Speed −${Math.round(z.slow * 100)}%` : ''}`));
+      bands.push(band(game, z.shape, `zone theme-${f.theme}`, `${z.name} · ${left(game, z.until)} left${z.slow ? ` · Speed −${Math.round(z.slow * 100)}%` : ''}`));
     }
   }
   for (const e of game.events) {
     const prof = e.action.kind === 'attack' && e.action.profile;
     if (!prof || !prof.shape) continue;
     const f = game.fighters[e.actor];
-    bands.push(band(game, game.areaShape(f, prof, e.time), `pending theme-${f.theme}${prof.zone ? ' zone' : ''}`, `${prof.name} · ${prof.zone ? 'forms' : 'lands'} t=${fmt(e.time)}`));
+    bands.push(band(game, game.areaShape(f, prof, e.time), `pending theme-${f.theme}${prof.zone ? ' zone' : ''}`, `${prof.name} · ${prof.zone ? 'forms' : 'lands'} in ${left(game, e.time)}`));
   }
   // An area landing right now, while its target chooses a reaction.
   const landing = game.prompt && game.prompt.kind === 'reaction' && game.prompt.attack.profile.landed;
@@ -242,7 +244,7 @@ export function renderField(game, opts = {}) {
   arena.querySelector('.bands').replaceChildren(...bands);
 
   // Moves under way, and a previewed move (a hovered or chosen Move or Launch).
-  const marks = game.fighters.filter((f) => f.moving).map((f) => mark(game, f, f.moving.to, 'going', `${f.name}: ${f.moving.flight ? 'lands' : 'arrives'} t=${fmt(f.moving.end)}`));
+  const marks = game.fighters.filter((f) => f.moving).map((f) => mark(game, f, f.moving.to, 'going', `${f.name}: ${f.moving.flight ? 'lands' : 'arrives'} in ${left(game, f.moving.end)}`));
   if (opts.plan) marks.push(mark(game, game.fighters[opts.plan.who], opts.plan.to, 'planned'));
   arena.querySelector('.marks').replaceChildren(...marks);
 
