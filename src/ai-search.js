@@ -20,14 +20,17 @@ const RESTLESS = { perTick: 0.006, growth: 0.004, max: 0.08 };
 
 export function holdingBack(g, mover, c) {
   let ticks = 0;
+  let extra = 0;
   if (c.key === 'wait') ticks = mover.windups.length ? 0 : c.amount;
   else if (c.key === 'move') {
     const them = g.opponent(mover).seg;
     const dir = c.target === 'left' ? -1 : c.target === 'right' ? 1 : 0;
     if (dir && Math.abs(mover.seg + dir - them) > Math.abs(mover.seg - them)) ticks = 1;
+    // Walking out of a shared segment offers a free strike, so it needs a reason.
+    if (mover.seg === them) extra = 0.015;
   }
   if (!ticks) return 0;
-  return ticks * Math.min(RESTLESS.max, RESTLESS.perTick + RESTLESS.growth * Math.max(0, g.time - (g.lastHit || 0) - 3));
+  return extra + ticks * Math.min(RESTLESS.max, RESTLESS.perTick + RESTLESS.growth * Math.max(0, g.time - (g.lastHit || 0) - 3));
 }
 
 // Every choice at a decision with what it leads to and how that looks to `side`.
@@ -60,8 +63,9 @@ function greedy({ width = 2, weights = WEIGHTS } = {}) {
 // later rounds go to the close calls. For ai-opponent.js:
 //   lean      (choice) => an amount added to how good it looks
 //   patience  how cheap holding back is; above 1 dearer, below 1 cheaper
+//   recall    how often the other side is taken to repeat what it did in its last few turns
 //   nerve     above 0 likes futures that differ a lot, below 0 ones that don't
-export function playouts({ width = 2, horizon = 14, budget = 200, weights = WEIGHTS, quick = QUICK, lean = null, patience = 1, nerve = 0 } = {}) {
+export function playouts({ width = 2, horizon = 14, budget = 200, weights = WEIGHTS, quick = QUICK, lean = null, patience = 1, nerve = 0, recall = 0.6 } = {}) {
   return {
     choose(view, { rng, sims, ms }) {
       const p = view.prompt;
@@ -77,6 +81,7 @@ export function playouts({ width = 2, horizon = 14, budget = 200, weights = WEIG
         const m = x.sum / x.n;
         return m + x.extra + (nerve ? nerve * 0.2 * Math.sqrt(Math.max(0, x.squares / x.n - m * m)) : 0);
       };
+      const repeat = recall && view.recent ? { who: 1 - side, keys: view.recent, often: recall } : null;
       let live = all;
       let used = 0;
       const rounds = Math.max(1, Math.ceil(Math.log2(all.length)));
@@ -87,9 +92,11 @@ export function playouts({ width = 2, horizon = 14, budget = 200, weights = WEIG
           for (const x of live) {
             const g = copyGame(view, mulberry32(seed));
             const mind = mulberry32(seed ^ 0x5bd1e995);
-            const until = g.time + horizon;
             applyChoice(g, x.c);
-            for (let k = 0; k < 80 && !g.result && g.time < until; k++) applyChoice(g, quickMove(g, mind, quick));
+            // Always as far as its own next turn and a little past it, so an answer that costs
+            // the turn is seen to.
+            const until = Math.max(view.time + horizon, Math.min(view.time + 2.5 * horizon, g.fighters[side].nextTurn + horizon / 3));
+            for (let k = 0; k < 80 && !g.result && g.time < until; k++) applyChoice(g, quickMove(g, mind, quick, repeat));
             const v = evaluate(g, side, weights);
             x.sum += v;
             x.squares += v * v;

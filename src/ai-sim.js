@@ -85,7 +85,7 @@ export function outcomes(game, c, rng, most = 4) {
 
 // Fields that never change once made, so copies share them. Everything else is copied, so new
 // state added to the engine is copied too. tests/ai.mjs checks that copies stay independent.
-const SHARED = new Set(['stats', 'techniques', 'pathDef', 'weapon', 'traits', 'arena', 'profile', 'pulse', 'shape', 'steps', 'path', 'landed']);
+const SHARED = new Set(['stats', 'techniques', 'pathDef', 'weapon', 'traits', 'arena', 'profile', 'pulse', 'shape', 'steps', 'path', 'landed', 'recent']);
 const DROPPED = new Set(['log', 'history', 'rng', 'script', 'odds']);
 
 function copy(v) {
@@ -117,6 +117,22 @@ export function copyGame(game, rng = game.rng) {
   return g;
 }
 
+// What a fighter did with its last few turns, as anyone watching would remember: option keys,
+// newest last. Read from the fight's history, which names each turn's action.
+function recentKeys(game, who, most = 6) {
+  const f = game.fighters[who];
+  const names = new Map([['strikes', 'strike'], ['moves', 'move'], ['waits', 'wait']]);
+  for (const t of game.techList(f)) names.set(t.label || t.name, t.id);
+  const out = [];
+  for (let i = (game.history.length || 0) - 1; i >= 0 && out.length < most; i--) {
+    const h = game.history[i];
+    if (h.kind !== 'turn' || h.who !== who) continue;
+    const key = names.get(h.label.slice(f.name.length + 2));
+    if (key) out.unshift(key);
+  }
+  return out;
+}
+
 // What an unseen technique is taken to be: a plain Striker shot (techniques.md, Templates).
 const GUESS = { id: 'guess', name: 'Unknown technique', kind: 'attack', type: 'Striker', divisor: 4, toHit: 0, ranges: [0, 1, 2], bestRange: 1, guess: true };
 
@@ -125,6 +141,7 @@ export function viewFor(game, side, rng = Math.random, { reveal = false } = {}) 
   // When something last hit home, so a player can tell that a fight has stalled.
   g.lastHit = 0;
   for (let i = game.log.length - 1; i >= 0; i--) if (game.log[i].cls === 'hit') { g.lastHit = game.log[i].time; break; }
+  g.recent = recentKeys(game, 1 - side);
   if (reveal) return g;
   const o = g.fighters[1 - side];
   const all = g.techList(o);

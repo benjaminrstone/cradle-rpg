@@ -60,6 +60,7 @@ function turnMoves(game, width) {
         const { min, max } = opt.slider;
         const amounts = new Set(sizes(max, min, width));
         if (t.kind === 'pulse') {
+          if (!o.moving && !game.reaches(t, f, o)) continue;
           for (const x of game.pulseTargets(o, 1e9, t.ranges)) { const m = Math.ceil(2 * x.cost); if (m >= min && m <= max) amounts.add(m); }
           if (!game.pulseTargets(o, max, t.ranges).length) continue;
         }
@@ -92,6 +93,7 @@ function attackMoves(game, f, o, opt, t, amounts, { add, them, breakable, firstW
     if (before && breakable.length) amounts.add(before);
   }
   for (const m of amounts) {
+    if (!t.guess && !doesSomething(game, f, o, opt.key, t, m)) continue;
     if (t.area && t.shape === 'line') {
       const way = Math.sign(them - f.seg) || (f.seg > game.arena.segments / 2 ? -1 : 1);
       add(opt.key, m, way < 0 ? 'left' : 'right');
@@ -112,6 +114,15 @@ function attackMoves(game, f, o, opt, t, amounts, { add, them, breakable, firstW
       add(opt.key, m, x.id);
     }
   }
+}
+
+// Too little madra to get through their reduction, or to slow them much, is madra thrown away.
+function doesSomething(game, f, o, key, t, m) {
+  const prof = game.attackProfile(f, key, m);
+  if (t.zone && t.zone.slowPerMadra * m >= 0.12) return true;
+  const each = t.zone ? { ...prof, damage: prof.damage * R.ZONE_TOTAL / (Math.floor(t.zone.duration / t.zone.every + EPS) + 1) } : prof;
+  if (game.hitResult(f, o, each).dmg > 0 || game.barrier(o)) return true;
+  return !!t.boostPerMadra && m >= 6;
 }
 
 // Moments worth waiting for: just after something lands or someone acts.

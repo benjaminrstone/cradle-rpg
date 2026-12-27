@@ -1,6 +1,6 @@
 // Written by tools/tune.mjs, which fits these numbers to the rules as they are.
 // How much each measure of a position counts (ai-eval.js), in the same order:
 // health, healthLow, spirit, spiritLow, madra, madraLow, soon, threat, stars, barrier, offence, race, upkeep, gassed, invested, cornered.
-export const WEIGHTS = [3.296,-0.94,1.116,-1.447,1.219,-0.146,-0.465,1.701,0.765,0.552,0.556,0.184,-0.005,-0.067,0.561,-0.194];
+export const WEIGHTS = [3.107,-1.029,1.005,-1.455,1.506,-0.271,-0.204,1.74,0.612,0.621,0.545,0.53,-0.057,-0.023,0.405,-0.188];
 // How readily the quick player (ai-quick.js) does each thing, and what madra and time are worth to it.
-export const QUICK = {"strike":2.98,"closeFar":3.55,"close":0.846,"closeNear":0.289,"wait":0.0696,"small":0.587,"zone":2.19,"ruler":2.71,"area":2.32,"shot":1.04,"shotBusy":1.58,"drop":0.393,"stance":1.83,"stars":1.28,"launch":1.46,"pulse":1.02,"disrupt":0.897,"ring":1.38,"forge":5.54,"wall":1.56,"wallMore":0.282,"madra":1.16,"scarce":1.22,"tick":5.13,"stanceLoss":4.45,"jitter":3.14};
+export const QUICK = {"strike":2.6,"closeFar":3.14,"close":0.796,"closeNear":0.271,"wait":0.0726,"small":0.553,"zone":2.57,"ruler":3.06,"area":2.52,"shot":1.18,"shotBusy":2.22,"drop":0.472,"stance":1.78,"stars":1.55,"launch":0.974,"pulse":0.826,"disrupt":0.806,"ring":0.924,"forge":5.32,"wall":1.48,"wallMore":0.329,"madra":1.16,"scarce":1.3,"leave":8,"lock":0.425,"tick":4.58,"stanceLoss":5.11,"jitter":3.51};

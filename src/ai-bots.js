@@ -1,7 +1,7 @@
 // The computer opponents, all with the same interface, so any of them (or a trained model
 // later) can take the same seat:
 //
-//   const bot = createBot('search', { ...options });
+//   const bot = createBot('opponent', { level: 'hard' });
 //   const choice = bot.choose(viewFor(game, side), { rng, ms });
 //   applyChoice(game, choice);
 //

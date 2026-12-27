@@ -66,7 +66,7 @@ pairs.forEach((defs, k) => {
 assert.ok(new SimGame(ALL.slice(0, 2), mulberry32(1)).prompt, 'a copy can start a fight too');
 console.log(`The fast copy matches the engine over ${pairs.length} fights (${decisions} decisions).`);
 
-for (const name of ['random', 'quick', 'greedy', 'playouts', 'opponent:level=easy', 'opponent:level=hardest']) {
+for (const name of ['random', 'quick', 'greedy', 'playouts', 'opponent:level=easy', 'opponent:level=hard']) {
   const t0 = performance.now();
   const quick = name === 'random' || name === 'quick';
   const some = pairs.filter((_, k) => quick || k % 4 === 0);
