@@ -19,11 +19,11 @@ import { MEASURES } from './ai-eval.js';
 //   overlook  chance of not noticing a wind-up    thrift    how much it minds spending madra
 //   settle    how far below the best a choice can look and still be taken now and then
 //   habit     how strongly style decides (weaker players follow their habits)
+//   recall    how much it expects you to do again what you have just been doing
 export const LEVELS = {
-  easy: { label: 'Easy', budget: 50, horizon: 4, overlook: 0.6, thrift: 0.2, settle: 0.09, habit: 2.5, width: 1 },
-  medium: { label: 'Medium', budget: 80, horizon: 7, overlook: 0.25, thrift: 0.6, settle: 0.035, habit: 1.6, width: 2 },
-  hard: { label: 'Hard', budget: 160, horizon: 12, overlook: 0, thrift: 1, settle: 0.01, habit: 1, width: 2 },
-  hardest: { label: 'Hardest', budget: 420, horizon: 14, overlook: 0, thrift: 1, settle: 0, habit: 0.6, width: 2 },
+  easy: { label: 'Easy', budget: 50, horizon: 4, overlook: 0.6, thrift: 0.2, settle: 0.09, habit: 2.5, width: 1, recall: 0 },
+  medium: { label: 'Medium', budget: 80, horizon: 7, overlook: 0.25, thrift: 0.6, settle: 0.035, habit: 1.6, width: 2, recall: 0.4 },
+  hard: { label: 'Hard', budget: 500, horizon: 12, overlook: 0, thrift: 1, settle: 0.01, habit: 1, width: 2, recall: 0.6 },
 };
 
 // Leans are in chances to win: 0.02 means "as good as a choice that looks 2% better".
@@ -39,7 +39,7 @@ export const STYLES = {
   presser: { label: 'Presser', about: 'Always coming forward. Strikes, doesn’t wait, would rather hit back than defend.',
     strike: 0.03, stance: 0.01, shot: 0.005, take: 0.02, block: -0.015, near: [0, 0.012], patience: 3, nerve: 0.1 },
   builder: { label: 'Builder', about: 'Plays for one big technique and takes a few hits to land it.',
-    ruler: 0.035, big: 0.02, stance: 0.01, take: 0.015, strike: -0.01, patience: 1.2, nerve: 0.15 },
+    ruler: 0.025, big: 0.015, stance: 0.01, take: 0.015, strike: -0.01, patience: 1.2, nerve: 0.15 },
   counter: { label: 'Counterpuncher', about: 'Keeps a little distance, lets you start, and hits while you are winding up.',
     punish: 0.035, dodge: 0.008, redirect: 0.03, stance: 0.01, strike: -0.005, near: [2, 0.006], patience: 0.6 },
   wall: { label: 'Wall', about: 'Hard to move. Builds a shield, blocks, and walks you down.',
@@ -75,16 +75,26 @@ function kindOf(game, f, c) {
   return { stance: 'stance', construct: 'build', forge: 'build', ring: 'build', command: 'shot', disrupt: 'seal', pulse: 'seal', launch: 'leap' }[t.kind] || null;
 }
 
+const LATE = 0.014;
+
 // How much a style likes a choice, before looking at where it leads.
 function leaning(game, me, c, s) {
   const kind = game.prompt.kind;
-  if (kind === 'reaction') return c.key === 'dodgeBlock' ? ((s.dodge || 0) + (s.block || 0)) / 2 : s[c.key] || 0;
+  if (kind === 'reaction') {
+    // Answering everything means never acting: the further off its next turn is, the more it
+    // would rather take the hit and keep that turn.
+    const late = Math.max(0, me.nextTurn - game.time - 1);
+    const delay = late ? game.reactionOutcome(c.key, c.amount).delay : 0;
+    return (c.key === 'dodgeBlock' ? ((s.dodge || 0) + (s.block || 0)) / 2 : s[c.key] || 0) - LATE * Math.min(3, delay) * Math.min(4, late);
+  }
   if (kind === 'opportunity') return c.key === 'strike' ? (s.strike || 0) + (s.punish || 0) / 2 : 0;
   const o = game.opponent(me);
   const k = kindOf(game, me, c);
   let v = (k && s[k]) || 0;
   const t = game.tech(me, c.key);
   if (t && c.amount && t.kind !== 'command') v += (s.big || 0) * (2 * (c.amount * (t.costMult || 1)) / (me.stats.cap * (t.ruler ? 2 : 1)) - 1);
+  // One slow technique at a time: a second on top is only a habit, not a plan.
+  if (k === 'ruler' && me.windups.some((w) => w.end - game.time > 1)) v = Math.min(0, v) - 0.02;
   if (s.punish && (k === 'strike' || k === 'shot' || k === 'area' || k === 'seal') && o.windups.some((w) => w.madra >= 5)) v += s.punish;
   if (s.near && c.key === 'move') {
     const to = me.seg + (c.target === 'left' ? -1 : 1);
@@ -121,15 +131,17 @@ function opponent({ level = 'hard', style = 'auto', budget = null, ...more } = {
       const s = STYLES[name] || STYLES.balanced;
       if (L.overlook) overlook(view, side, L.overlook);
       const think = playouts({
-        width: L.width, horizon: L.horizon, budget: budget || L.budget, weights,
+        width: L.width, horizon: L.horizon, budget: budget || L.budget, weights, recall: L.recall,
         patience: s.patience ?? 1, nerve: s.nerve || 0,
-        lean: (c) => L.habit * leaning(view, me, c, s),
+        lean: (c) => (view.prompt.kind === 'reaction' ? Math.min(1, L.habit) : L.habit) * leaning(view, me, c, s),
       });
       const out = think.choose(view, { rng, ms, sims });
       let pick = out;
-      if (L.settle && out.why.length > 1) {
+      // Openings vary: before anything has happened, more choices are about as good.
+      const settle = L.settle + (view.time < 1.5 ? 0.025 : 0);
+      if (settle && out.why.length > 1) {
         const top = Math.max(...out.why.map((x) => x.value));
-        const close = out.why.filter((x) => x.value > top - L.settle);
+        const close = out.why.filter((x) => x.value > top - settle);
         pick = close[Math.floor(rng() * close.length)];
       }
       return { key: pick.key, amount: pick.amount, target: pick.target, why: out.why, style: name };

@@ -8,19 +8,43 @@ import { physTime, TIMING } from './rules.js';
 
 const c0 = (key, amount = 0, target = '') => ({ key, amount, target });
 
-export function quickMove(g, rng, Q = QUICK) {
+export function quickMove(g, rng, Q = QUICK, repeat = null) {
   const p = g.prompt;
   if (p.kind === 'opportunity') return c0(rng() < 0.8 ? 'strike' : 'let');
   if (p.kind === 'reaction') return quickReaction(g, rng, Q);
   const f = g.fighters[p.fighter];
   const o = g.opponent(f);
   const gap = Math.abs(f.seg - o.seg);
+  // A player tends to go on doing what they have been doing (`repeat`: whose habits, how often).
+  if (repeat && repeat.who === f.index && repeat.keys.length > 2 && rng() < repeat.often) {
+    const key = repeat.keys[Math.floor(rng() * repeat.keys.length)];
+    if (key === 'strike') return gap <= 1 ? c0('strike') : c0('move', 0, o.seg < f.seg ? 'left' : 'right');
+    const t = g.tech(f, key);
+    if (t && t.kind === 'attack' && !t.zone && !t.ruler && g.maxMadra(f, t) >= 3 && (t.area && t.aim !== 'set' && t.shape !== 'line' ? gap <= g.areaSpread(t, 8) : g.reaches(t, f, o))) {
+      return c0(key, Math.max(3, Math.round(g.maxMadra(f, t) * (0.4 + 0.6 * rng()))), t.shape === 'line' || t.aim === 'set' ? 'them' : '');
+    }
+  }
   const list = [];
   let total = 0;
   const add = (weight, c) => { total += weight; list.push([total, c]); };
   if (gap <= 1) add(Q.strike, c0('strike'));
   if (gap > 0) add(gap > 2 ? Q.closeFar : gap > 1 ? Q.close : Q.closeNear, c0('move', 0, o.seg < f.seg ? 'left' : 'right'));
   add(Q.wait, c0('wait', 1));
+  // Standing where something is about to land: walk out, if there is time.
+  for (const w of o.windups) {
+    if (w.end - g.time > 5) continue;
+    const e = g.events.find((x) => x.id === w.eventId);
+    const prof = e && e.action.profile;
+    if (!prof || !prof.shape) continue;
+    const shape = g.areaShape(o, prof, e.time);
+    if (!g.inArea(shape, f.seg).inside) continue;
+    const left = f.seg - shape.lo + 1;
+    const right = shape.hi - f.seg + 1;
+    const step = physTime(TIMING.move, g.speed(f));
+    const go = (n, way, open) => { if (open && n * step < w.end - g.time) add(Q.leave, c0('move', 0, way)); };
+    if (left <= right) go(left, 'left', shape.lo > 0);
+    if (right <= left) go(right, 'right', shape.hi < g.arena.segments - 1);
+  }
   const rich = f.madra / f.stats.pool;
   const busy = o.windups.some((w) => w.madra >= 6);
   for (const t of g.techList(f)) {
@@ -29,6 +53,7 @@ export function quickMove(g, rng, Q = QUICK) {
       if (max < 3) continue;
       const m = Math.max(3, Math.round(max * Math.min(1, Q.small + (1 - Q.small) * rng() * 1.3)));
       const aim = t.shape === 'line' || t.aim === 'set' ? 'them' : '';
+      if (t.aim === 'set' && !g.reaches(t, f, o)) continue;
       if (t.zone) { if (!f.windups.length && !f.zones.length && gap <= 2) add(Q.zone, c0(t.id, m, aim)); }
       else if (t.ruler) { if (!f.windups.length && max > 9) add(Q.ruler, c0(t.id, m, aim)); }
       else if (t.area && t.shape !== 'line') { if (gap <= g.areaSpread(t, m)) add(Q.area, c0(t.id, m, aim)); }
@@ -66,7 +91,9 @@ function quickReaction(g, rng, Q) {
   const max = g.maxMadra(def);
   if (a.profile.effect === 'pulse' || a.construct) return c0('take');
   const madra = Q.madra * (1 + Q.scarce * Math.max(0, 0.5 - def.madra / def.stats.pool));
-  const tick = Q.tick;
+  // The further off its next turn already is, the dearer each tick more: a fighter that only
+  // answers never gets to act.
+  const tick = Q.tick * (1 + Q.lock * Math.max(0, def.nextTurn - g.time - 1));
   let held = 0;
   for (const w of def.windups) if (!g.isPlainStrike(w)) held += w.madra;
   const stances = g.activeStances(def).length;

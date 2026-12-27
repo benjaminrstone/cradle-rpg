@@ -97,7 +97,9 @@ function measure(g, f, o, mine, theirs) {
     h, Math.max(0, 0.35 - h),
     s, Math.max(0, 0.35 - s),
     m, Math.max(0, 0.25 - m) * 4,
-    clamp(f.nextTurn - g.time, 0, 6) / 6,
+    // Every tick until its next turn counts, however many: a fighter that keeps dodging can lose
+    // its turn for good.
+    clamp(f.nextTurn - g.time, 0, 40) / 6,
     threat(g, f, o),
     starThreat(g, f, o),
     barrier ? Math.min(1, barrier.hp / 40) : 0,

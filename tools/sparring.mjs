@@ -1,6 +1,8 @@
 // Sparring partners: opponents that lost out to the one the game uses, kept to measure it by.
 //   brawler   walks in and strikes
 //   shooter   keeps firing its biggest shot
+//   masher    strikes every single turn, and steps in when it can't reach
+//   stepper   shoots from range and steps out of areas just before they land
 //   search    looks a few decisions deep for both sides, averaging over the dice (expectimax)
 //   tree      thousands of short lines, more of them on the choices that do well (Monte Carlo tree search)
 //   playout   the mechanics tools' search player (tools/bot.mjs)
@@ -193,6 +195,37 @@ function tree({ width = 2, explore = 0.15, weights = WEIGHTS, plies = 10, roll =
   };
 }
 
+// The two tricks that beat the first version of the opponent in playtests. They should lose now.
+const toward = (f, o) => (o.seg < f.seg ? 'left' : 'right');
+function masher() {
+  return {
+    choose(view) {
+      const p = view.prompt;
+      if (p.kind === 'opportunity') return { key: 'strike', amount: 0, target: '' };
+      if (p.kind === 'reaction') return plainReaction(view);
+      const f = view.current();
+      const o = view.opponent(f);
+      const fast = view.techList(f).find((t) => t.kind === 'stance' && (t.speedMult || t.buildUp) && !f.stances[t.id]);
+      if (fast && view.gap() <= 1 && f.madra > 25 && view.plan(f, fast.id).enabled) return { key: fast.id, amount: 0, target: '' };
+      return view.gap() <= 1 ? { key: 'strike', amount: 0, target: '' } : { key: 'move', amount: 0, target: toward(f, o) };
+    },
+  };
+}
+function stepper() {
+  const base = scripted({ near: false });
+  return {
+    choose(view, o) {
+      if (view.prompt.kind !== 'turn') return base.choose(view, o);
+      const f = view.current();
+      const them = view.opponent(f);
+      const soon = view.events.find((e) => e.actor === them.index && e.action.profile && e.action.profile.shape && e.time - view.time < 3 && view.inArea(view.areaShape(them, e.action.profile, e.time), f.seg).inside);
+      if (soon) for (const way of [toward(f, them) === 'left' ? 'right' : 'left', toward(f, them)]) if (view.plan(f, 'move', 0, way).enabled) return { key: 'move', amount: 0, target: way };
+      return base.choose(view, o);
+    },
+  };
+}
+registerBot('masher', masher);
+registerBot('stepper', stepper);
 registerBot('brawler', () => scripted({ near: true }));
 registerBot('shooter', () => scripted({ near: false }));
 registerBot('search', search);

@@ -2,9 +2,9 @@
 // who wins, how long fights last and which options get used. See tools/arena.md.
 //
 //   node tools/arena.mjs                                   every canon fighter against every other
-//   node tools/arena.mjs --bot shooter --seeds 50          the same, with another bot in both seats
-//   node tools/arena.mjs --a brawler --b shooter           one bot against another, over all matchups
-//   node tools/arena.mjs --bots random,brawler,shooter     a league table of bots
+//   node tools/arena.mjs --bot quick --seeds 100           the same, with another bot in both seats
+//   node tools/arena.mjs --a greedy --b shooter            one bot against another, over all matchups
+//   node tools/arena.mjs --bots quick,brawler,shooter      a league table of bots
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
@@ -256,11 +256,11 @@ if (isMainThread && process.argv[1] === fileURLToPath(import.meta.url)) {
   const ids = opt('fighters') ? opt('fighters').split(',') : all.filter((f) => !f.extra).map((f) => f.id);
   const missing = ids.filter((id) => !all.some((f) => f.id === id));
   if (missing.length) { console.log(`No fighter called ${missing.join(', ')}. There are: ${all.map((f) => f.id).join(', ')}`); process.exit(1); }
-  const same = opt('bot', 'brawler');
+  const same = opt('bot', 'opponent:budget=160');
   const league = opt('bots') && opt('bots').split(';').flatMap((x) => (x.includes('=') ? [x] : x.split(',')));
   const pairs = league ? (opt('against') ? league.map((a) => [a, opt('against')]) : league.flatMap((a, i) => league.slice(i + 1).map((b) => [a, b]))) : [[opt('a', same), opt('b', opt('a', same))]];
   for (const spec of new Set(pairs.flat())) createBot(spec); // a typo stops here
-  const seeds = Number(opt('seeds', league ? 5 : 20));
+  const seeds = Number(opt('seeds', league ? 5 : 8));
   const settings = {
     arena: true, file: opt('file'), sims: opt('sims') && Number(opt('sims')), ms: opt('ms') && Number(opt('ms')), reveal: has('reveal'),
     maxDecisions: Number(opt('max-decisions', 600)),
