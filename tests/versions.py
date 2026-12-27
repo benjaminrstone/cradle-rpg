@@ -119,9 +119,9 @@ class Versions(unittest.TestCase):
         for path, game in (("", "m"), ("/v/one", "a"), ("/v/two", "b")):
             self.assertEqual(json.loads(self.get(f"{path}/api/state")[1])["gameId"], game)
             self.assertEqual(self.get(f"{path}/api/state", key="")[0], 401)
-        fight = json.dumps({"gameId": "zz", "result": "Win", "fighters": [], "log": []}).encode()
+        fight = json.dumps({"gameId": "zz", "result": "Win", "time": 1, "fighters": [{"name": "A"}, {"name": "B"}], "log": ["t=1 Hit."]}).encode()
         self.assertEqual(self.get("/v/one/api/fight", fight)[0], 204)
-        self.assertEqual(len(list((self.tmp / "data" / "versions" / "one" / "fights").glob("*.md"))), 1)
+        self.assertEqual(len(list((self.tmp / "data" / "versions" / "one" / "fights").glob("*.json"))), 1)
         self.assertFalse((self.tmp / "data" / "fights").exists())
 
     def test_claude_reads_the_versions_own_docs(self):

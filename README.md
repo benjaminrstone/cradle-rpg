@@ -15,6 +15,15 @@ python serve.py 8123
 
 Then open http://localhost:8123. Fights, builds and custom Paths are saved in the browser.
 
+## Saved fights
+
+Every fight played on the hosted game, on any version, is saved so it can be replayed: the board at the start, each choice by both sides, and the dice. See `fights.md`.
+
+```bash
+node tools/fights.mjs list
+node tools/fights.mjs show ID
+```
+
 ## Regression check
 
 ```bash

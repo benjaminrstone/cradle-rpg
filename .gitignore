@@ -2,12 +2,13 @@
 .duel/
 # The sync key and the Claude API key
 *.key
-# Fight records and animation renders stay on this PC
+# What a local server saves, and animation renders. (Fights from the hosted game are on the "fights" branch.)
 fights/
 animations/
 *.xlsx
 # The Paths spreadsheet is shared so cloud sessions can read it
 !cradle-techniques-and-paths.xlsx
 __pycache__/
+release.json
 release.tar.gz
 /versions/
