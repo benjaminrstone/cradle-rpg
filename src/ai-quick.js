@@ -30,6 +30,7 @@ export function quickMove(g, rng, Q = QUICK, repeat = null) {
   if (gap <= 1) add(Q.strike, c0('strike'));
   if (gap > 0) add(gap > 2 ? Q.closeFar : gap > 1 ? Q.close : Q.closeNear, c0('move', 0, o.seg < f.seg ? 'left' : 'right'));
   add(Q.wait, c0('wait', 1));
+  if (g.cycleGain(f, 3) > 4) add(f.madra < 0.2 * f.stats.pool ? Q.strike : f.madra < 0.5 * f.stats.pool ? Q.strike / 3 : Q.wait, c0('wait', 3));
   // Standing where something is about to land: walk out, if there is time.
   for (const w of o.windups) {
     if (w.end - g.time > 5) continue;

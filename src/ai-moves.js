@@ -128,6 +128,8 @@ function doesSomething(game, f, o, key, t, m) {
 // Moments worth waiting for: just after something lands or someone acts.
 function waits(game, f, o, width) {
   const out = new Set([1]);
+  // Long enough to be worth cycling for.
+  if (game.cycleGain(f, 3) > 1) { out.add(3); if (width > 1 && game.cycleGain(f, 5) > game.cycleGain(f, 3) + 1) out.add(5); }
   const after = (t) => { const w = Math.ceil((t - game.time) * 10 + 0.01) / 10; if (w >= R.TIMING.waitMin && w <= R.TIMING.waitMax) out.add(w); };
   after(o.nextTurn);
   for (const w of o.windups) after(w.end);
