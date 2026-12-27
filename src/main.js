@@ -137,7 +137,7 @@ function fighterChips(f) {
   for (const w of f.windups) {
     const detail = game.describeWindup(w);
     const verb = windupVerb(w);
-    chips.push(`<span class="chip windup" data-ev="${w.eventId}" title="${w.label}${w.madra ? `: ${fmt(w.madra)} madra, already paid` : ''}${detail ? `\n${detail}` : ''}"><span class="ic">${verb === 'lands' ? '▼' : verb === 'up' ? '◆' : '☆'}</span>`
+    chips.push(`<span class="chip windup" data-ev="${w.eventId}" title="${w.label}${w.madra ? `: ${fmt(w.madra)} madra committed` : ''}${detail ? `\n${detail}` : ''}"><span class="ic">${verb === 'lands' ? '▼' : verb === 'up' ? '◆' : '☆'}</span>`
       + `${w.label}${w.madra && !w.label.includes(`(${w.madra})`) ? ` · ${w.madra}` : ''}${w.boost ? ` <span class="muted">+${fmt(w.boost)}</span>` : ''}`
       + `<span class="r">${verb} ${inTicks(w.end)}</span><span class="prog" style="width:${progress(w) * 100}%"></span>`
       + `${detail ? `<span class="chip-detail">${detail}</span>` : ''}</span>`);
@@ -512,9 +512,10 @@ function reactionModel() {
   // Controls: what the dodge and the block do, from the API.
   const st = ro.dodge.step;
   const slips = kind === 'attack' && game.slippery(prof);
+  const tired = def.dodges ? ` · dodge ${def.dodges + 1} since your last turn, each worth 1 less` : '';
   const dodgeText = !canDodge ? '' : st
     ? (st.escapes ? `From its edge, you step out of it into ${segName(st.to)}: <b>it misses you</b>` : `No way out of it from here: the dodge cuts its damage by ${pct(ro.dodge.reduction)}`)
-    : `+${ro.dodge.bonus} Defense on ${a.hits > 1 ? 'every hit' : 'the hit'}${slips ? ` · <b>half the time</b> if ${a.hits > 1 ? 'they all miss' : 'it misses'}` : ''}`;
+    : `+${ro.dodge.bonus} Defense on ${a.hits > 1 ? 'every hit' : 'the hit'}${slips ? ` · <b>half the time</b> if ${a.hits > 1 ? 'they all miss' : 'it misses'}` : ''}${tired}`;
   const blockText = !canBlock ? '' : kind === 'pulse' ? `−${ro.block.soakPerMadra} strength per madra · up to ${ro.block.maxBase}`
     : `soaks ${ro.block.soakPerMadra} per madra${a.hits > 1 ? ', shared by the hits' : ''} · up to ${ro.block.maxBase}${prof.area ? '' : ' · spent even on a miss'}`;
 

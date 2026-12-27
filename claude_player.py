@@ -52,6 +52,8 @@ def fighter_line(f):
     ]
     if f.get("spent"):
         lines.append(f"    SPENT: under {f['spentBelow']} madra, so attacks on them get +2 to hit and do 1.5x damage before reduction, and their Moves are slower")
+    if f.get("dodges"):
+        lines.append(f"    has dodged {f['dodges']} time(s) since their last turn: the next dodge is worth {f['dodges']} less Defense")
     if f.get("pushed"):
         lines.append(f"    dodges and blocks have pushed their next turn back {f['pushed']} ticks since their last one (4 at most; after that defending costs no time)")
     for s in f["stances"]:
@@ -70,7 +72,7 @@ def fighter_line(f):
             where = f", {kind} over {span_text(area)}{aim}"
             if area.get("zone"):
                 where += ", a zone that stays and pulses"
-        lines.append(f"    winding up: {p['label']} ({p['madra']} madra already paid{boost}{where}), lands t={p['lands']}")
+        lines.append(f"    winding up: {p['label']} ({p['madra']} madra committed{boost}{where}), lands t={p['lands']}")
     for z in f.get("zones", []):
         lines.append(f"    zone: {z['name']} over {span_text(z)}, until t={z['until']}" + (f", slows {round(z['slow'] * 100)}% inside" if z.get("slow") else ""))
     if f.get("segment") is not None:

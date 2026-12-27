@@ -35,6 +35,7 @@ export class Game {
       lockedUntil: {},    // id -> time a dropped stance can be raised again
       windups: [],        // own wind-ups in progress; a hit over the threshold breaks them all
       seg: this.arena.starts[i], // the segment of the strip the fighter stands in
+      dodges: 0,          // dodges made since their last turn: each is worth less than the one before
       pushed: 0,          // ticks their dodges and blocks have cost since their last turn
       moving: null,       // a Move or Launch under way: { start, end, from, to, flight }
       constructs: [],     // Forged constructs: { id, kind, name, hp, maxHp, madra? }
@@ -530,6 +531,9 @@ export class Game {
       prof.hitDamages ? { ...prof, damage: prof.hitDamages[i] ?? prof.hitDamages[prof.hitDamages.length - 1] } : prof);
   }
 
+  // The madra still in a star: one that has been damaged lands for less.
+  starPower(c) { return Math.max(1, Math.round((c.madra * c.hp) / c.maxHp)); }
+
   starProfile(owner, madra) {
     return {
       name: `Crown star (${madra})`,
@@ -559,9 +563,12 @@ export class Game {
   defense(attacker, defender, dodging) {
     const sm = R.speedMod(this.speed(defender), this.speed(attacker));
     let d = 6 + defender.stats.perception + sm - (this.isSpent(defender) ? R.SPENT.toHit : 0);
-    if (dodging) d += R.dodgeBonus(this.speed(defender), this.speed(attacker));
+    if (dodging) d += this.dodgeBonus(defender, attacker);
     return d;
   }
+
+  // Defense from dodging: a point less for every dodge since the defender's last turn.
+  dodgeBonus(def, att) { return Math.max(0, R.dodgeBonus(this.speed(def), this.speed(att)) - (def.dodges || 0)); }
 
   // What an attack from att at def (or def's construct c) takes to hit, where they'll be at
   // time t: -1 per segment past its best distance, and -2 if the target is in cover.
@@ -898,7 +905,7 @@ export class Game {
     const pulse = a.profile.effect === 'pulse';
     const results = pulse ? [] : this.hitResults(att, def, a.profile, a.hits);
     const each = results.map((r) => r.dmg);
-    const bonus = R.dodgeBonus(this.speed(def), this.speed(att));
+    const bonus = this.dodgeBonus(def, att);
     const dodgeChance = this.hitChance(att, def, a.profile, true);
     // Against an area, a dodge steps out of it from its edge; otherwise it cuts the damage.
     const step = a.profile.area && !pulse ? this.dodgeStep(def, a.profile) : null;
@@ -1166,6 +1173,7 @@ export class Game {
       if (a.profile.area) this.areaConstructHits(att, def, a.profile, a.hits);
     } else if (choice !== 'redirect') this.resolveAttack(att, def, a.profile, a.hits, dodging && !step, dr, step ? ro.dodge.reduction : 0);
     def.defending = 0;
+    if (dodging) def.dodges = (def.dodges || 0) + 1;
     // The block is paid for once the attack is over, so emptying the pool on it can't make this
     // same attack worse.
     if (m > 0) this.spend(def, cost, false);
@@ -1465,6 +1473,7 @@ export class Game {
         this.advanceTo(fNext.nextTurn);
         if (this.checkEnd()) return;
         fNext.pushed = 0;
+        fNext.dodges = 0;
         this.prompt = { kind: 'turn', fighter: fNext.index };
         this.decision++;
       }

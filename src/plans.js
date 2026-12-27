@@ -125,18 +125,18 @@ export const PLANS = {
 
   // Dropping Crown stars: biggest first, as one attack with a hit per star.
   command(g, f, { amount, o }) {
-    const stars = g.stars(f).sort((a, b) => b.madra - a.madra);
+    const stars = g.stars(f).sort((a, b) => g.starPower(b) - g.starPower(a));
     if (!stars.length) return { enabled: false, reason: 'No stars forged', lines: [] };
     const n = Math.min(Math.max(1, Math.round(amount) || stars.length), stars.length);
     const chosen = stars.slice(0, n);
-    const after = chosen.map((c) => g.hitResult(f, o, g.starProfile(f, c.madra)).dmg);
-    const chance = g.hitChance(f, o, g.starProfile(f, chosen[0].madra));
+    const after = chosen.map((c) => g.hitResult(f, o, g.starProfile(f, g.starPower(c))).dmg);
+    const chance = g.hitChance(f, o, g.starProfile(f, g.starPower(chosen[0])));
     const land = g.time + STAR.dropTime;
     return {
       enabled: true, reason: '',
       lines: [
         `Drops ${n} of ${stars.length} star(s), biggest first · they land t=${fmt(land)} · next turn then`,
-        `${chosen.map((c) => c.madra).join(' + ')} madra: ${after.join(' + ')} spirit damage after reduction · ${pct(chance)} to hit each`,
+        `${chosen.map((c) => g.starPower(c)).join(' + ')} madra: ${after.join(' + ')} spirit damage after reduction · ${pct(chance)} to hit each`,
       ],
       nextTurn: land,
       queue: [{ time: land, label: `${n} star(s) land`, type: 'attack' }, TURN],
@@ -146,9 +146,9 @@ export const PLANS = {
       },
       apply: () => {
         f.constructs = f.constructs.filter((c) => !chosen.includes(c));
-        const profile = { ...g.starsProfile(f, chosen.map((c) => c.madra)), target: '' };
+        const profile = { ...g.starsProfile(f, chosen.map((c) => g.starPower(c))), target: '' };
         g.events.push({ id: g.nextId++, time: land, type: 'resolve', actor: f.index, action: { kind: 'attack', profile } });
-        g.addLog(`${f.name} drops ${n} star${n > 1 ? 's' : ''} from the Crown (${chosen.map((c) => c.madra).join(', ')} madra; landing t=${fmt(land)}).`, '', f.index);
+        g.addLog(`${f.name} drops ${n} star${n > 1 ? 's' : ''} from the Crown (${chosen.map((c) => g.starPower(c)).join(', ')} madra; landing t=${fmt(land)}).`, '', f.index);
       },
     };
   },
