@@ -551,9 +551,10 @@ export class Game {
   }
 
   // Area attacks don't roll, so they always hit.
-  hitChance(attacker, defender, prof, dodging = false) {
+  // t: when it lands, for a wind-up (someone may be moving).
+  hitChance(attacker, defender, prof, dodging = false, t = this.time) {
     if (prof.area) return 1;
-    const need = this.defense(attacker, defender, dodging) - attacker.stats.precision - prof.toHit + this.shot(attacker, defender, prof).pen;
+    const need = this.defense(attacker, defender, dodging) - attacker.stats.precision - prof.toHit + this.shot(attacker, defender, prof, null, t).pen;
     return R.chanceAtLeast(need);
   }
 
@@ -567,10 +568,10 @@ export class Game {
     return [s.range ? `−${s.range} range` : '', s.cover ? `−${s.cover} cover` : ''].filter(Boolean).join(', ');
   }
 
-  hitText(attacker, defender, prof) {
+  hitText(attacker, defender, prof, t = this.time) {
     if (prof.area) return 'area attack, no roll';
-    const s = this.shot(attacker, defender, prof);
-    return `${pct(this.hitChance(attacker, defender, prof))} to hit${s.pen ? ` (${this.penText(s)})` : ''}`;
+    const s = this.shot(attacker, defender, prof, null, t);
+    return `${pct(this.hitChance(attacker, defender, prof, false, t))} to hit, ${pct(this.hitChance(attacker, defender, prof, true, t))} if they dodge${s.pen ? ` (${this.penText(s)})` : ''}`;
   }
 
   // What one hit does to a fighter. Pure: doesn't change anything. In order:
@@ -718,7 +719,7 @@ export class Game {
   reraiseDelay(f) { return R.TIMING.reraiseDelay * R.controlFactor(f.stats.control); }
 
   // A preview line for an attack: damage after the target's reduction, and the chance to hit.
-  attackLines(f, prof, hits, tc = null) {
+  attackLines(f, prof, hits, tc = null, landAt = this.time) {
     const o = this.opponent(f);
     if (tc) {
       const dmg = this.constructDamage(prof);
@@ -727,7 +728,7 @@ export class Game {
     const res = this.hitResult(f, o, prof);
     const soak = res.absorbed ? ` (barrier soaks ${fmt(res.absorbed)})` : '';
     const where = res.track === 'spirit' ? ' to spirit' : '';
-    return `${hits > 1 ? hits + ' hits × ' : ''}${fmt(prof.damage)} damage (${res.dmg}${where} after reduction${soak}) · ${this.hitText(f, o, prof)}`;
+    return `${hits > 1 ? hits + ' hits × ' : ''}${fmt(prof.damage)} damage (${res.dmg}${where} after reduction${soak}) · ${this.hitText(f, o, prof, landAt)}`;
   }
 
   attackNotes(f, t, prof, madra) {
@@ -823,13 +824,14 @@ export class Game {
     }
     if (p.path) out.path = p.path;
     // The expected damage of an attack on the opponent, if it lands.
+    const landing = p.queue.find((q) => q.type === 'attack');
     const hit = (prof, hits) => {
       if (target) { out.notes[o.index] = 'aimed at a construct'; return; }
       const res = this.hitResult(f, o, prof);
       add(o.index, res.track, -res.dmg * hits);
       out.notes[o.index] = prof.area
         ? `${hits > 1 ? `${hits} hits, ` : ''}no roll`
-        : `if ${hits > 1 ? `all ${hits} hit` : 'it hits'} (${pct(this.hitChance(f, o, prof))}${hits > 1 ? ' each' : ''})`;
+        : `if ${hits > 1 ? `all ${hits} hit` : 'it hits'} (${pct(this.hitChance(f, o, prof, false, landing ? landing.time : this.time))}${hits > 1 ? ' each' : ''})`;
     };
     if (p.project) p.project({ out, add, hit });
     return out;
@@ -1092,6 +1094,7 @@ export class Game {
     const m = blocking && !(step && step.escapes) ? this.blockAmount(ro, blockBase) : 0;
     const cost = m;
     const dr = R.blockReduction(m);
+    const before = def.nextTurn;
     const payBlock = () => { this.spend(def, cost, false); this.delayTurn(def, R.TIMING.blockDelay); };
 
     if (choice === 'redirect') {
@@ -1128,12 +1131,15 @@ export class Game {
       if (!dodging && m === 0) this.addLog(`${def.name} lets it come.`, 'dim', def.index);
     }
     this.prompt = null;
+    // An interrupt frees a fighter's turn, but not from the time this defence takes.
+    def.defending = Math.max(0, def.nextTurn - before);
     if (pulse) this.applyPulse(att, def, a.profile, dr);
     else if (c) this.resolveConstructAttack(att, def, a.profile, c, dr);
     else if (step && step.escapes) {
       this.addLog(`${att.name}'s ${a.profile.name} misses ${def.name}.`, 'miss', att.index, { on: def.index, kind: 'miss', text: 'out of it' });
       if (a.profile.area) this.areaConstructHits(att, def, a.profile, a.hits);
     } else if (choice !== 'redirect') this.resolveAttack(att, def, a.profile, a.hits, dodging && !step, dr, step ? ro.dodge.reduction : 0);
+    def.defending = 0;
     this.advance();
   }
 
@@ -1372,7 +1378,7 @@ export class Game {
       cancelled = true;
     }
     f.windups = f.windups.filter((w) => !hit.includes(w) || this.isPlainStrike(w));
-    if (cancelled) f.nextTurn = Math.min(f.nextTurn, this.time + R.TIMING.interruptStagger);
+    if (cancelled) f.nextTurn = Math.min(f.nextTurn, this.time + R.TIMING.interruptStagger + (f.defending || 0));
   }
 
   // ---------- time ----------

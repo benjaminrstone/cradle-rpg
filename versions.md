@@ -26,18 +26,22 @@ Push to the branch again. Open tabs show the "reload" banner, and a fight in pro
 
 ## Retire
 
-Either add `"retired": true` to `version.json` and push, which keeps the branch, or delete the branch. The address then says the version is gone. Fights it saved on the server stay in the data folder.
+Add `"retired": true` to `version.json` and push. The address then says the version is gone, and the branch stays as a record. Deleting the branch on GitHub does the same, but cloud sessions can't delete branches. Fights it saved on the server stay in the data folder.
 
 When a version wins, merge it to `main` **without its `version.json`**, then retire it.
 
 ## What a version can change
 
-Published: `index.html`, `styles.css`, `src/*.js` (no subfolders) and the six design docs. Everything else always comes from `main`: `serve.py`, `versions.py`, `claude_player.py` and the workflows. So a broken version can't take down the main game or another version. To change one of those files, merge the change to `main`.
+Published: `index.html`, `styles.css`, `src/*.js` (no subfolders) and the six design docs. Everything else always comes from `main`: `serve.py`, `fights.py`, `versions.py`, `claude_player.py` and the workflows. So a broken version can't take down the main game or another version. To change one of those files, merge the change to `main`.
 
 - **Addresses in the code:** write `api/state` and `src/main.js` without a leading slash, or they'd reach the main game. The check refuses `/api/` and `/src/`.
 - **Saves:** each version has its own fights, builds, Paths and settings, starting empty. The server gives each version its own `localStorage` (`version-chip.js`), so use `getItem` and `setItem` as usual and don't add the version's name yourself. Don't use `indexedDB`, cookies or `sessionStorage`, which all versions share.
 - **Which version is this?** The server adds the label by the page's heading. Leave `.topbar h1` in the page, or the label goes at the very top.
 - **Trust:** all versions share one site, so a version's scripts could reach the sync key in the browser. Publish only code written for this project.
+
+## Saved fights
+
+Every fight is saved as a replay (`fights.md`), as long as the version keeps `src/record.js` and what `main.js` does with it: `track(game, playedBy)` when a fight starts or is restored, `sendFight(game)` after every change, and `rescueFights()` on load. A version with its own page or opponent has to do the same, with a `playedBy` that names who chooses. New ways to choose, beyond `act`, `react`, `opportunity` and `setDrawOffer`, need adding to `METHODS` in `src/record.js`, `fights.py` and `tools/fights.mjs`.
 
 ## Claude as an opponent
 

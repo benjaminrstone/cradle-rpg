@@ -16,6 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 NAME = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$")
+COMMIT = re.compile(r"^[0-9a-f]{40}$")
 HEAD = re.compile(r"<head[^>]*>", re.I)
 MAIN_TITLE = "Main game"
 MAIN_SUMMARY = "Ideas land here once they have proved themselves in a version."
@@ -49,9 +50,24 @@ def published(folder):
     return sorted(found, key=lambda v: v["updated"], reverse=True)
 
 
-def with_chip(page, name="", title=MAIN_TITLE):
-    """The game's page with the chip script first, before any of the game's own scripts."""
-    tag = f'<script src="/version-chip.js" data-name="{html.escape(name)}" data-title="{html.escape(title)}"></script>'
+def commit(root):
+    """The commit a copy of the game was built from, or "" (a copy that wasn't deployed). The
+    deploy of the main game writes release.json; a version's is in its version.json."""
+    for f in ("release.json", "version.json"):
+        try:
+            code = json.loads((root / f).read_text(encoding="utf-8"))["commit"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if isinstance(code, str) and COMMIT.match(code):
+            return code
+    return ""
+
+
+def with_chip(page, name="", title=MAIN_TITLE, code=""):
+    """The game's page with the chip script first, before any of the game's own scripts. The
+    commit goes with it, so a fight's record can say which code it was played on."""
+    tag = (f'<script src="/version-chip.js" data-name="{html.escape(name)}" data-title="{html.escape(title)}"'
+           f' data-code="{html.escape(code)}"></script>')
     m = HEAD.search(page)
     at = m.end() if m else 0
     return page[:at] + tag + page[at:]
