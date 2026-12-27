@@ -121,7 +121,7 @@ try {
     assert.equal(top.choices, r.parts.reduce((s, p) => s + p.choices.length, 0));
     assert.equal(top.key, false);
     const saved = await one(top.id);
-    assert.equal(saved.parts.length, fights % 3 === 0 && top.choices > 24 ? 2 : saved.parts.length);
+    assert.deepEqual(saved.parts.map((p) => p.code), r.parts.filter((p, i) => !i || p.choices.length).map((p) => p.code), 'a reload onto new code starts a new part, and any other reload carries on');
     assert.ok(!JSON.stringify(await list()).includes(r.id) && !JSON.stringify(saved).includes(r.id), 'the secret id stays secret');
     assert.ok(!/Bob|Benjamin|My own words|Private words|b-1"?,"name":"Uncle/.test(JSON.stringify(saved)), 'typed names are left out');
     const log = await check(saved);
@@ -168,7 +168,7 @@ try {
     'deep nesting': '['.repeat(20000) + ']'.repeat(20000), 'too much': JSON.stringify(good()).padEnd(100_001),
     'a prototype': JSON.stringify(good()).replace('"from":{', '"from":{"__proto__":{},'), 'not a number': JSON.stringify(good()).replace('"time":1', '"time":NaN'),
   };
-  await Promise.all(Object.entries(refused).map(async ([what, body]) => assert.equal(await send(body), 400, what)));
+  for (const [what, body] of Object.entries(refused)) assert.equal(await send(body), 400, what);
 
   // A later, longer record of a fight replaces the earlier one; a shorter one or one after the end doesn't.
   const grow = good();
@@ -204,7 +204,8 @@ try {
   assert.equal((await one(logs[0].id)).text, '# Lindon wins');
 
   // Strangers can only add so many in an hour, and someone with the key isn't held up by that.
-  const statuses = await Promise.all(Array.from({ length: 70 }, () => send(good())));
+  const statuses = [];
+  for (let i = 0; i < 14; i++) statuses.push(...await Promise.all(Array.from({ length: 5 }, () => send(good()))));
   assert.ok(statuses.includes(429) && statuses.every((s) => s === 204 || s === 429));
   assert.equal(await send(good(), { withKey: true }), 204);
   assert.ok((await list()).every((r) => r.version !== undefined && r.saved));
