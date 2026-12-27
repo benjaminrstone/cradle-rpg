@@ -40,8 +40,56 @@ export class Game {
       zones: [],          // areas this fighter has left lingering on the field (see zones)
       seen: [],           // technique ids this fighter has used, so the opponent can look them up
     }));
+    for (const f of this.fighters) if (f.opening) this.openWith(f, f.opening);
     this.addLog(`The fight begins in the ${this.arena.name}: ${this.rangeText()}.`, 'system');
     this.advance();
+  }
+
+  // A fight can catch a fighter part-way through something (def.opening): short of health,
+  // spirit or madra, and with a project already building. A project is a long wind-up that isn't
+  // a technique, like advancing a stage. It builds in steps while its fighter keeps acting, each
+  // finished step is safe, and the last one changes them. It breaks like any wind-up: the step
+  // under way is lost, and taking it up again (the "resume" action) starts that step over.
+  // (seg: the segment they start in, counting from 0.)
+  // { label, ticks, steps, madra, grow, stage, done, desc }: ticks and madra for each step, what
+  // finishing multiplies stats by, and the new stage.
+  openWith(f, { health, spirit, madra, seg, project }) {
+    if (seg != null) f.seg = seg;
+    if (health != null) f.health = Math.min(f.stats.health, health);
+    if (spirit != null) f.spirit = Math.min(f.stats.spirit, spirit);
+    if (madra != null) f.madra = Math.min(f.stats.pool, madra);
+    if (project) this.startProject(f, { step: 1, ...project });
+  }
+
+  startProject(f, project) {
+    f.paused = null;
+    this.startWindup(f, project.ticks, { kind: 'project', project }, project.madra || 0, { label: this.projectLabel(project), project });
+  }
+
+  projectLabel(p) { return p.steps > 1 ? `${p.label} ${p.step}/${p.steps}` : p.label; }
+
+  // Stats grown by a finished project. Health, spirit and madra rise by what was added to their
+  // most, so wounds stay.
+  static grown(stats, grow) {
+    const out = { ...stats };
+    for (const [k, x] of Object.entries(grow)) out[k] = Math.round(stats[k] * x);
+    return out;
+  }
+
+  finishProject(f, p) {
+    if (p.step < p.steps) {
+      this.addLog(`${f.name}: ${this.projectLabel(p)} is done, and safe.`, '', f.index);
+      this.startProject(f, { ...p, step: p.step + 1 });
+      return;
+    }
+    const before = f.stats;
+    f.stats = Game.grown(before, p.grow || {});
+    f.grew = p;
+    if (p.stage) f.stage = p.stage;
+    f.health += f.stats.health - before.health;
+    f.spirit += f.stats.spirit - before.spirit;
+    f.madra += f.stats.pool - before.pool;
+    this.addLog(`${f.name} ${p.done || `finishes: ${p.label}`}.`, 'first', f.index, { on: f.index, kind: 'reveal', text: p.stage || p.label });
   }
 
   // ---------- save and restore ----------
@@ -62,6 +110,7 @@ export class Game {
     g.fighters = state.fighters.map((f) => {
       const def = defs.find((d) => d.id === f.id);
       const out = def ? { ...f, ...def, stats: { ...def.stats } } : f;
+      if (def && f.grew) Object.assign(out, { stats: Game.grown(def.stats, f.grew.grow || {}), stage: f.grew.stage || def.stage });
       out.health = Math.min(out.health, out.stats.health);
       out.spirit = Math.min(out.spirit, out.stats.spirit);
       out.madra = Math.min(out.madra, out.stats.pool);
@@ -271,7 +320,7 @@ export class Game {
   }
 
   areaFields(t, madra) {
-    const zone = t.zone ? { zone: { duration: t.zone.duration, every: t.zone.every, slow: Math.min(R.ZONE_SLOW_MAX, (t.zone.slowPerMadra || 0) * madra) } } : {};
+    const zone = t.zone ? { zone: { duration: t.zone.duration, every: t.zone.every, slow: Math.min(R.ZONE_SLOW_MAX, (t.zone.slowPerMadra || 0) * madra), ...(t.zone.single ? { single: true } : {}) } } : {};
     if (t.shape === 'line') return { shape: 'line', aim: 'line', length: Math.min(A.LINE_MAX, this.grown(t.length ?? 1, t, madra)), ...zone };
     return { shape: 'spread', aim: t.aim === 'set' ? 'set' : 'self', spread: this.areaSpread(t, madra), fills: !!t.fills, ...zone };
   }
@@ -395,6 +444,8 @@ export class Game {
       until: this.time + z.duration, pulses,
       pulse: { ...prof, zone: undefined, damage: (prof.damage * R.ZONE_TOTAL) / pulses, landed: fixed },
     };
+    // A zone marked single replaces the last one instead of piling up on it.
+    if (z.single) for (const old of [...f.zones]) this.endZone(f, old, 'gives way to the new one');
     f.zones.push(zone);
     this.addLog(`${f.name}'s ${prof.name} settles on ${this.shapeText(fixed)} for ${fmt(z.duration)} ticks${zone.slow ? `: Speed −${pct(zone.slow)} inside` : ''}.`, 'hit', f.index);
     for (let n = 1; n < pulses; n++) {
@@ -656,6 +707,8 @@ export class Game {
     };
     opts[0] = withTargets(opts[0], this.attackProfile(f, 'strike'));
 
+    if (f.paused) opts.push({ key: 'resume', label: `Resume: ${this.projectLabel(f.paused)}`, group: 'project', desc: f.paused.desc });
+
     for (const t of this.techList(f)) {
       if (t.kind === 'stance' && f.stances[t.id]) {
         opts.push({ key: `drop:${t.id}`, label: `Drop ${t.name}`, group: 'drop' });
@@ -689,7 +742,7 @@ export class Game {
   // ---------- turn plans ----------
   // preview(), project() and act() all read from the same plan (one planner per kind, PLANS below).
   //   enabled, reason, warning, lines  the preview
-  //   cost      madra spent up front (Black Flame burns its user for it)
+  //   cost      madra spent up front (Black Flame burns its user for it, unless the plan is `clean`)
   //   nextTurn  when the fighter acts again
   //   queue     ghost queue items, in order; TURN marks the fighter's next turn
   //   path      a move, for the field: { who, from, to }
@@ -700,7 +753,7 @@ export class Game {
   plan(f, key, amount = 0, target = '') {
     const o = this.opponent(f);
     const t = this.tech(f, key);
-    const kind = key === 'strike' || key === 'move' || key === 'wait' ? key : key.startsWith('drop:') ? 'drop' : t.kind;
+    const kind = key === 'strike' || key === 'move' || key === 'wait' || key === 'resume' ? key : key.startsWith('drop:') ? 'drop' : t.kind;
     const ctx = { key, t, amount, target, o, spd: this.speed(f), tc: target ? o.constructs.find((c) => c.id === target) : null };
     return PLANS[kind](this, f, ctx);
   }
@@ -813,7 +866,7 @@ export class Game {
     const add = (who, k, v) => { out.deltas[who][k] = (out.deltas[who][k] || 0) + v; };
     if (p.cost != null) {
       add(f.index, 'madra', -p.cost);
-      if (this.path(f).selfBurn) { const b = R.burn(p.cost); add(f.index, 'health', -b.health); add(f.index, 'spirit', -b.spirit); }
+      if (this.path(f).selfBurn && !p.clean) { const b = R.burn(p.cost); add(f.index, 'health', -b.health); add(f.index, 'spirit', -b.spirit); }
     }
     // Queue item types: turn, attack, move, stance, construct, buildup (each gets its own marker shape).
     for (const q of p.queue) {
@@ -987,9 +1040,9 @@ export class Game {
     if (!p.enabled) return;
     if (p.free) { p.apply(); return; } // still their turn
 
-    const what = key === 'strike' ? 'strikes' : key === 'move' ? 'moves' : key === 'wait' ? 'waits' : tk.label || tk.name || key;
+    const what = key === 'strike' ? 'strikes' : key === 'move' ? 'moves' : key === 'wait' ? 'waits' : key === 'resume' ? 'resumes' : tk.label || tk.name || key;
     this.history.push({ key: `turn:${f.index}:${Math.round(f.nextTurn * 1000)}`, time: this.time, label: `${f.name}: ${what}`, who: f.index, kind: 'turn', type: 'turn' });
-    if (!['strike', 'move', 'wait'].includes(key)) {
+    if (!['strike', 'move', 'wait', 'resume'].includes(key)) {
       const id = key.split(':')[0];
       if (!f.seen.includes(id)) {
         f.seen.push(id);
@@ -997,7 +1050,7 @@ export class Game {
         this.addLog(`${f.name} shows ${name} for the first time.`, 'first', f.index, { on: f.index, kind: 'reveal', text: name });
       }
     }
-    if (p.cost != null) this.spend(f, p.cost, this.path(f).selfBurn);
+    if (p.cost != null) this.spend(f, p.cost, this.path(f).selfBurn && !p.clean);
     f.nextTurn = p.nextTurn;
     p.apply();
     this.prompt = null;
@@ -1244,6 +1297,7 @@ export class Game {
       return `When dropped: ${res.dmg} spirit damage to ${o.name} · ${pct(this.hitChance(f, o, this.starProfile(f, a.madra)))} to hit${breaks([res])}`;
     }
     if (a.kind === 'stance') return `Raises ${this.tech(f, a.id).name}`;
+    if (a.kind === 'project') return a.project.desc || '';
     if (a.kind === 'ring') { const t = this.tech(f, a.id); return `+${t.speedBonus} Speed and +${t.meleeBonus} melee damage for ${f.name}`; }
     if (a.kind === 'piece') return `Adds ${fmt(a.madra * 2 * ((this.tech(f, a.id) || {}).sizeMult || 1))} HP to ${f.name}'s barrier`;
     if (a.kind === 'move') return '';
@@ -1263,6 +1317,13 @@ export class Game {
       return `Cancels ${names.length ? names.join(', ') : `nothing of ${o.name}'s right now`} unless ${o.name} blocks${out}`;
     }
     if (prof.effect === 'disrupt') return `${pct(this.hitChance(f, o, prof))} to hit · breaks ${o.name}'s wind-ups and stances${out}`;
+    // A zone's damage is spread over its pulses. (The main game's text gives the whole of it as
+    // one hit, which overstates what it breaks; only single zones say it right for now.)
+    if (prof.zone && prof.zone.single) {
+      const pulses = Math.floor(prof.zone.duration / prof.zone.every + EPS) + 1;
+      const res = this.hitResult(f, o, { ...prof, damage: (prof.damage * R.ZONE_TOTAL) / pulses });
+      return `${res.dmg} damage to ${o.name} each time it pulses while they're inside (when it forms, then every ${fmt(prof.zone.every)}) · no dodge or block${breaks([res])}${out}`;
+    }
     const w = f.windups.find((x) => x.eventId === e.id);
     const boosted = w && w.boost ? { ...prof, damage: prof.damage + w.boost } : prof;
     if (boosted.target) {
@@ -1354,7 +1415,7 @@ export class Game {
       const kept = p.madra * frac;
       f.madra = Math.min(f.stats.pool, f.madra + kept);
       // Madra that comes back was never spent, so it feeds nothing.
-      for (const w of f.windups) if (w !== p && w.boostPerMadra) w.boost = Math.max(0, w.boost - kept * w.boostPerMadra);
+      for (const w of f.windups) if (w !== p && !p.project && w.boostPerMadra) w.boost = Math.max(0, w.boost - kept * w.boostPerMadra);
       const lost = `${fmt(p.madra - kept)} madra lost${kept > 0 ? `, ${fmt(kept)} kept` : ''}`;
       if (this.isEnforcedStrike(p)) {
         const ev = this.events.find((e) => e.id === p.eventId);
@@ -1368,6 +1429,7 @@ export class Game {
       }
       const ids = p.eventIds || [p.eventId];
       this.events = this.events.filter((e) => !ids.includes(e.id));
+      if (p.project) f.paused = p.project;
       this.addLog(`${f.name}'s ${p.label} is interrupted! ${lost}.`, 'warn', f.index, { on: f.index, kind: 'break', text: `${p.label} broken`, evs: ids });
       cancelled = true;
     }
@@ -1463,6 +1525,10 @@ export class Game {
       f.constructs.push({ id: `c${this.nextId++}`, kind: 'ring', name: t.ringName, hp: t.fixedCost, maxHp: t.fixedCost, madra: t.fixedCost, speedBonus: t.speedBonus, meleeBonus: t.meleeBonus });
       const n = this.rings(f).length;
       this.addLog(`${f.name}'s ${t.ringName} forms: +${t.speedBonus} Speed, +${t.meleeBonus} melee damage (${n} ring${n > 1 ? 's' : ''}: Speed ${fmt(this.speed(f))}, strike ${fmt(this.attackProfile(f, 'strike').damage)}).`, '', f.index);
+      return;
+    }
+    if (a.kind === 'project') {
+      this.finishProject(f, a.project);
       return;
     }
     if (a.kind === 'stance') {
@@ -1632,9 +1698,10 @@ export class Game {
       : k === 'piece' ? `barrier piece ${e.action.n}/${e.action.of} forms`
       : k === 'forged' ? `Crown star (${e.action.madra}) forms`
       : k === 'ring' ? `${(this.tech(f, e.action.id) || {}).ringName} forms`
+      : k === 'project' ? `${this.projectLabel(e.action.project)} is done`
       : k === 'zonePulse' ? `${(f.zones.find((z) => z.id === e.action.zone) || {}).name || 'zone'} pulses${e.action.last ? ' and fades' : ''}`
       : `${e.action.profile.name} ${e.action.profile.zone ? 'forms' : 'lands'}`;
-    const type = k === 'move' ? 'move' : k === 'stance' ? 'stance' : k === 'piece' || k === 'forged' || k === 'ring' ? 'construct' : 'attack';
+    const type = k === 'move' ? 'move' : k === 'stance' ? 'stance' : k === 'project' ? 'project' : k === 'piece' || k === 'forged' || k === 'ring' ? 'construct' : 'attack';
     return { key: `ev:${e.id}`, time: e.time, label: `${f.name}: ${label}`, detail: this.describeEvent(e), who: e.actor, kind: 'resolve', type };
   }
 

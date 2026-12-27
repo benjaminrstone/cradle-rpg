@@ -3,25 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Cradle Duel</title>
+  <title>Cradle: Kral on the road</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <header class="topbar">
     <h1>Cradle Duel</h1>
-    <label class="claude-pick">Fighters
+    <label class="claude-pick">Fight <select id="road-kind"></select></label>
+    <label class="claude-pick" hidden>Fighters
       <select id="pick0"></select> vs <select id="pick1"></select>
     </label>
-    <label class="claude-pick">Claude plays
+    <label class="claude-pick" hidden>Claude plays
       <select id="claude-side"></select>
       via <select id="claude-via"><option value="api">the API</option><option value="chat">a chat</option></select>
     </label>
     <span class="topbar-gap"></span>
     <button id="restart" class="ghost">Restart</button>
-    <button id="open-builder" class="ghost">Builder</button>
+    <button id="open-builder" class="ghost" hidden>Builder</button>
   </header>
   <main class="layout">
     <section class="board">
+      <div id="road-bar" class="panel road-bar" hidden></div>
       <div class="vs">
         <section id="f0" class="panel fp"></section>
         <section id="f1" class="panel fp"></section>

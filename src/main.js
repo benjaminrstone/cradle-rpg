@@ -4,7 +4,8 @@ import { allFighters } from './builds.js';
 import { openBuilder } from './builder.js';
 import { parseSeg, segName } from './arena.js';
 import { renderField, showFx } from './field.js';
-import { initClaude, claudeToAct, waitingPanel, syncClaude, claudeSide, syncFetch } from './claude.js';
+import { initClaude, syncClaude, claudeSide, syncFetch } from './claude.js';
+import { initRoad, newRoadFight, roadDefs, sameRoadFight, resumed, kralToAct, syncRoad, roadPanel, roadOver, renderRoadBar } from './road.js';
 
 let game;
 const ui = {
@@ -39,9 +40,7 @@ function renderPicker() {
 }
 
 function start() {
-  const all = allFighters();
-  if (!ui.picks.every((id) => all.some((f) => f.id === id))) ui.picks = ['lindon', 'yerin'];
-  game = new Game(ui.picks.map((id) => all.find((f) => f.id === id)));
+  game = newRoadFight();
   game.id = Math.random().toString(36).slice(2, 10);
   resetView();
 }
@@ -115,7 +114,7 @@ const progress = (w) => Math.min(1, Math.max(0, (game.time - w.start) / Math.max
 function windupVerb(w) {
   const ev = game.events.find((e) => e.id === w.eventId);
   const k = ev ? ev.action.kind : '';
-  return k === 'stance' ? 'up' : k === 'forged' || k === 'ring' || k === 'piece' ? 'forms' : 'lands';
+  return k === 'stance' ? 'up' : k === 'project' ? 'done' : k === 'forged' || k === 'ring' || k === 'piece' ? 'forms' : 'lands';
 }
 
 function fighterChips(f) {
@@ -239,7 +238,7 @@ function renderFighter(f, ghost = null) {
 }
 
 function drawControl(f) {
-  if (game.result) return '';
+  if (game.result || f.index >= 0) return ''; // Kral doesn't bargain
   const offering = game.drawOffers[f.index];
   if (claudeSide() === f.index) {
     return offering ? '<span class="draw-offer on">Claude is offering a draw</span>' : '';
@@ -254,6 +253,7 @@ function iconFor(f, o) {
   if (o.key === 'strike') return STRIKE_ICON;
   if (o.key === 'move') return '➜';
   if (o.key === 'wait') return '◷';
+  if (o.key === 'resume') return '✦';
   if (o.group === 'drop') return '◇';
   const t = game.tech(f, o.key);
   if (!t) return '•';
@@ -276,7 +276,7 @@ function targetFor(o) {
   return ui.target[o.key] || '';
 }
 
-const VERB = { attack: 'lands', stance: 'up', construct: 'forms', move: 'arrives' };
+const VERB = { attack: 'lands', stance: 'up', construct: 'forms', move: 'arrives', project: 'done' };
 
 function gistFor(f, o) {
   const amount = amountFor(o);
@@ -434,6 +434,7 @@ function renderTurn(f) {
   return `
     <div class="phead theme-${f.theme}"><span class="prompt-title">${f.name}'s turn</span><span class="muted">Hover to preview on the board · click to open</span></div>
     <div class="menu">
+      ${group('project', 'Advancement')}
       ${group('path', shortPath(game.path(f).name))}
       ${group('drop', 'Stances up')}
       ${group('basic', 'Basic')}
@@ -623,14 +624,12 @@ function renderPrompt() {
   if (!p) { el.innerHTML = ''; return; }
 
   if (p.kind === 'over') {
-    const r = game.result;
-    const text = r.agreed ? 'Both fighters agree to a draw.' : r.draw ? 'Both fighters fall. A draw.' : `${game.fighters[r.winner].name} wins.`;
-    el.innerHTML = `<div class="prompt-title">Fight over</div><p class="big">${text}</p><p class="muted small">Saved to the fights folder.</p><button data-restart>Fight again</button>`;
+    el.innerHTML = roadOver(game);
     return;
   }
 
-  if (claudeToAct(game)) {
-    el.innerHTML = waitingPanel(game);
+  if (kralToAct(game)) {
+    el.innerHTML = roadPanel(game);
     return;
   }
 
@@ -673,7 +672,7 @@ function loadQueueMode() {
   try { return localStorage.getItem('queueMode') === 'all'; } catch { return false; }
 }
 
-const SHAPE = { attack: '▼', move: '➜', stance: '◆', construct: '★', buildup: '▲' };
+const SHAPE = { attack: '▼', move: '➜', stance: '◆', construct: '★', buildup: '▲', project: '✦' };
 
 function timelineItems(ghost) {
   const whole = ui.queueAll;
@@ -832,7 +831,7 @@ function renderLog() {
 function currentGhost() {
   const p = game.prompt;
   if (ui.hoverEv != null && !(ui.hover && (ui.hover.key || ui.hover.react))) return game.projectEvent(ui.hoverEv);
-  if (!p || claudeToAct(game)) return null;
+  if (!p || kralToAct(game)) return null;
   if (p.kind === 'reaction') {
     const hovered = ui.hover && ui.hover.react;
     if (hovered === 'redirect') return game.projectReaction('redirect', 0);
@@ -870,7 +869,7 @@ function fieldOpts(ghost) {
   const p = game.prompt;
   const out = { picking: null, plan: ghost && ghost.path ? ghost.path : null, onPick: pickPoint, onHover: onFieldHover, area: ghost && ghost.area ? ghost.area : null, mode: null, reach: null };
   ui.fieldKey = 'move';
-  if (!p || p.kind !== 'turn' || claudeToAct(game)) return out;
+  if (!p || p.kind !== 'turn' || kralToAct(game)) return out;
   const f = game.current();
   out.picking = p.fighter;
   const key = (ui.hover && ui.hover.key) || ui.selected;
@@ -907,6 +906,7 @@ function renderGhost() {
   const ghost = currentGhost();
   game.fighters.forEach((f) => renderFighter(f, ghost));
   renderQueue(ghost);
+  renderRoadBar(game);
   renderField(game, fieldOpts(ghost));
 }
 
@@ -936,6 +936,7 @@ function render() {
   syncClaude(game);
   saveFight();
   storeFight();
+  syncRoad(game);
 }
 
 // ---------- keeping the fight across reloads ----------
@@ -950,10 +951,10 @@ function storeFight() {
 function resumeOrStart() {
   try {
     const saved = JSON.parse(localStorage.getItem(FIGHT_KEY) || 'null');
-    const all = allFighters();
-    if (saved && saved.fighters && saved.fighters.every((f) => all.some((d) => d.id === f.id))) {
+    const all = roadDefs();
+    if (saved && saved.fighters && sameRoadFight(saved)) {
       game = Game.restore(saved, all);
-      ui.picks = game.fighters.map((f) => f.id);
+      resumed(game);
       resetView();
       return;
     }
@@ -1151,4 +1152,5 @@ document.addEventListener('mouseleave', () => {
 });
 
 initClaude(() => game, render);
+initRoad(() => game, render, start);
 resumeOrStart();

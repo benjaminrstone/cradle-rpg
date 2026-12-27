@@ -553,3 +553,21 @@ span.draw-offer { font-size: 12px; padding: 2px 9px; border: 1px solid; border-r
   .mrow { grid-template-columns: 18px auto 1fr auto; }
   .mrow .gist { white-space: normal; }
 }
+
+/* ---------- the road's first fight ---------- */
+.road-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 8px 12px; border-left: 3px solid var(--warn); }
+.road-bar[hidden] { display: none; }
+.road-bar b { color: var(--warn); }
+.road-bar span { color: var(--muted); }
+.road-bar.off { border-left-color: var(--health); }
+.road-bar.off b { color: var(--health); }
+.road-bar.done { border-left-color: var(--ok); }
+.road-bar.done b { color: var(--ok); }
+.pips { display: inline-flex; gap: 4px; }
+.pip { width: 52px; height: 9px; border-radius: 5px; background: var(--panel-2); border: 1px solid var(--line); overflow: hidden; }
+.pip i { display: block; height: 100%; background: var(--warn); }
+.pip.safe i { background: var(--ok); }
+.pip.broken { border-color: var(--health); }
+.road-points { margin: 8px 0 12px; padding-left: 18px; }
+.road-points li { margin: 4px 0; }
+@media (max-width: 1100px) { .road-bar { order: 0; } }

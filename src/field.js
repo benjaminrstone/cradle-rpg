@@ -85,6 +85,15 @@ function band(game, shape, cls, label = '') {
   return el;
 }
 
+// What a lingering zone does next: when it pulses, for how much, and what that breaks.
+function zoneLabel(game, f, z) {
+  const next = game.events.filter((e) => e.action.kind === 'zonePulse' && e.action.zone === z.id).sort((a, b) => a.time - b.time)[0];
+  if (!next) return z.name;
+  const res = game.hitResult(f, game.opponent(f), z.pulse);
+  const hurts = z.pulse.damage > 0.05 ? `pulses in ${fmt(next.time - game.time)} for ${res.dmg}${res.interrupts ? ', breaks wind-ups' : ''}${next.action.last ? ', then fades' : ''}` : `until t=${fmt(z.until)}`;
+  return `${z.name} · ${hurts}${z.slow ? ` · Speed −${Math.round(z.slow * 100)}%` : ''}`;
+}
+
 // A hollow marker where a fighter is headed.
 function mark(game, f, seg, cls, title = '') {
   const el = div(`mark theme-${f.theme} ${cls}`);
@@ -226,7 +235,7 @@ export function renderField(game, opts = {}) {
   const bands = [];
   for (const f of game.fighters) {
     for (const z of f.zones || []) {
-      bands.push(band(game, z.shape, `zone theme-${f.theme}`, `${z.name} · until t=${fmt(z.until)}${z.slow ? ` · Speed −${Math.round(z.slow * 100)}%` : ''}`));
+      bands.push(band(game, z.shape, `zone theme-${f.theme}`, zoneLabel(game, f, z)));
     }
   }
   for (const e of game.events) {

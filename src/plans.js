@@ -65,6 +65,26 @@ export const PLANS = {
     };
   },
 
+  // Taking up a project a hit broke off (engine.js, openWith).
+  resume(g, f) {
+    const p = f.paused;
+    if (!p) return { enabled: false, reason: 'Nothing to take up again', lines: [] };
+    const enough = f.madra >= (p.madra || 0);
+    const soon = R.TIMING.stanceWindup;
+    return {
+      enabled: enough, reason: enough ? '' : 'Not enough madra',
+      lines: [`Costs ${p.madra || 0} madra · this step takes ${fmt(p.ticks)} · next turn in ${fmt(soon)}, so you act while it builds`, p.desc || ''],
+      cost: p.madra || 0,
+      clean: true, // not a technique, so Black Flame doesn't burn for it
+      nextTurn: g.time + soon,
+      queue: [{ time: g.time + p.ticks, label: `${g.projectLabel(p)} is done`, type: 'project' }, TURN],
+      apply: () => {
+        g.startProject(f, p);
+        g.addLog(`${f.name} takes it up again: ${g.projectLabel(p)}.`, '', f.index);
+      },
+    };
+  },
+
   drop(g, f, { key }) {
     const def = g.tech(f, key.slice(5));
     return {
