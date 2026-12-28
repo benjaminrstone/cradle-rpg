@@ -101,7 +101,7 @@ In this version, Lindon's and Yerin's techniques can be improved before a fight.
 | Dragon's Breath | Reach | Full accuracy out to 5 segments, not 2 | 1 |
 | Dragon's Breath | Steadiness | Takes a hit twice as big to break | 2 |
 | Dragon's Breath | Lasting | It burns on for 20% more, 3 ticks later | 2 |
-| Dragon's Breath | Power | +2.5 damage at 15 madra | 2 |
+| Dragon's Breath | Power | +2 damage at 15 madra | 2 |
 | Dragon's Breath | Speed | Winds up 15% faster | 2 |
 | Dragon's Breath | Cost | Costs 15% less madra | 2 |
 | Dragon's Breath | Accuracy | Dodging it helps them 1 less | 1 |

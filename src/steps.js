@@ -100,7 +100,7 @@ export const STEPS = {
     fist: use('Fist', 'rides on a punch', (t) => fist(t, 'breathFist')),
     sweep: use('Sweep', 'a line along the ground that never rolls to hit', (t) => sweep(t, 'breathSweep'), ['reach', 'sure']),
     reach: { size: 1, max: 1 }, steady: { size: 1 }, lasting: { size: 0.2 },
-    power: { size: 0.13 }, quick: { size: 0.15 }, cheap: { size: 0.15 }, sure: { size: 1, max: 1 },
+    power: { size: 0.1 }, quick: { size: 0.15 }, cheap: { size: 0.15 }, sure: { size: 1, max: 1 },
   },
   burningCloak: {
     core: 'Raise',
