@@ -539,9 +539,10 @@ function reactionModel() {
   // Giving ground: where it puts you, what it does to the roll, and what it costs in room.
   const behindThat = back ? back.to + Math.sign(back.to - def.seg) : null;
   const walled = back && (behindThat < 0 || behindThat >= game.arena.segments);
+  const short = back ? game.shortFrom(def, back) : []; // your own strikes that a step back leaves out of reach
   const backText = !back ? '' : `Step back into ${segName(back.to)}${game.arena.cover.includes(back.to) ? ' (cover)' : ''} as it lands: +${back.bonus} Defense in all, ${pct(back.chance)} to hit`
-    + `${back.follows ? ` · ${att.name} follows you in` : ''}${walled ? ' · <span class="bad">puts your back to the wall</span>' : ''}`;
-  const backLine = !back ? '' : `You give ground, into ${segName(back.to)}${back.follows ? `, and ${att.name} follows` : ''}${walled ? ': <span class="bad">your back is to the wall there</span>' : ''}`;
+    + `${back.follows ? ` · ${att.name} follows you in` : ''}${walled ? ' · <span class="bad">puts your back to the wall</span>' : ''}${short.length ? ` · <span class="bad">your ${short.join(' and ')} will land short</span>` : ''}`;
+  const backLine = !back ? '' : `You give ground, into ${segName(back.to)}${back.follows ? `, and ${att.name} follows` : ''}${walled ? ': <span class="bad">your back is to the wall there</span>' : ''}${short.length ? `. <span class="bad">Your ${short.join(' and ')} will land short</span>` : ''}`;
   const st = ro.dodge.step;
   const slips = kind === 'attack' && game.slippery(prof);
   const tired = def.dodges ? ` · dodge ${def.dodges + 1} since your last turn, each worth 1 less` : '';

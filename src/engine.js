@@ -1272,6 +1272,20 @@ export class Game {
     return { to, bonus: this.dodgeBonus(def) + R.GIVE_GROUND.defense, chance: this.hitChance(att, def, prof, true, this.time, R.GIVE_GROUND.defense), follows };
   }
 
+  // The names of a fighter's own wind-ups that would reach as things stand, but not from a
+  // segment back: what giving ground costs a fighter with a strike on the way.
+  shortFrom(f, back) {
+    if (back.follows) return [];
+    const o = this.opponent(f);
+    const reach = (w) => { const prof = this.windupProfile(w); return prof && !prof.shape && !prof.target && !prof.overhead ? this.reaches(prof, f, o, null, w.end) : null; };
+    const now = f.windups.map(reach);
+    const [seg, moving] = [f.seg, f.moving];
+    f.seg = back.to; f.moving = null;
+    const then = f.windups.map(reach);
+    f.seg = seg; f.moving = moving;
+    return f.windups.filter((w, i) => now[i] && !then[i]).map((w) => this.windupProfile(w).name);
+  }
+
   // A dodge that makes a physical attack miss altogether costs only part of its time (SLIP).
   slippery(prof) { return prof.dtype === 'physical' && !prof.area; }
 

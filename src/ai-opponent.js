@@ -88,7 +88,8 @@ function leaning(game, me, c, s) {
     // would rather take the hit and keep that turn.
     const late = Math.max(0, me.nextTurn - game.time - 1);
     const delay = late ? game.reactionOutcome(c.key, c.amount).delay : 0;
-    return (c.key === 'dodgeBlock' ? ((s.dodge || 0) + (s.block || 0)) / 2 : s[c.key] || 0) - LATE * Math.min(3, delay) * Math.min(4, late);
+    const key = c.key.replace('Back', ''); // giving ground is a dodge, as a habit goes
+    return (key === 'dodgeBlock' ? ((s.dodge || 0) + (s.block || 0)) / 2 : s[key] || 0) - LATE * Math.min(3, delay) * Math.min(4, late);
   }
   if (kind === 'opportunity') return c.key === 'strike' ? (s.strike || 0) + (s.punish || 0) / 2 : 0;
   const o = game.opponent(me);
