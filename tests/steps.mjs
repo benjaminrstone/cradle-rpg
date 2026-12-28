@@ -8,6 +8,7 @@ import { STAGES, STEPS, KINDS, stepsOf, mostOf, stepText, improve, legalSteps, r
 import { viewFor, applyChoice, legalChoices, mulberry32, packView, unpackView } from '../src/ai-sim.js';
 import { createBot } from '../src/ai-bots.js';
 import '../src/ai-opponent.js';
+import { table, written } from '../tools/step_table.mjs';
 
 const lindon = FIGHTERS.find((f) => f.id === 'lindon');
 const yerin = FIGHTERS.find((f) => f.id === 'yerin');
@@ -55,6 +56,8 @@ for (const def of both) {
   const twice = improve(improve(def, randomSteps(def, 6, 'truegold', mulberry32(3))), {});
   ok(JSON.stringify(techniquesOf(twice)) === plain, 'the plain techniques stay known');
 }
+
+ok(table() === written(), 'techniques.md lists the steps as they are (node tools/step_table.mjs --write)');
 
 // ---------- what they do on the board ----------
 {

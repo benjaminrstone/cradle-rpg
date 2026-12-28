@@ -77,3 +77,71 @@ A fighter's techniques come out of the same point budget as their stats (see sta
 
 - **A Path's madra traits aren't for sale.** Pure madra, sharpness and Black Flame's efficiency come with the Path, so they stay what makes each Path distinct.
 
+
+## Improving a technique
+
+In this version, Lindon's and Yerin's techniques can be improved before a fight. A step changes one technique on one dimension, and both fighters start at the same stage.
+
+- **How many:** a technique holds 2 steps at Lowgold, 4 at Highgold and 6 at Truegold. At most half of the steps it can hold may sharpen it (power, speed, cost, accuracy). The others change how it's used (reach, width, steadiness, lasting, a new use).
+- **New uses:** none at Lowgold, one per technique at Highgold, two at Truegold. A new use joins the technique's card, and what the technique has already been taught carries over where it applies.
+- **Steadiness:** a steady wind-up breaks only to a hit that much bigger than its owner's usual threshold. A smaller hit still breaks their other wind-ups. A steady stance raises the threshold for all their stances.
+- **Lasting:** an attack that burns on (or a cut that bleeds) does that share of the damage that got through again, 3 ticks later. Nothing can stop it then, so blocking the hit itself is the answer. It doesn't break wind-ups. A lasting stance stays up for a while after it's broken, and can't be broken twice.
+- **Reach on a stance:** while it's up, plain strikes also land from 2 segments away, at −1 to hit, without stepping in.
+- **Reach on an area around you:** it stays centred on you unless you set it on a segment within its reach as you start it. Then it lands there, wherever you go.
+- **Orbs:** an orb hangs beside its owner, in their segment, with HP equal to its madra. Single attacks can be aimed at it, and areas hit it. Loosed, it's an ordinary rolled attack of its Path, affected by cover, that lands in 0.5 ticks.
+- **Blast and Release** need their stance up, and drop it as they start. Broken, they are gone along with the stance.
+- **What the other side sees:** a step shows once the technique has been used.
+
+<!-- steps -->
+| Technique | Step | One step | Most |
+| --- | --- | --- | --- |
+| Dragon's Breath | New use: Orb | Hangs beside you, ready to loose in half a tick | 1 |
+| Dragon's Breath | New use: Fist | Rides on a punch | 1 |
+| Dragon's Breath | New use: Sweep | A line along the ground that never rolls to hit | 1 |
+| Dragon's Breath | Reach | Full accuracy out to 5 segments, not 2 | 1 |
+| Dragon's Breath | Steadiness | Takes a hit twice as big to break | 2 |
+| Dragon's Breath | Lasting | It burns on for 28% more, 3 ticks later | 2 |
+| Dragon's Breath | Power | +2.9 damage at 15 madra | 2 |
+| Dragon's Breath | Speed | Winds up 20% faster | 2 |
+| Dragon's Breath | Cost | Costs 20% less madra | 2 |
+| Dragon's Breath | Accuracy | +1 to hit | 2 |
+| Burning Cloak | New use: Blast | Throw the Cloak off as a burst of fire | 1 |
+| Burning Cloak | Reach | Your strikes reach 2 segments away | 1 |
+| Burning Cloak | Steadiness | Takes a hit twice as big to break | 2 |
+| Burning Cloak | Lasting | Holds 3 more ticks after it's broken | 2 |
+| Burning Cloak | Power | +1.5 damage on each strike | 2 |
+| Burning Cloak | Cost | 11% less madra to raise and hold | 2 |
+| Void Dragon's Dance | New use: Wildfire | Set it down somewhere and it stays, burning | 1 |
+| Void Dragon's Dance | Reach | You can centre it up to 1 segment away | 2 |
+| Void Dragon's Dance | Width | Covers one more segment each side | 1 |
+| Void Dragon's Dance | Steadiness | Takes a hit 70% bigger to break | 2 |
+| Void Dragon's Dance | Lasting | It burns on for 50% more, 3 ticks later | 2 |
+| Void Dragon's Dance | Power | +4.4 damage at 15 madra | 2 |
+| Void Dragon's Dance | Speed | Winds up 20% faster | 2 |
+| Void Dragon's Dance | Cost | Costs 30% less madra | 2 |
+| Endless Sword | New use: Whisper | One exact cut, as far as you can see | 1 |
+| Endless Sword | Reach | You can centre it up to 1 segment away | 2 |
+| Endless Sword | Width | Covers one more segment each side | 1 |
+| Endless Sword | Steadiness | Takes a hit twice as big to break | 2 |
+| Endless Sword | Lasting | Its cuts bleed for 30% more, 3 ticks later | 2 |
+| Endless Sword | Power | +1.9 damage at 15 madra | 2 |
+| Endless Sword | Speed | Winds up 20% faster | 2 |
+| Endless Sword | Cost | Costs 20% less madra | 2 |
+| Rippling Sword | New use: Hanging edge | Hangs beside you, ready to loose in half a tick | 1 |
+| Rippling Sword | New use: On the blade | Rides on a strike | 1 |
+| Rippling Sword | New use: Sweep | A line along the ground that never rolls to hit | 1 |
+| Rippling Sword | Reach | Full accuracy out to 5 segments, not 2 | 1 |
+| Rippling Sword | Steadiness | Takes a hit 27% bigger to break | 2 |
+| Rippling Sword | Lasting | Its cuts bleed for 23% more, 3 ticks later | 2 |
+| Rippling Sword | Power | +1.8 damage at 15 madra | 2 |
+| Rippling Sword | Speed | Winds up 10% faster | 2 |
+| Rippling Sword | Cost | Costs 11% less madra | 2 |
+| Rippling Sword | Accuracy | +1 to hit | 2 |
+| Flowing Sword | New use: Release | Let everything it built up go in one cut | 1 |
+| Flowing Sword | Reach | Your strikes reach 2 segments away | 1 |
+| Flowing Sword | Steadiness | Takes a hit 22% bigger to break | 2 |
+| Flowing Sword | Lasting | Holds 3 more ticks after it's broken | 2 |
+| Flowing Sword | Power | Builds up every 4.6 ticks, not 5 | 2 |
+| Flowing Sword | Speed | Comes up 30% faster | 2 |
+| Flowing Sword | Cost | 40% less madra to raise and hold | 2 |
+<!-- /steps -->
