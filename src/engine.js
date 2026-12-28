@@ -38,6 +38,7 @@ export class Game {
       seg: this.arena.starts[i], // the segment of the strip the fighter stands in
       dodges: 0,          // dodges made since their last turn: each is worth less than the one before
       pushed: 0,          // ticks their dodges and blocks have cost since their last turn
+      corroded: 0,        // damage reduction eaten away by venom, until they cycle
       cycling: null,      // drawing in madra until the next turn: { from }; a hit or a defence ends it
       moving: null,       // a Move or Launch under way: { start, end, from, to, flight }
       constructs: [],     // Forged constructs: { id, kind, name, hp, maxHp, madra? }
@@ -76,6 +77,7 @@ export class Game {
       f.dodges ??= 0; // a save from before these were counted
       f.pushed ??= 0;
       f.cycling ??= null;
+      f.corroded ??= 0;
       for (const id of Object.keys(f.stances)) if (!g.tech(f, id)) delete f.stances[id];
     }
     return g;
@@ -525,6 +527,8 @@ export class Game {
       dtype: t.dtype || 'technique',
       toHit: t.toHit || 0,
       sharpness: p.sharpness + this.stanceSharpness(f),
+      ...(p.burnsBarriers && t.dtype !== 'spiritual' ? { burnsBarriers: p.burnsBarriers } : {}),
+      ...(p.corrodes && t.dtype !== 'spiritual' ? { corrodes: p.corrodes } : {}),
       ranges: t.ranges,
       bestRange: t.bestRange ?? t.ranges[0],
       reachSpec: this.specOf(t),
@@ -642,11 +646,13 @@ export class Game {
     let raw = prof.damage * (1 - cut) * (this.isOpen(def, t) ? R.SPENT.damage : 1);
     if (prof.dtype !== 'physical' && this.stanceFlag(def, 'halvesTechniques')) raw *= 0.5;
     const spiritual = prof.dtype === 'spiritual';
-    const dr = spiritual ? def.stats.spirit / 10 : Math.max(0, def.stats.toughness - prof.sharpness) + this.stanceDR(def);
+    const dr = spiritual ? def.stats.spirit / 10 : Math.max(0, Math.max(0, def.stats.toughness - prof.sharpness) + this.stanceDR(def) - (def.corroded || 0));
     let through = Math.max(0, raw - dr);
     const barrier = this.barrier(def);
     const bhp = barrierHp ?? (barrier ? barrier.hp : 0);
-    const absorbed = !spiritual && bhp > 0 ? Math.min(bhp, through) : 0;
+    // Black fire burns through a barrier: each point it soaks costs it more than one.
+    const burns = prof.burnsBarriers || 1;
+    const absorbed = !spiritual && bhp > 0 ? Math.min(bhp / burns, through) : 0;
     through -= absorbed;
     const blocked = Math.min(Math.max(0, blockLeft), through);
     through -= blocked;
@@ -655,9 +661,12 @@ export class Game {
     return {
       dmg,
       absorbed,
+      worn: absorbed * burns,
+      corrodes: prof.corrodes || 0,
       blocked,
       track: spiritual ? 'spirit' : 'health',
-      interrupts: dmg > 0 && pressure >= this.threshold(def) - EPS,
+      // A block shakes them too: some of what it soaks still counts against what they're winding up.
+      interrupts: dmg + blocked > 0 && (dmg + blocked * R.SHOCK) * (spiritual ? 2 : 1) >= this.threshold(def) - EPS,
       breaksStances: dmg > 0 && pressure >= this.stanceThreshold(def) - EPS && this.activeStances(def).length > 0,
     };
   }
@@ -670,7 +679,7 @@ export class Game {
     let blockLeft = block;
     return this.hitProfiles(prof, hits).map((hp) => {
       const res = this.hitResult(att, def, hp, { blockLeft, barrierHp, cut });
-      barrierHp -= res.absorbed;
+      barrierHp -= res.worn;
       blockLeft -= res.blocked;
       return res;
     });
@@ -1271,12 +1280,13 @@ export class Game {
   applyHit(def, res) {
     if (res.absorbed) {
       const b = this.barrier(def);
-      b.hp -= res.absorbed;
+      b.hp -= res.worn;
       if (b.hp < 0.5) {
         def.constructs = def.constructs.filter((c) => c !== b);
         this.addLog(`${def.name}'s ${b.name} shatters.`, 'warn', def.index, { on: def.index, kind: 'break', text: `${b.name} shatters` });
       }
     }
+    if (res.corrodes) def.corroded = Math.min(R.CORRODE_MAX, def.corroded + res.corrodes);
     def[res.track] -= res.dmg;
     if (res.dmg > 0) this.endCycle(def, ' by the hit');
     if (res.interrupts) this.interrupt(def);
@@ -1486,6 +1496,7 @@ export class Game {
           const got = this.drawn(f, Math.max(0, Math.min(step, this.time + step - f.cycling.from)));
           f.madra += got;
           this.aura[f.seg] -= got;
+          if (got > EPS) f.corroded = 0; // a breath washes venom out
         }
       }
       this.time += step;

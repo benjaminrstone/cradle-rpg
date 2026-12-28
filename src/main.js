@@ -107,6 +107,7 @@ function fighterChips(f) {
       + `<span class="r"><span class="up">−${fmt(game.upkeepRate(f, s))}</span>/tick</span></span>`);
   }
   if (f.cycling) chips.push(`<span class="chip spent" title="Drawing in madra: attacks on them get +${SPENT.toHit} to hit and do ×${SPENT.damage}, and being hurt or defending breaks it off"><span class="ic">◷</span>Cycling<span class="r">+${SPENT.toHit} to hit, ×${SPENT.damage}</span></span>`);
+  if (f.corroded) chips.push(`<span class="chip spent" title="Venom has eaten into their damage reduction. Cycling washes it out"><span class="ic">◍</span>Corroded<span class="r">−${f.corroded} reduction</span></span>`);
   if (game.isSpent(f)) chips.push(`<span class="chip spent" title="Under a tenth of their pool left: attacks on them get +${SPENT.toHit} to hit, hits do ×${SPENT.damage} before reduction, and their Moves are slower"><span class="ic">!</span>Spent<span class="r">+${SPENT.toHit} to hit, ×${SPENT.damage}</span></span>`);
   for (const c of f.constructs) {
     const ic = c.kind === 'star' ? '★' : c.kind === 'barrier' ? '⬡' : '◌';
@@ -541,7 +542,7 @@ function reactionModel() {
     ? (st.escapes ? `You're at its edge, so you step out into ${segName(st.to)}: <b>it misses you</b>` : `You're too far inside to get out: the dodge only cuts its damage by ${pct(ro.dodge.reduction)}`)
     : `+${ro.dodge.bonus} Defense on ${a.hits > 1 ? 'every hit' : 'the hit'}${slips ? ` · <b>half the time</b> if ${a.hits > 1 ? 'they all miss' : 'it misses'}` : ''}${tired}`;
   const blockText = !canBlock ? '' : kind === 'pulse' ? `−${ro.block.soakPerMadra} strength per madra · up to ${ro.block.maxBase}`
-    : `soaks ${ro.block.soakPerMadra} per madra${a.hits > 1 ? ', shared by the hits' : ''} · up to ${ro.block.maxBase}${prof.area ? '' : ' · spent even on a miss'}`;
+    : `soaks ${ro.block.soakPerMadra} per madra${a.hits > 1 ? ', shared by the hits' : ''} · up to ${ro.block.maxBase}${prof.area ? '' : ' · spent even on a miss'}${def.windups.some((w) => !game.isPlainStrike(w)) ? ' · half of what it soaks still shakes your wind-ups' : ''}`;
 
   const o = current;
   const lines = [];

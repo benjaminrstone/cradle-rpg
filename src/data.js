@@ -37,9 +37,10 @@ export const PATHS = {
   blackFlame: {
     name: 'Path of Black Flame',
     signatureStat: 'cap',
-    summary: '1.3× damage per madra. Burns its user: 1 health per 5 madra and 1 spirit per 10, upkeep included.',
+    summary: '1.3× damage per madra. Burns its user: 1 health per 5 madra and 1 spirit per 10, upkeep included. Its fire does double damage to barriers.',
     efficiencyMult: 1.3,
     sharpness: 0,
+    burnsBarriers: 2,
     selfBurn: true,
     techniques: [
       {
@@ -164,9 +165,11 @@ export const PATHS = {
 PATHS.sandviper = {
   name: 'Path of the Sandviper',
   signatureStat: 'control',
-  summary: 'Venom madra from the Desolate Wilds: corrosive, so its techniques ignore 2 points of Toughness. Zones opponents with paralytic gas and picks at them with needles.',
+  summary: 'Venom madra from the Desolate Wilds: corrosive, so its techniques ignore 2 points of Toughness, do double damage to barriers, and eat 1 point of damage reduction with every hit (up to 6) until the target cycles. Zones opponents with paralytic gas and picks at them with needles.',
   efficiencyMult: 1,
   sharpness: 2,
+  corrodes: 1,
+  burnsBarriers: 2,
   selfBurn: false,
   techniques: [
     {

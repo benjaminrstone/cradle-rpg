@@ -47,6 +47,12 @@ export const SPENT = { below: 0.1, toHit: 2, damage: 1.5, move: 1.5 };
 // A fighter who is cycling is open: attacks on them do as well as on a spent fighter.
 export const CYCLE = { settle: 1, rate: 0.07, aura: 20 };
 
+// How much of what a block soaks still counts toward breaking the blocker's wind-ups.
+export const SHOCK = 0.5;
+
+// Venom eats a target's damage reduction, this much at most, until they cycle.
+export const CORRODE_MAX = 6;
+
 // Dodges and blocks can push a fighter's next turn back this many ticks in all before they get one.
 export const DEFEND_MAX = 4;
 

@@ -8,7 +8,7 @@ Every fighter can also strike, dodge, block, and move, whatever their Path.
 
 Fire and destruction madra. Black Flame hits harder for its madra than anything else, and spends fast. The Path has no defensive techniques: its users defend by being fast.
 
-**Element property:** 1.3× damage efficiency. Black Flame burns its user too: every 5 madra spent on Black Flame (upkeep included) costs 1 health, and every 10 costs 1 spirit. Damage reduction doesn't apply.
+**Element property:** 1.3× damage efficiency. Black Flame burns its user too: every 5 madra spent on Black Flame (upkeep included) costs 1 health, and every 10 costs 1 spirit. Damage reduction doesn't apply. The fire eats barriers: each point a barrier soaks costs it 2 HP.
 
 | Technique | Type | Madra | Wind-up | Effect |
 | --- | --- | --- | --- | --- |
@@ -84,7 +84,7 @@ Force madra and Oathsign script circles. It holds ground behind barriers and an 
 
 Venom madra from the Desolate Wilds: acid-green and corrosive. A bandit sect's Path that favors Strikers and Rulers over Enforcers, since the madra harms the body. It stays on the offensive, zoning opponents with toxic gas and picking at them from range. (Kral, Lowgold, with an awl.)
 
-**Element property:** corrosive venom. Its techniques ignore 2 points of Toughness.
+**Element property:** corrosive venom. Its techniques ignore 2 points of Toughness and eat barriers (each point a barrier soaks costs it 2 HP). Every hit, a cloud's pulse included, also takes 1 off the target's damage reduction, from Toughness or a stance, up to 6. Cycling washes it out.
 
 | Technique | Type | Madra | Wind-up | Effect |
 | --- | --- | --- | --- | --- |
