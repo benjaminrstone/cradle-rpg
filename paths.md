@@ -18,7 +18,7 @@ Fire and destruction madra. Black Flame hits harder for its madra than anything 
 
 **Learning the Path:** Dragon's Breath, Burning Cloak and Void Dragon's Dance are core (free).
 
-**How you win:** Burning Cloak makes you faster than your opponent, so you hit more often, dodge better, and act more often. Dragon's Breath does more damage per madra than any other Striker technique, so a few clean hits end the fight. Void Dragon's Dance is the finisher: build it up, keep it from being interrupted, and feed it with the rest of the Path until it lands.
+**How you win:** Burning Cloak makes you faster than your opponent, so you act more often and lose less time to a dodge. Dragon's Breath does more damage per madra than any other Striker technique, so a few clean hits end the fight. Void Dragon's Dance is the finisher: build it up, keep it from being interrupted, and feed it with the rest of the Path until it lands.
 
 **How you lose:** the madra runs out, and the flame wears you down while it does. Burning Cloak drains the pool and your body in a long fight, and with no Guard techniques you can't stall. An opponent who stays evasive and makes you chase loses less than you spend.
 
