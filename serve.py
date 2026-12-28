@@ -13,7 +13,10 @@
   server asks the Claude API for Claude's moves itself.
     GET /api/claude         whether it can play, and what it's doing
     POST /api/claude/retry  think again about the current decision
-- POST /api/fight: saves a finished fight's full log to fights/ as Markdown.
+- Fights (fights.py), kept so they can be read and replayed later:
+    POST /api/fight        the app saves a fight. Works without the sync key, within limits
+    GET /api/fights        the main game's address only: every saved fight, in every version
+    GET /api/fights/<id>   one of them
 
 Settings (all optional; the defaults suit running it locally):
   port         first argument, or PORT (default 8123)
@@ -21,12 +24,11 @@ Settings (all optional; the defaults suit running it locally):
                versions/<name>/ under it
   CRADLE_VERSIONS  the folder of published versions (default: versions/ next to this file)
   sync key     CRADLE_SYNC_KEY, or the file <CRADLE_DATA>/sync.key. When set, the sync and
-               fight endpoints need it in an X-Sync-Key header, so the public site can't
-               read or drive anyone's game.
+               Claude endpoints need it in an X-Sync-Key header, so the public site can't
+               read or drive anyone's game. Saved fights are public, and hold no names.
   Claude API   ANTHROPIC_API_KEY, or the file <CRADLE_DATA>/anthropic.key; see
                claude_player.py for the model and effort settings.
 """
-import datetime
 import hmac
 import http.server
 import json
@@ -37,6 +39,7 @@ import threading
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import fights
 import versions
 from claude_player import AutoPlayer
 
@@ -81,8 +84,8 @@ class Site:
     def page(self, f):
         page = f.read_text(encoding="utf-8")
         if not self.name:
-            return versions.with_chip(page)
-        return versions.with_chip(page, self.name, versions.about(self.root, self.name)["title"])
+            return versions.with_chip(page, code=versions.commit(self.root))
+        return versions.with_chip(page, self.name, versions.about(self.root, self.name)["title"], versions.commit(self.root))
 
     def code_version(self):
         files = [self.root / "index.html", self.root / "styles.css", *sorted((self.root / "src").glob("*.js"))]
@@ -190,6 +193,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if site is MAIN and path == "/version-chip.js":
             self.send_body((ROOT / "version-chip.js").read_bytes(), TYPES[".js"])
             return
+        if site is MAIN and path == "/api/fights":
+            self.send_json(json.dumps({"fights": fights.listing(DATA)}).encode())
+            return
+        if site is MAIN and path.startswith("/api/fights/"):
+            body = fights.read(DATA, path[len("/api/fights/"):])
+            if body is None:
+                self.send_empty(404)
+            else:
+                self.send_json(body)
+            return
         f = site.file(path)
         if f is None:
             self.send_empty(404)
@@ -207,6 +220,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path not in ("/api/state", "/api/move", "/api/fight", "/api/claude/retry"):
             self.send_empty(404)
             return
+        if path == "/api/fight":
+            self.save_fight(site)
+            return
         if not self.authorized():
             self.send_empty(401)
             return
@@ -214,49 +230,44 @@ class Handler(http.server.BaseHTTPRequestHandler):
             site.player.retry()
             self.send_empty(204)
             return
-        length = int(self.headers.get("Content-Length", 0))
-        if length <= 0 or length > MAX_BODY:
-            self.send_empty(400)
+        body, data = self.read_json(MAX_BODY)
+        if body is None:
             return
-        body = self.rfile.read(length)
-        try:
-            data = json.loads(body)
-        except ValueError:
-            self.send_empty(400)
-            return
-        if path == "/api/fight":
-            save_fight(data, site.fights)
-        else:
-            write_atomic(site.duel / ("state.json" if path == "/api/state" else "move.json"), body)
-            if path == "/api/state":
-                site.player.on_state(data)
+        write_atomic(site.duel / ("state.json" if path == "/api/state" else "move.json"), body)
+        if path == "/api/state":
+            site.player.on_state(data)
         self.send_empty(204)
+
+    def read_json(self, most):
+        """The request's body, raw and parsed. (None, None) once refused."""
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            length = 0
+        if 0 < length <= most:
+            body = self.rfile.read(length)
+            try:
+                return body, json.loads(body)
+            except (ValueError, RecursionError):
+                pass
+        self.close_connection = True  # what's left of the body isn't read
+        self.send_empty(400)
+        return None, None
+
+    def save_fight(self, site):
+        # Anyone can save a fight, since most browsers don't have the key. With the key it's
+        # marked as such, and isn't held to the limits on strangers' fights.
+        keyed = bool(sync_key()) and self.authorized()
+        _, data = self.read_json(fights.MAX_BYTES)
+        if data is None:
+            return
+        self.send_empty(fights.save(data, site.fights, site.name, keyed))
 
     def log_message(self, fmt, *args):
         # Keep the console quiet about the app's frequent sync calls.
         if "/api/" in (self.path or ""):
             return
         super().log_message(fmt, *args)
-
-
-def save_fight(data, folder):
-    """Write a finished fight to fights/<date>-<names>-<id>.md (once per game)."""
-    folder.mkdir(parents=True, exist_ok=True)
-    game_id = re.sub(r"[^a-z0-9]", "", str(data.get("gameId", "")).lower())[:12] or "fight"
-    names = "-vs-".join(re.sub(r"[^a-z0-9]", "", f.get("name", "").lower()) for f in data.get("fighters", []))[:60]
-    path = folder / f"{datetime.date.today().isoformat()}-{names}-{game_id}.md"
-    if path.exists():
-        return
-    lines = [f"# {data.get('result', 'Fight')}", ""]
-    lines.append(f"**Saved:** {datetime.datetime.now().isoformat(timespec='minutes')}  ")
-    if data.get("claude"):
-        lines.append(f"**Claude played:** {data['claude']}  ")
-    lines.append(f"**Ended at:** t={round(float(data.get('time', 0)), 1)}")
-    lines += ["", "| Fighter | Path | Health | Spirit | Madra |", "| --- | --- | --- | --- | --- |"]
-    for f in data.get("fighters", []):
-        lines.append(f"| {f.get('name')} | {f.get('path')} | {f.get('health')} | {f.get('spirit')} | {f.get('madra')} |")
-    lines += ["", "## Full log", "", "```"] + [str(l) for l in data.get("log", [])] + ["```", ""]
-    path.write_text("\n".join(lines), encoding="utf-8")
 
 
 if __name__ == "__main__":

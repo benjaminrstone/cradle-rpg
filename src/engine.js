@@ -63,6 +63,7 @@ export class Game {
     if (state.save !== SAVE) throw new Error('This fight was saved under other rules.');
     const g = Object.create(Game.prototype);
     Object.assign(g, state, { rng, arena: A.ARENA });
+    g.aura ??= Array(g.arena.segments).fill(R.CYCLE.aura);
     g.fighters = state.fighters.map((f) => {
       const def = defs.find((d) => d.id === f.id);
       const out = def ? { ...f, ...def, stats: { ...def.stats } } : f;
@@ -72,7 +73,9 @@ export class Game {
       return out;
     });
     for (const f of g.fighters) {
-      f.pushed ??= 0; // a save from before this was counted
+      f.dodges ??= 0; // a save from before these were counted
+      f.pushed ??= 0;
+      f.cycling ??= null;
       for (const id of Object.keys(f.stances)) if (!g.tech(f, id)) delete f.stances[id];
     }
     return g;

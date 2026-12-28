@@ -13,6 +13,7 @@ on:
       - 'serve.py'
       - 'claude_player.py'
       - 'versions.py'
+      - 'fights.py'
       - 'version-chip.js'
       - 'seed.md'
       - 'battlefield.md'
@@ -39,10 +40,13 @@ jobs:
         run: |
           node --no-warnings --experimental-vm-modules deploy/check_app.mjs
           node --check version-chip.js
-          python3 -m py_compile serve.py versions.py claude_player.py
+          python3 -m py_compile serve.py fights.py versions.py claude_player.py
 
       - name: Package release
-        run: tar czf release.tar.gz index.html styles.css src serve.py versions.py version-chip.js claude_player.py ecosystem.config.cjs seed.md battlefield.md stats.md techniques.md paths.md traits.md
+        # release.json tells the page which commit it is, for the fights it saves.
+        run: |
+          echo "{\"commit\": \"$GITHUB_SHA\"}" > release.json
+          tar czf release.tar.gz release.json index.html styles.css src serve.py fights.py versions.py version-chip.js claude_player.py ecosystem.config.cjs seed.md battlefield.md stats.md techniques.md paths.md traits.md
 
       - name: Upload release to server
         uses: appleboy/scp-action@v1

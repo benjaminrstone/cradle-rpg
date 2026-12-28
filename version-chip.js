@@ -5,6 +5,13 @@
 (() => {
   const { name, title } = document.currentScript.dataset;
 
+  // An agent trying the game opens it once with ?agent on the address. Its browser is then marked
+  // for good, on every version, so its fights aren't taken for a person's (src/record.js).
+  try {
+    if (new URLSearchParams(window.location.search).has('agent')) window.localStorage.setItem('agentPlays', '1');
+    if (window.localStorage.getItem('agentPlays')) document.documentElement.dataset.agent = '1';
+  } catch { /* storage unavailable */ }
+
   if (name) {
     const prefix = `v/${name}/`;
     // The server's key is the same everywhere, so it only has to be typed once.

@@ -5,7 +5,8 @@ import { allFighters } from './builds.js';
 import { openBuilder } from './builder.js';
 import { parseSeg, segName } from './arena.js';
 import { renderField, showFx } from './field.js';
-import { initClaude, claudeToAct, waitingPanel, syncClaude, claudeSide, syncFetch, byComputer, computerText, playerName } from './claude.js';
+import { initClaude, claudeToAct, waitingPanel, syncClaude, claudeSide, byComputer, playedBy, playerName } from './claude.js';
+import { track, sendFight, rescueFights } from './record.js';
 
 let game;
 const ui = {
@@ -48,6 +49,7 @@ function start() {
 }
 
 function resetView() {
+  track(game, (fighter) => playedBy(game, fighter));
   ui.logSeen = game.log.length;
   ui.amount = {};
   ui.target = {};
@@ -57,30 +59,6 @@ function resetView() {
   ui.hover = null;
   renderPicker();
   render();
-}
-
-// ---------- saving finished fights ----------
-function saveFight() {
-  if (!game.result || game.saved) return;
-  game.saved = true;
-  const r = game.result;
-  const result = r.agreed ? 'Agreed draw' : r.draw ? 'Both fall: draw' : `${game.fighters[r.winner].name} wins`;
-  const side = claudeSide();
-  // Saving needs the sync key on the hosted site; without it the save is quietly skipped.
-  syncFetch('api/fight', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      gameId: game.id,
-      result,
-      time: game.time,
-      claude: side == null || byComputer() ? null : game.fighters[side].name,
-      fighters: game.fighters.map((f) => ({
-        name: f.name, path: game.path(f).name, health: fmt(f.health), spirit: fmt(f.spirit), madra: fmt(f.madra),
-      })),
-      log: [...(byComputer() ? [`The computer played ${game.fighters[side].name} (${computerText(game)}).`] : []), ...game.log.map((l) => `t=${fmt(l.time)} ${l.text}`)],
-    }),
-  }, { ask: false }).catch(() => { /* server not reachable */ });
 }
 
 // ---------- text helpers ----------
@@ -139,7 +117,7 @@ function fighterChips(f) {
     const detail = game.describeWindup(w);
     const verb = windupVerb(w);
     chips.push(`<span class="chip windup" data-ev="${w.eventId}" title="${w.label}${w.madra ? `: ${fmt(w.madra)} madra committed` : ''}${detail ? `\n${detail}` : ''}"><span class="ic">${verb === 'lands' ? '▼' : verb === 'up' ? '◆' : '☆'}</span>`
-      + `${w.label}${w.madra && !w.label.includes(`(${w.madra})`) ? ` · ${w.madra}` : ''}${w.boost ? ` <span class="muted">+${fmt(w.boost)}</span>` : ''}`
+      + `<span class="cl">${w.label}${w.madra && !w.label.includes(`(${w.madra})`) ? ` · ${w.madra}` : ''}${w.boost ? ` <span class="muted">+${fmt(w.boost)}</span>` : ''}</span>`
       + `<span class="r">${verb} ${inTicks(w.end)}</span><span class="prog" style="width:${progress(w) * 100}%"></span>`
       + `${detail ? `<span class="chip-detail">${detail}</span>` : ''}</span>`);
   }
@@ -403,15 +381,47 @@ function optionDesc(f, o) {
   return [o.cardDesc, o.desc].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(' ');
 }
 
+// What kind of action it is and how far it reaches, shown on every row before it's opened.
+function kindTag(f, o) {
+  if (o.key === 'strike') return 'Physical';
+  if (o.group !== 'path') return '';
+  const t = game.tech(f, o.key);
+  if (!t) return o.type || '';
+  const kind = String(t.type || '').replace(/ stance$/i, '');
+  return `${kind}${t.kind === 'stance' ? ' stance' : ''}${t.dtype === 'spiritual' || t.kind === 'command' ? ' · spiritual' : t.dtype === 'physical' ? ' · physical' : ''}`;
+}
+
+function reachTag(f, o) {
+  const segs = (n) => `${n} segment${n === 1 ? '' : 's'}`;
+  if (o.key === 'strike') { const r = game.specOf(game.attackProfile(f, 'strike')); return r.max === Infinity ? 'Any range' : `Reach ${segs(r.max)}`; }
+  if (o.key === 'move') return segs(o.point.reach);
+  if (o.group !== 'path') return '';
+  const t = game.tech(f, o.key);
+  if (!t) return '';
+  if (t.kind === 'launch') return `Up to ${segs(game.launchReach(t))}`;
+  if (t.kind === 'command') return 'Any range';
+  if (t.kind === 'pulse') return 'Your segment';
+  if (t.kind !== 'attack' && t.kind !== 'disrupt') return 'Self';
+  const spec = game.specOf(t);
+  if (t.area) {
+    const a = game.areaFields(t, amountFor(o));
+    if (a.shape === 'line') return `Line, ${segs(a.length)}`;
+    const size = a.spread ? `${a.spread} each side` : 'one segment';
+    return a.aim === 'set' ? `Reach ${spec.max} · area, ${size}` : `Around you, ${size}`;
+  }
+  return spec.max === Infinity ? 'Any range' : `Reach ${segs(spec.max)}`;
+}
+
 function menuRow(f, o) {
   const g = gistFor(f, o);
   const sel = ui.selected === o.key;
   const name = o.card && o.cardTitle ? `${o.cardTitle} <span class="sub">${o.label}</span>`
     : o.group === 'drop' ? o.label
-    : `${o.label}${o.type && /stance/i.test(o.type) ? ' <span class="sub">stance</span>' : ''}`;
+    : o.label;
+  const tags = [kindTag(f, o), reachTag(f, o)].filter(Boolean).map((x) => `<span class="mtag">${x}</span>`).join('');
   const dis = !g.pv.enabled && !g.pick;
   const head = `<div class="mrow${sel ? ' sel' : ''}${dis ? ' dis' : ''}${g.warn ? ' warn' : ''}" data-select="${o.key}">
-      <span class="ic">${iconFor(f, o)}</span><span class="nm">${name}</span>
+      <span class="ic">${iconFor(f, o)}</span><span class="nm">${name}</span>${tags ? `<span class="mtags">${tags}</span>` : ''}
       <span class="gist${g.warn ? ' w' : ''}">${g.warning ? `⚠ ${relTimes(g.warning.split(':')[0])}` : relTimes(g.text)}</span>
       <span class="cost">${g.cost}</span></div>`;
   if (!sel) return `<div class="mitem" data-card="${o.key}">${head}</div>`;
@@ -427,6 +437,17 @@ function menuRow(f, o) {
     </div></div>`;
 }
 
+// What is on its way, soonest first, above the choices: how long there is before each lands.
+function comingHtml(f) {
+  const list = game.fighters.flatMap((x) => [
+    ...x.windups.map((w) => ({ t: w.end, x, text: `${w.label}${w.madra && !w.label.includes(`(${w.madra})`) ? ` · ${w.madra}` : ''} ${windupVerb(w)}` })),
+    ...(x.moving ? [{ t: x.moving.end, x, text: x.moving.flight ? 'lands' : 'arrives' }] : []),
+    ...(x !== f && ![...x.windups, ...(x.moving ? [x.moving] : [])].some((w) => Math.abs(w.end - x.nextTurn) < 0.05) ? [{ t: x.nextTurn, x, text: 'acts next' }] : []),
+  ]).sort((a, b) => a.t - b.t);
+  if (!list.length) return '';
+  return `<div class="coming">${list.map((i) => `<span class="theme-${i.x.theme}"><b>${i.t - game.time < 0.05 ? 'now' : fmt(i.t - game.time)}</b> ${i.x.name}: ${i.text}</span>`).join('')}</div>`;
+}
+
 function renderTurn(f) {
   const opts = game.turnOptions(f);
   if (ui.selected && !opts.some((o) => o.key === ui.selected)) ui.selected = null;
@@ -435,7 +456,8 @@ function renderTurn(f) {
     return list.length ? `<div class="mgroup"><span class="label">${label}</span>${list.map((o) => menuRow(f, o)).join('')}</div>` : '';
   };
   return `
-    <div class="phead theme-${f.theme}"><span class="prompt-title">${f.name}'s turn</span><span class="muted">Hover to preview on the board · click to open</span></div>
+    <div class="phead theme-${f.theme}"><span class="prompt-title">${f.name}'s turn</span><span class="muted hint">Hover to preview on the board · click to open</span></div>
+    ${comingHtml(f)}
     <div class="menu">
       ${group('path', shortPath(game.path(f).name))}
       ${group('drop', 'Stances up')}
@@ -492,7 +514,7 @@ function reactionModel() {
     marks.sort((a, b) => a.at - b.at);
   }
   const tiles = [{ name: 'Take it', o: outcome(false, 0) }];
-  if (canDodge) tiles.push({ name: 'Dodge', o: outcome(true, 0) });
+  if (canDodge) tiles.push({ name: 'Dodge', o: outcome(true, 0), note: !ro.dodge.step ? '' : ro.dodge.step.escapes ? 'you step out' : 'still inside it' });
   if (canBlock) tiles.push({ name: `${kind === 'construct' ? 'Reinforce' : 'Block'} ${blockAt}`, o: outcome(false, blockAt), note: zero == null ? 'most you can' : '' });
 
   const facts = [];
@@ -514,8 +536,9 @@ function reactionModel() {
   const st = ro.dodge.step;
   const slips = kind === 'attack' && game.slippery(prof);
   const tired = def.dodges ? ` · dodge ${def.dodges + 1} since your last turn, each worth 1 less` : '';
+  const dodgeTime = !canDodge ? '' : ro.dodge.delay ? `your next turn ${fmt(ro.dodge.delay)} ticks later` : 'costs no time';
   const dodgeText = !canDodge ? '' : st
-    ? (st.escapes ? `From its edge, you step out of it into ${segName(st.to)}: <b>it misses you</b>` : `No way out of it from here: the dodge cuts its damage by ${pct(ro.dodge.reduction)}`)
+    ? (st.escapes ? `You're at its edge, so you step out into ${segName(st.to)}: <b>it misses you</b>` : `You're too far inside to get out: the dodge only cuts its damage by ${pct(ro.dodge.reduction)}`)
     : `+${ro.dodge.bonus} Defense on ${a.hits > 1 ? 'every hit' : 'the hit'}${slips ? ` · <b>half the time</b> if ${a.hits > 1 ? 'they all miss' : 'it misses'}` : ''}${tired}`;
   const blockText = !canBlock ? '' : kind === 'pulse' ? `−${ro.block.soakPerMadra} strength per madra · up to ${ro.block.maxBase}`
     : `soaks ${ro.block.soakPerMadra} per madra${a.hits > 1 ? ', shared by the hits' : ''} · up to ${ro.block.maxBase}${prof.area ? '' : ' · spent even on a miss'}`;
@@ -573,7 +596,7 @@ function reactionModel() {
     : `threshold ${fmt(game.threshold(def))} · stances ${fmt(game.stanceThreshold(def))}`;
 
   return {
-    att, def, prof, kind, facts, subtitle, canDodge, canBlock, dodgeText, blockText, maxBlock: ro.block.maxBase, marks,
+    att, def, prof, kind, facts, subtitle, canDodge, canBlock, dodgeText, dodgeTime, blockText, maxBlock: ro.block.maxBase, marks,
     tiles: tiles.map((t) => ({ ...t, cost: costOf(t.o), result: `${rollOf(t.o)}${dmgOf(t.o)}${fatalOf(t.o) ? ' · <span class="bad">takes you out</span>' : ''}` })),
     current: { ...o, big, lines, label }, extra,
   };
@@ -594,7 +617,7 @@ function renderReaction(m) {
     </div>
     <div class="rtiles">${m.tiles.map(tile).join('')}</div>
     ${m.canDodge || m.canBlock ? `<div class="rx">
-      ${m.canDodge ? `<div class="ctrl${ui.dodge ? ' on' : ''}" data-dodge-toggle><div class="ch"><span class="toggle"></span>Dodge</div><div class="x">${m.dodgeText}</div></div>` : ''}
+      ${m.canDodge ? `<div class="ctrl${ui.dodge ? ' on' : ''}" data-dodge-toggle><div class="ch"><span class="toggle"></span>Dodge<span class="r">${m.dodgeTime}</span></div><div class="x">${m.dodgeText}</div></div>` : ''}
       ${m.canBlock ? `<div class="ctrl${m.current.block > 0 ? ' on' : ''}"><div class="ch">${m.kind === 'construct' ? 'Reinforce' : 'Block'}<span class="r">${m.blockText}</span></div>
         <label class="slider">Madra <input type="range" min="0" max="${m.maxBlock}" value="${m.current.block}" data-block><b data-block-val>${m.current.block}</b></label>
         <div data-block-marks>${marksHtml(m.marks, m.current.block, 'data-block-mark')}</div></div>` : ''}
@@ -633,7 +656,7 @@ function renderPrompt() {
   if (p.kind === 'over') {
     const r = game.result;
     const text = r.agreed ? 'Both fighters agree to a draw.' : r.draw ? 'Both fighters fall. A draw.' : `${game.fighters[r.winner].name} wins.`;
-    el.innerHTML = `<div class="prompt-title">Fight over</div><p class="big">${text}</p><p class="muted small">Saved to the fights folder.</p><button data-restart>Fight again</button>`;
+    el.innerHTML = `<div class="prompt-title">Fight over</div><p class="big">${text}</p><p class="muted small">This fight is saved so it can be replayed.</p><button data-restart>Fight again</button>`;
     return;
   }
 
@@ -769,7 +792,9 @@ function renderQueue(ghost = null) {
   axis.innerHTML = ticks.join('');
 }
 
+const BAR_H = 17;
 function syncLane(lane, items, at, rows = 1) {
+  lane.style.height = `${Math.max(54, 15 + rows * BAR_H + 5)}px`;
   const existing = new Map([...lane.querySelectorAll(':scope > .tli')].map((el) => [el.dataset.key, el]));
   for (const i of items) {
     let el = existing.get(i.key);
@@ -790,12 +815,13 @@ function syncLane(lane, items, at, rows = 1) {
       const s = Math.max(i.start, ui.queueAll ? 0 : game.time);
       el.style.left = at(s);
       el.style.width = `calc(${at(i.end)} - ${at(s)})`;
-      // Up to three rows of bars keep their labels; more than that squeeze in without.
-      const h = rows > 3 ? 39 / rows : 13;
-      el.style.top = `${14 + (i.row || 0) * h}px`;
-      el.style.height = `${h - 1}px`;
-      el.style.lineHeight = `${h - 3}px`;
-      el.textContent = rows > 3 ? '' : i.label;
+      // The label starts with the ticks left and runs on past the end of a short bar. Near the
+      // right edge it runs the other way.
+      el.style.top = `${15 + (i.row || 0) * BAR_H}px`;
+      el.style.height = `${BAR_H - 2}px`;
+      el.style.lineHeight = `${BAR_H - 4}px`;
+      el.classList.toggle('flip', parseFloat(at(s)) > 50);
+      el.innerHTML = `<span class="tl-lab"><b>${inTicks(i.end)}</b> ${i.label}</span>`;
     } else if (i.kind === 'turn') {
       el.style.left = at(i.time);
       el.innerHTML = i.past || i.replaced ? '' : `<span class="tag">${i.tag}</span>`;
@@ -942,7 +968,7 @@ function render() {
   }
   renderLog();
   syncClaude(game);
-  saveFight();
+  sendFight(game);
   storeFight();
 }
 
@@ -1159,4 +1185,5 @@ document.addEventListener('mouseleave', () => {
 });
 
 initClaude(() => game, render);
+rescueFights();
 resumeOrStart();
