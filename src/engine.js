@@ -609,14 +609,13 @@ export class Game {
 
   // edge: Defense from giving ground, on top of the dodge.
   defense(attacker, defender, dodging, t = this.time, edge = 0) {
-    const sm = R.speedMod(this.speed(defender), this.speed(attacker));
-    let d = 6 + defender.stats.perception + sm - (this.isOpen(defender, t) ? R.SPENT.toHit : 0);
-    if (dodging) d += this.dodgeBonus(defender, attacker) + edge;
+    let d = 6 + defender.stats.perception - (this.isOpen(defender, t) ? R.SPENT.toHit : 0);
+    if (dodging) d += this.dodgeBonus(defender) + edge;
     return d;
   }
 
   // Defense from dodging: a point less for every dodge since the defender's last turn.
-  dodgeBonus(def, att) { return Math.max(0, R.dodgeBonus(this.speed(def), this.speed(att)) - (def.dodges || 0)); }
+  dodgeBonus(def) { return Math.max(0, R.DODGE_BONUS - (def.dodges || 0)); }
 
   // What an attack from att at def (or def's construct c) takes to hit, where they'll be at
   // time t: -1 per segment past its best distance, and -2 if the target is in cover.
@@ -954,7 +953,7 @@ export class Game {
     const pulse = a.profile.effect === 'pulse';
     const results = pulse ? [] : this.hitResults(att, def, a.profile, a.hits);
     const each = results.map((r) => r.dmg);
-    const bonus = this.dodgeBonus(def, att);
+    const bonus = this.dodgeBonus(def);
     const dodgeChance = this.hitChance(att, def, a.profile, true);
     // Against an area, a dodge steps out of it from its edge; otherwise it cuts the damage.
     const step = a.profile.area && !pulse ? this.dodgeStep(def, a.profile) : null;
@@ -1270,7 +1269,7 @@ export class Game {
     const to = this.behind(def);
     if (to == null) return null;
     const follows = !!this.specOf(prof).lunge && !prof.redirected && att.seg === def.seg;
-    return { to, bonus: this.dodgeBonus(def, att) + R.GIVE_GROUND.defense, chance: this.hitChance(att, def, prof, true, this.time, R.GIVE_GROUND.defense), follows };
+    return { to, bonus: this.dodgeBonus(def) + R.GIVE_GROUND.defense, chance: this.hitChance(att, def, prof, true, this.time, R.GIVE_GROUND.defense), follows };
   }
 
   // A dodge that makes a physical attack miss altogether costs only part of its time (SLIP).

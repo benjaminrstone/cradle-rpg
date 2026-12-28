@@ -6,7 +6,7 @@ Nine stats in three groups: Body, Spirit, and Mind. Stage multiplies Body and Sp
 | --- | --- | --- | --- |
 | **Body** | Health | Health track | Everyone |
 | | Toughness | Flat damage reduction against physical hits | Guard, Enforcers |
-| | Speed | Movement, physical attacks and dodges, how far physical actions push you down the queue, how hard you are to hit | Press, movement |
+| | Speed | Movement, physical attacks and dodges, how far physical actions push you down the queue. Not accuracy | Press, movement |
 | **Spirit** | Madra pool | Total budget | Forgers, long fights |
 | | Channel cap | Most madra per action (Ruler techniques take up to twice as much) | Build, Strikers |
 | | Spirit | Spirit track, and damage reduction against spiritual hits | Spirit specialists, anyone facing them |
@@ -17,7 +17,7 @@ Nine stats in three groups: Body, Spirit, and Mind. Stage multiplies Body and Sp
 ## How the stats fit the fight
 
 - **The triangle:** Press wants Speed and Precision. Build wants Channel cap and Control. Guard wants Toughness and Madra pool.
-- **Being hard to hit** comes from both Speed and Perception.
+- **Being hard to hit** comes from Perception. Speed doesn't change anyone's odds, whoever is faster: it lets you act more often, and dodge for less time.
 - **Interrupts:** the threshold comes from Control: how firmly you hold a technique together. Spiritual hits count extra against it. Traits like an iron body can raise it.
 - **Speed:** physical speed is a Body stat and scales with stage. Technique speed comes from Control and doesn't.
 - **Perception:** a fighter with higher Perception sees more of a wind-up and notices more about an opponent than one with lower Perception.
@@ -81,14 +81,13 @@ Body and Spirit steps are fractions of the stage's typical value, so they scale 
 
 ### Formulas
 
-- **Hitting:** hit if 2d6 + Precision + the attack's to-hit bonus − range penalty ≥ 6 + Perception + speed modifier. Fast, precise techniques carry a to-hit bonus; slow or clumsy ones a penalty.
+- **Hitting:** hit if 2d6 + Precision + the attack's to-hit bonus − range penalty ≥ 6 + Perception. Fast, precise techniques carry a to-hit bonus; slow or clumsy ones a penalty.
 - **Range penalty:** −1 for every segment past the attack's best distance, and −2 against a target in cover 2 or more segments away (battlefield.md).
-- **Speed modifier:** 3 × log₂(defender's Speed ÷ attacker's Speed), rounded to the nearest whole number. About +1 for every 25% faster the defender is, −1 for every 20% slower: +2 one stage up, +3 across a realm jump.
 - **No automatic hits on a roll.** A big enough gap can make a fighter unhittable by rolled attacks.
 - **Area attacks don't roll.** They hit everything inside their circle with a clear line from its centre (battlefield.md). The defender can block, dodge to cut the damage, or be outside the circle when the attack lands.
 - **Three ways to defend.** Every defense is one of three, each paid in a different currency. Dodges and blocks can push your next turn back at most 4 ticks in all; after that they cost no more time until you've had a turn, so nobody can be kept from ever acting:
   - **Take it (free):** static defenses only: damage reduction, stances, a barrier.
-  - **Dodge (time):** pushes your next action 2 ticks later (a physical action, so it shrinks with Speed). Against a rolled attack it adds +2 to Defense plus the speed modifier a second time (minimum +0), on every hit. Each dodge since your last turn makes the next one worth 1 less, so dodging a barrage gets harder. If a physical attack misses you altogether, you slipped it and the dodge costs half its time, so a fighter who keeps dodging strikes still gets to act. With room behind you and the attacker within a segment, the dodge can also give ground: a step back for +1 more Defense (battlefield.md). Against an area attack: from the area's edge segment you step into the next segment outside it, and the attack misses you; anywhere else (or with a wall behind you) the dodge cuts its damage by 15% for each point of that Defense bonus, up to 75%.
+  - **Dodge (time):** pushes your next action 2 ticks later (a physical action, so it shrinks with Speed). Against a rolled attack it adds +2 to Defense, on every hit. Each dodge since your last turn makes the next one worth 1 less, so dodging a barrage gets harder. If a physical attack misses you altogether, you slipped it and the dodge costs half its time, so a fighter who keeps dodging strikes still gets to act. With room behind you and the attacker within a segment, the dodge can also give ground: a step back for +1 more Defense (battlefield.md). Against an area attack: from the area's edge segment you step into the next segment outside it, and the attack misses you; anywhere else (or with a wall behind you) the dodge cuts its damage by 15% for each point of that Defense bonus, up to 75%.
   - **Block (madra):** up to your channel cap. Each madra soaks 1 damage, in all, shared by the attack's hits (so blocking several hits costs no more than one big one). You channel it before the roll, so it's spent even if the attack misses. Pushes your next action 1 tick later.
   - A defender can dodge and block the same attack, paying both. A step that gets you out of an area means the block isn't spent.
   - Some stances add their own option (the Hollow King's Mantle can redirect a technique).
