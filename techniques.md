@@ -113,7 +113,7 @@ In this version, Lindon's and Yerin's techniques can be improved before a fight.
 | Burning Cloak | Cost | 15% less madra to raise and hold | 2 |
 | Void Dragon's Dance | New use: Wildfire | Set it down somewhere and it stays, burning | 1 |
 | Void Dragon's Dance | Reach | You can centre it up to 1 segment away | 2 |
-| Void Dragon's Dance | Width | Covers one more segment each side | 1 |
+| Void Dragon's Dance | Width | Covers one more segment each side from 20 madra | 1 |
 | Void Dragon's Dance | Steadiness | Takes a hit 70% bigger to break | 2 |
 | Void Dragon's Dance | Lasting | It burns on for 50% more, 3 ticks later | 2 |
 | Void Dragon's Dance | Power | +5.9 damage at 15 madra | 2 |
@@ -125,7 +125,7 @@ In this version, Lindon's and Yerin's techniques can be improved before a fight.
 | Endless Sword | Steadiness | Takes a hit twice as big to break | 2 |
 | Endless Sword | Lasting | Its cuts bleed for 20% more, 3 ticks later | 2 |
 | Endless Sword | Power | +1.7 damage at 15 madra | 2 |
-| Endless Sword | Speed | Winds up 25% faster | 2 |
+| Endless Sword | Speed | Winds up 15% faster | 2 |
 | Endless Sword | Cost | Costs 15% less madra | 2 |
 | Rippling Sword | New use: Hanging edge | Hangs beside you, ready to let go in half a tick | 1 |
 | Rippling Sword | New use: On the blade | Rides on a strike | 1 |
@@ -133,7 +133,7 @@ In this version, Lindon's and Yerin's techniques can be improved before a fight.
 | Rippling Sword | Reach | Full accuracy out to 5 segments, not 2 | 1 |
 | Rippling Sword | Steadiness | Takes a hit 25% bigger to break | 2 |
 | Rippling Sword | Lasting | Its cuts bleed for 15% more, 3 ticks later | 2 |
-| Rippling Sword | Power | +1.5 damage at 15 madra | 2 |
+| Rippling Sword | Power | +2 damage at 15 madra | 2 |
 | Rippling Sword | Speed | Winds up 10% faster | 2 |
 | Rippling Sword | Cost | Costs 10% less madra | 2 |
 | Rippling Sword | Accuracy | Dodging it helps them 1 less | 1 |
@@ -142,6 +142,6 @@ In this version, Lindon's and Yerin's techniques can be improved before a fight.
 | Flowing Sword | Steadiness | Takes a hit 40% bigger to break | 2 |
 | Flowing Sword | Lasting | Holds 4 more ticks after it's broken | 2 |
 | Flowing Sword | Power | Builds up every 4.5 ticks, not 5 | 2 |
-| Flowing Sword | Speed | Comes up 40% faster | 2 |
+| Flowing Sword | Speed | Comes up 30% faster | 2 |
 | Flowing Sword | Cost | 30% less madra to raise and hold | 2 |
 <!-- /steps -->

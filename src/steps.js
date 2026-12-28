@@ -45,7 +45,8 @@ const DO = {
     if (t.area) return { set: { aim: 'set', home: true, reachSpec: { min: 0, max: x, best: x, lunge: false } }, text: `you can centre it up to ${x} segment${x > 1 ? 's' : ''} away` };
     return { set: { bestRange: 2 }, text: 'full accuracy out to 5 segments, not 2' };
   },
-  wide: (t, x) => ({ set: { wider: x }, text: `covers ${x === 1 ? 'one more segment' : `${x} more segments`} each side` }),
+  // from: the least madra that covers the extra ground.
+  wide: (t, x, { from }) => ({ set: { wider: x, ...(from ? { widerFrom: from } : {}) }, text: `covers ${x === 1 ? 'one more segment' : `${x} more segments`} each side${from ? ` from ${from} madra` : ''}` }),
   steady: (t, x) => ({ set: t.kind === 'stance' ? { stanceBreakMult: (t.stanceBreakMult || 1) * (1 + x) } : { steady: 1 + x }, text: `takes a hit ${bigger(x)} to break` }),
   lasting: (t, x) => {
     if (t.kind === 'stance') return { set: { linger: x }, text: `holds ${fmt(x)} more ticks after it's broken` };
@@ -58,7 +59,7 @@ const DO = {
 // Each makes one or two more techniques on the same card out of the improved one, so what you
 // taught the technique carries over wherever it can apply.
 // A new use is 20% quicker than its technique would be: in test fights, one more way to use
-// something was worth nothing by itself.
+// something was worth nothing by itself. (Wildfire was worth plenty, so it isn't.)
 const KNACK = 0.8;
 const kin = (t, id, name, label, more) => ({ ...t, id, name, label, windupMult: (t.windupMult || 1) * KNACK, ...more });
 const orb = (t, id, perMadra, base) => {
@@ -114,10 +115,10 @@ export const STEPS = {
   voidDragonsDance: {
     core: 'Around you',
     wildfire: use('Wildfire', 'set it down somewhere and it stays, burning', (t) => [kin(t, 'danceWildfire', 'Wildfire', 'Leave it burning', {
-      aim: 'set', home: undefined, reachSpec: undefined, ranges: [0, 1], spread: 1, zone: { duration: 8, every: 4 }, burns: undefined,
+      aim: 'set', home: undefined, reachSpec: undefined, ranges: [0, 1], spread: 1, zone: { duration: 8, every: 4 }, burns: undefined, wider: undefined, windupMult: t.windupMult,
       desc: 'Set the aura alight on a segment up to 2 away. It takes hold there and one segment each side and burns for 8 ticks, hitting whoever is inside when it forms and every 4 ticks after. No roll. Walk out of it.',
-    })], ['reach', 'lasting']),
-    reach: { size: 1 }, wide: { size: 1, max: 1 }, steady: { size: 0.7 }, lasting: { size: 0.5 },
+    })], ['reach', 'wide', 'lasting']),
+    reach: { size: 1 }, wide: { size: 1, max: 1, from: 20 }, steady: { size: 0.7 }, lasting: { size: 0.5 },
     power: { size: 0.4 }, quick: { size: 0.15 }, cheap: { size: 0.12 },
   },
   ripplingSword: {
@@ -126,7 +127,7 @@ export const STEPS = {
     fist: use('On the blade', 'rides on a strike', (t) => fist(t, 'rippleFist').map((x) => ({ ...x, name: `${t.name} cut`, label: 'Keep it on the blade', bothArms: true, desc: 'A strike with the technique riding on it: the damage of both, and the time of both. With two sword arms, both blades carry half of it. Your segment or the next.' }))),
     sweep: use('Sweep', 'a line along the ground that never rolls to hit', (t) => sweep(t, 'rippleSweep'), ['reach', 'sure']),
     reach: { size: 1, max: 1 }, steady: { size: 0.25 }, lasting: { size: 0.15 },
-    power: { size: 0.1 }, quick: { size: 0.1 }, cheap: { size: 0.1 }, sure: { size: 1, max: 1 },
+    power: { size: 0.13 }, quick: { size: 0.1 }, cheap: { size: 0.1 }, sure: { size: 1, max: 1 },
   },
   endlessSword: {
     core: 'Around you',
@@ -136,7 +137,7 @@ export const STEPS = {
       desc: 'All of the resonance gathered into one cut, on one target, at any range. +2 to hit, and full accuracy out to 5 segments. It costs 1.5 madra per point of power.',
     })]),
     reach: { size: 1 }, wide: { size: 1, max: 1 }, steady: { size: 1 }, lasting: { size: 0.2 },
-    power: { size: 0.15 }, quick: { size: 0.25 }, cheap: { size: 0.15 },
+    power: { size: 0.15 }, quick: { size: 0.15 }, cheap: { size: 0.15 },
   },
   flowingSword: {
     core: 'Raise',
@@ -146,7 +147,7 @@ export const STEPS = {
       desc: 'Everything the stance has built up goes into one cut, within 2 segments: +4 damage for each time it built up. +1 to hit. The stance drops as you start.',
     }], ALL),
     reach: { size: 1, max: 1 }, steady: { size: 0.4 }, lasting: { size: 4 },
-    power: { size: 0.12 }, quick: { size: 0.4 }, cheap: { size: 0.3 },
+    power: { size: 0.12 }, quick: { size: 0.3 }, cheap: { size: 0.3 },
   },
 };
 
@@ -190,7 +191,7 @@ export function legalSteps(def, taken = {}, stage = 'highgold') {
 // What n of a step does, in words.
 export function stepText(t, key, n = 1) {
   const s = STEPS[t.id][key];
-  return s.kind === 'use' ? s.text : DO[key](t, r2(s.size * n)).text;
+  return s.kind === 'use' ? s.text : DO[key](t, r2(s.size * n), s).text;
 }
 
 // The steps a technique has, as short lines: "Steadiness ×2: takes a hit twice as big to break".
@@ -202,7 +203,7 @@ export function stepLines(t, one = {}, use = null) {
 
 function improveTechnique(t, one) {
   let core = { ...t };
-  for (const s of stepsOf(t.id)) if (s.kind !== 'use' && one[s.key]) core = { ...core, ...DO[s.key](t, r2(s.size * one[s.key])).set };
+  for (const s of stepsOf(t.id)) if (s.kind !== 'use' && one[s.key]) core = { ...core, ...DO[s.key](t, r2(s.size * one[s.key]), s).set };
   const lines = stepLines(t, one);
   const tell = (x, loses = []) => {
     const said = lines.filter((l) => l.kind !== 'use' && !loses.includes(l.kind)).map((l) => l.text).join('; ');

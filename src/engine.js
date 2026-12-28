@@ -281,7 +281,7 @@ export class Game {
   }
 
   areaSpread(t, madra) {
-    return Math.min(A.SPREAD_MAX, this.grown(t.spread ?? 1, t, madra)) + (t.wider || 0);
+    return Math.min(A.SPREAD_MAX, this.grown(t.spread ?? 1, t, madra)) + (t.wider && madra >= (t.widerFrom || 0) ? t.wider : 0);
   }
 
   areaFields(t, madra) {
