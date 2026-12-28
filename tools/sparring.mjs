@@ -2,6 +2,7 @@
 //   brawler   walks in and strikes
 //   shooter   keeps firing its biggest shot
 //   masher    strikes every single turn, and steps in when it can't reach
+//   rusher    puts up a stance that makes it faster or stronger, closes in and strikes every turn
 //   stepper   shoots from range and steps out of areas just before they land
 //   search    looks a few decisions deep for both sides, averaging over the dice (expectimax)
 //   tree      thousands of short lines, more of them on the choices that do well (Monte Carlo tree search)
@@ -39,6 +40,23 @@ function plainReaction(view, { madraPrice = 0.45, timePrice = 2.5 } = {}) {
   };
   return goodMoves(view, 2).map((c) => [cost(c), c]).sort((a, b) => a[0] - b[0])[0][1];
 }
+
+// Stance up, close in, strike every turn. A person found this beats a computer that expects a
+// rush to ease off.
+registerBot('rusher', () => ({
+  choose(view) {
+    const p = view.prompt;
+    if (p.kind === 'opportunity') return { key: 'strike', amount: 0, target: '' };
+    if (p.kind === 'reaction') return plainReaction(view, { timePrice: 6 });
+    const f = view.current();
+    const at = view.pos(view.opponent(f));
+    const moves = goodMoves(view, 1);
+    const up = moves.find((c) => { const t = view.tech(f, c.key); return t && t.kind === 'stance' && (t.physBonus || t.speedMult || t.buildUp); });
+    if (up && f.madra > 25) return up;
+    const way = at < f.seg ? 'left' : 'right';
+    return (Math.abs(f.seg - at) <= 1 && moves.find((c) => c.key === 'strike' && !c.target)) || moves.find((c) => c.key === 'move' && c.target === way) || { key: 'wait', amount: 1, target: '' };
+  },
+}));
 
 // One plan, played without looking at the opponent much. `near`: walk in and strike.
 // Otherwise: keep to range and shoot the biggest shot.

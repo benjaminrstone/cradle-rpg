@@ -10,6 +10,9 @@ const c0 = (key, amount = 0, target = '') => ({ key, amount, target });
 
 // Taking a broken project up again, and what having one broken costs, in madra.
 const RESUME = 5;
+// How much more someone strikes and closes in while they hold a stance that makes them faster
+// or hit harder. Set by hand: without it the computer thinks a rush will ease off.
+const HOT = 10;
 const PROJECT_HELD = 40;
 
 export function quickMove(g, rng, Q = QUICK, repeat = null) {
@@ -34,8 +37,10 @@ export function quickMove(g, rng, Q = QUICK, repeat = null) {
   const list = [];
   let total = 0;
   const add = (weight, c) => { total += weight; list.push([total, c]); };
-  if (gap <= 1) add(Q.strike, c0('strike'));
-  if (gap > 0) add(gap > 2 || (hunting && gap > 1) ? Q.closeFar : gap > 1 ? Q.close : Q.closeNear, c0('move', 0, o.seg < f.seg ? 'left' : 'right'));
+  // Someone paying for a stance that makes them faster or hit harder wants to be on top of you.
+  const hot = g.activeStances(f).some((d) => d.physBonus || d.speedMult > 1 || d.buildUp) ? (Q.hot ?? HOT) : 1;
+  if (gap <= 1) add(Q.strike * hot, c0('strike'));
+  if (gap > 0) add(gap > 2 || (hunting && gap > 1) ? Q.closeFar : gap > 1 ? (hot > 1 ? Q.closeFar * hot : Q.close) : Q.closeNear, c0('move', 0, o.seg < f.seg ? 'left' : 'right'));
   add(Q.wait, c0('wait', 1));
   if (g.cycleGain(f, 3) > 4) add(f.madra < 0.2 * f.stats.pool ? Q.strike : f.madra < 0.5 * f.stats.pool ? Q.strike / 3 : Q.wait, c0('wait', 3));
   if (f.paused && f.madra >= (f.paused.madra || 0)) add(RESUME, c0('resume'));

@@ -7,7 +7,7 @@ import { WEIGHTS } from './ai-weights.js';
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
-export const MEASURES = ['health', 'healthLow', 'spirit', 'spiritLow', 'madra', 'madraLow', 'soon', 'threat', 'stars', 'barrier', 'offence', 'race', 'upkeep', 'gassed', 'invested', 'cornered'];
+export const MEASURES = ['health', 'healthLow', 'spirit', 'spiritLow', 'madra', 'madraLow', 'soon', 'threat', 'stars', 'barrier', 'offence', 'race', 'upkeep', 'gassed', 'invested', 'cornered', 'growing'];
 
 // What a fighter can expect to deal per tick from where both stand: the better of striking and
 // its best technique at a middling size. Hit chance, reduction, stances, Speed, range and cover
@@ -82,6 +82,15 @@ function starThreat(g, f, o) {
   return Math.min(1.2, sum / Math.max(1, o.spirit));
 }
 
+// What `growing` counts for until ai-weights.js has a number for it.
+const GROWING = 0.4;
+
+// A stance that builds up is worth more than it does yet, for as long as the fight lasts.
+function growing(g, f) {
+  for (const d of g.activeStances(f)) if (d.buildUp) return 1;
+  return 0;
+}
+
 // The measures for one fighter. A position's measures are this fighter's less the opponent's.
 function measure(g, f, o, mine, theirs) {
   const h = clamp(f.health / f.stats.health, 0, 1);
@@ -109,6 +118,7 @@ function measure(g, f, o, mine, theirs) {
     m * f.stats.pool < upkeep * 4 && upkeep > 0 ? 1 : 0,
     invested / 30,
     f.seg === 0 || f.seg === g.arena.segments - 1 ? 1 : 0,
+    growing(g, f),
   ];
 }
 
@@ -144,7 +154,7 @@ export function evaluate(g, side, weights = WEIGHTS) {
   if (g.result) return g.result.draw ? 0.5 : g.result.winner === side ? 1 : 0;
   const x = measures(g, side);
   let sum = 0;
-  for (let i = 0; i < x.length; i++) sum += weights[i] * x[i];
+  for (let i = 0; i < x.length; i++) sum += (weights[i] ?? GROWING) * x[i];
   const f = g.fighters[side];
   const o = g.fighters[1 - side];
   const [mine, theirs] = [projectOf(g, f), projectOf(g, o)];

@@ -27,7 +27,7 @@ await import('../src/ai-search.js');
 const { roster, fight, spread } = await import('./arena.mjs');
 
 // Where the fitting starts and what it is pulled toward: sensible by hand, not fitted.
-const PLAIN_WEIGHTS = [3, -1, 2, -1.5, 1.5, -0.2, -0.4, 1.4, 0.9, 0.9, 0.4, 0.5, -0.1, -0.1, 0.6, -0.1];
+const PLAIN_WEIGHTS = [3, -1, 2, -1.5, 1.5, -0.2, -0.4, 1.4, 0.9, 0.9, 0.4, 0.5, -0.1, -0.1, 0.6, -0.1, 0.4];
 const PLAIN_QUICK = { strike: 4, closeFar: 3, close: 1.5, closeNear: 0.3, wait: 0.1, small: 0.35, zone: 1.2, ruler: 1, area: 3, shot: 3, shotBusy: 4, drop: 0.5, stance: 0.8, stars: 1.5, launch: 1.5, pulse: 1, disrupt: 1, ring: 0.8, forge: 1, wall: 1, wallMore: 0.3, madra: 0.6, scarce: 1, leave: 8, lock: 0.4, tick: 3, stanceLoss: 5, jitter: 4 };
 
 // Plays like `bot`, but takes a random sensible choice now and then.
