@@ -35,7 +35,7 @@ const OATHSIGN = {
 
 export const PATHS = {
   blackFlame: {
-    name: 'Path of Black Flame',
+    name: 'Path of Black Flame', aura: 'fire',
     signatureStat: 'cap',
     summary: '1.3× damage per madra. Burns its user: 1 health per 5 madra and 1 spirit per 10, upkeep included.',
     efficiencyMult: 1.3,
@@ -60,7 +60,7 @@ export const PATHS = {
     ],
   },
   endlessSword: {
-    name: 'Path of the Endless Sword',
+    name: 'Path of the Endless Sword', aura: 'sword',
     signatureStat: 'precision',
     summary: 'Sharpness: Path techniques ignore 3 points of physical damage reduction.',
     efficiencyMult: 1,
@@ -85,7 +85,7 @@ export const PATHS = {
     ],
   },
   hollowKing: {
-    name: 'Path of the Hollow King',
+    name: 'Path of the Hollow King', aura: 'pure',
     signatureStat: 'pool',
     summary: 'Pure madra: tools for taking techniques apart. Spiritual attacks, disruption of stances, constructs and wind-ups, and attacks turned back on their owners.',
     efficiencyMult: 1,
@@ -125,7 +125,7 @@ export const PATHS = {
     ],
   },
   dawnOath: {
-    name: 'Path of the Dawn Oath',
+    name: 'Path of the Dawn Oath', aura: 'force',
     signatureStat: 'toughness',
     summary: 'Force madra and Oathsign scripts: barriers, launches, seals and a heavy hammer. Holds ground and controls the fight.',
     efficiencyMult: 1,
@@ -162,7 +162,7 @@ export const PATHS = {
 };
 
 PATHS.sandviper = {
-  name: 'Path of the Sandviper',
+  name: 'Path of the Sandviper', aura: 'venom',
   signatureStat: 'control',
   summary: 'Venom madra from the Desolate Wilds: corrosive, so its techniques ignore 2 points of Toughness. Zones opponents with paralytic gas and picks at them with needles.',
   efficiencyMult: 1,
@@ -184,7 +184,7 @@ PATHS.sandviper = {
 };
 
 PATHS.heavensGlory = {
-  name: 'Path of Heaven\u2019s Glory',
+  name: 'Path of Heaven\u2019s Glory', aura: 'light',
   signatureStat: 'cap',
   summary: 'Light madra drawn from Samara\u2019s Ring above the peak: burning golden beams, and walls of golden glass.',
   efficiencyMult: 1,
@@ -226,6 +226,7 @@ export const FIGHTERS_RAW = [
     id: 'lindon', name: 'Lindon', path: 'blackFlame', stage: 'Lowgold', theme: 'flame',
     // Black Flame and a Bloodforged Iron body; refined control, still learning to fight.
     steps: { pool: 2, control: 2, toughness: 2, perception: 1, cap: 1, precision: -1, speed: -1 },
+    cycles: { rate: 0.8, depth: 1.5, name: 'Heaven and Earth Purification Wheel', desc: 'a slow, deep breath: madra comes in a fifth slower, but each point of aura gives 1.5' },
     traits: [], weapon: null,
   },
   {
@@ -243,6 +244,7 @@ export const FIGHTERS_RAW = [
   {
     id: 'ziel', name: 'Ziel', path: 'dawnOath', stage: 'Lowgold', theme: 'force',
     // Hard to hurt; slow, with a damaged spirit.
+    cycles: { rate: 0.6, name: 'Damaged spirit', desc: 'madra comes in 40% slower' },
     steps: { toughness: 3, health: 2, precision: 1, control: -1, speed: -1, spirit: -1 },
     traits: [], weapon: { name: 'hammer', blade: false, damage: 4 },
   },

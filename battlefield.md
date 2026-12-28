@@ -8,7 +8,17 @@ The Courtyard is 9 segments long, numbered 1 to 9, each about 4 m. Segments 3 an
 
 ## Aura
 
-Each segment holds 20 madra of aura, shared by both fighters. Cycling draws it out (techniques.md), and it doesn't come back. The strip shows what's left in each segment.
+Each segment starts with 20 madra of plain aura, which any fighter can cycle (techniques.md). It doesn't come back.
+
+Techniques change the ground they're used on. 30% of the madra a technique spends stays behind as aura of its user's kind (fire for Black Flame, sword, force, venom, light), up to 20 of each kind in a segment:
+
+- **Attacks** leave it where they land, hit or miss. An area attack spreads it over the segments it covers.
+- **Everything else** leaves it in the segment its user stands in: raising a stance and its upkeep, Forging, launches, and the madra lost when a wind-up is broken.
+- **Pure madra** has no kind, so what it leaves is plain aura again.
+
+Only a fighter with that kind of madra can draw it, and it comes in twice as fast. So holding the ground you've burned, or pushing someone off theirs, decides who gets to refuel. Eithan's pure madra is the exception: nothing is his own, but he can draw what his opponent's techniques leave, and does so before he touches plain aura. That takes it away from them.
+
+The strip shows what's in each segment: plain aura at the bottom, and each fighter's own above it in their color.
 
 ## Range
 

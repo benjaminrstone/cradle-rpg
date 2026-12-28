@@ -45,7 +45,10 @@ export const SPENT = { below: 0.1, toHit: 2, damage: 1.5, move: 1.5 };
 // Cycling (waiting) draws madra out of the segment you stand in: this share of the pool per tick
 // after a first tick to settle, until the segment's aura is gone. Each segment starts with this much, and it doesn't come back.
 // A fighter who is cycling is open: attacks on them do as well as on a spent fighter.
-export const CYCLE = { settle: 1, rate: 0.07, aura: 20 };
+// Techniques leave a share of their madra in the ground, in their own element: where an attack
+// lands, and where you stand for everything else. Only a fighter of that element can draw it,
+// and it comes in faster. Each element can fill a segment only so far.
+export const CYCLE = { settle: 1, rate: 0.07, aura: 20, leaves: 0.3, own: 2, most: 20 };
 
 // Dodges and blocks can push a fighter's next turn back this many ticks in all before they get one.
 export const DEFEND_MAX = 4;

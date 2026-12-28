@@ -468,7 +468,7 @@ export function snapshot(game, side = state.side, error = state.error) {
     time: r1(game.time),
     range: RANGES[game.band()],
     gap: game.gap(),
-    aura: game.aura.map((x) => Math.round(x)),
+    aura: game.aura.map((x, i) => [Math.round(x), ...game.traces.map((t, k) => (Math.round(t[i]) >= 1 ? `${Math.round(t[i])} ${game.auraOf(game.fighters[k])}` : '')).filter(Boolean)].join(' + ')),
     arena: {
       name: game.arena.name, segments: game.arena.segments, cover: game.arena.cover.map(seg),
       bands: { midUpTo: RANGE_SEGS[1], farUpTo: RANGE_SEGS[2] },

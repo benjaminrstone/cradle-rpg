@@ -102,7 +102,7 @@ function build(root, game) {
   const n = game.arena.segments;
   const cells = Array.from({ length: n }, (_, i) => {
     const cover = A.isCover(game.arena, i);
-    return `<div class="cell${cover ? ' cover' : ''}" data-seg="${i}"><span class="cell-n">${i + 1}</span><span class="aura" title="Aura left to cycle here"><i></i><b></b></span>${cover
+    return `<div class="cell${cover ? ' cover' : ''}" data-seg="${i}"><span class="cell-n">${i + 1}</span><span class="auras"><b class="t0"></b><b class="t1"></b><b class="plain" title="Plain aura left to cycle here"></b></span><span class="trace t0"></span><span class="trace t1"></span><span class="aura"><i></i></span>${cover
       ? `<span class="pillar" title="Cover: whoever stands here takes −${A.COVER_PENALTY} to be hit from ${A.COVER_FROM} or more segments away, and bursts and beams from that far don't reach them">cover</span>` : ''}</div>`;
   }).join('');
   root.innerHTML = `<div class="field-head"><span class="label">${game.arena.name}</span><span class="rng"></span><span class="field-info"></span></div>
@@ -110,7 +110,7 @@ function build(root, game) {
       <div class="cells">${cells}</div><div class="bands"></div><div class="hover"></div><div class="marks"></div>
       <div class="arena-tip" hidden></div><div class="reveals"></div></div></div>`;
   const arena = root.querySelector('.arena');
-  arena.dataset.layout = `strip3:${n}:${game.arena.cover.join(',')}`;
+  arena.dataset.layout = `strip4:${n}:${game.arena.cover.join(',')}`;
 
   const segAt = (e) => {
     const r = arena.getBoundingClientRect();
@@ -206,7 +206,7 @@ export function renderField(game, opts = {}) {
   view.onHover = opts.onHover || null;
   // A new decision: report the segment under the mouse afresh.
   if (view.decision !== game.decision) { view.decision = game.decision; lastHover = 'none'; }
-  const layout = `strip3:${game.arena.segments}:${game.arena.cover.join(',')}`;
+  const layout = `strip4:${game.arena.segments}:${game.arena.cover.join(',')}`;
   if (root.querySelector('.arena')?.dataset.layout !== layout) build(root, game);
   const arena = root.querySelector('.arena');
   const [a, b] = game.fighters;
@@ -220,7 +220,17 @@ export function renderField(game, opts = {}) {
   arena.querySelectorAll('.cell').forEach((cell) => {
     const left = game.aura[Number(cell.dataset.seg)];
     cell.querySelector('.aura i').style.width = `${(100 * left) / CYCLE.aura}%`;
-    cell.querySelector('.aura b').textContent = Math.round(left);
+    cell.querySelector('.auras .plain').textContent = Math.round(left);
+    // What each fighter's techniques have left here, in their own color.
+    game.traces.forEach((t, k) => {
+      const f = game.fighters[k], n = t[Number(cell.dataset.seg)], bar = cell.querySelector(`.trace.t${k}`), num = cell.querySelector(`.auras .t${k}`);
+      bar.className = `trace t${k} theme-${f.theme}`;
+      num.className = `t${k} theme-${f.theme}`;
+      bar.hidden = num.hidden = Math.round(n) < 1;
+      num.title = `${game.auraOf(f)} aura left by ${f.name}'s techniques`;
+      num.textContent = Math.round(n);
+      bar.style.setProperty('--full', `${(100 * n) / CYCLE.most}%`);
+    });
     const d = opts.reach ? A.dist(Number(cell.dataset.seg), opts.reach.from) : null;
     cell.classList.toggle('in-reach', d != null && inReach(opts.reach.spec, d));
     cell.classList.toggle('best', d != null && inReach(opts.reach.spec, d) && d <= opts.reach.spec.best);

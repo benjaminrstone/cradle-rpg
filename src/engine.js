@@ -16,6 +16,8 @@ export class Game {
     this.time = 0;
     this.arena = A.ARENA;
     this.aura = Array(this.arena.segments).fill(R.CYCLE.aura); // what's left to cycle in each segment
+    // What each fighter's techniques have left there, for whoever can draw that element.
+    this.traces = [0, 1].map(() => Array(this.arena.segments).fill(0));
     this.events = [];
     this.log = [];
     this.nextId = 1;
@@ -64,6 +66,7 @@ export class Game {
     const g = Object.create(Game.prototype);
     Object.assign(g, state, { rng, arena: A.ARENA });
     g.aura ??= Array(g.arena.segments).fill(R.CYCLE.aura);
+    g.traces ??= [0, 1].map(() => Array(g.arena.segments).fill(0));
     g.fighters = state.fighters.map((f) => {
       const def = defs.find((d) => d.id === f.id);
       const out = def ? { ...f, ...def, stats: { ...def.stats } } : f;
@@ -452,10 +455,51 @@ export class Game {
   openWhy(f) { return f.cycling ? 'cycling' : 'spent'; }
 
   // Madra per tick a fighter would draw by cycling where they stand.
-  cycleRate(f) { return this.aura[f.seg] > EPS ? R.CYCLE.rate * f.stats.pool : 0; }
+  cycleRate(f) { return R.CYCLE.rate * f.stats.pool * (f.cycles?.rate ?? 1); }
+  // The kind of aura a fighter's madra is made of; a Path of your own has its own kind.
+  auraOf(f) { const p = this.path(f); return p.aura || p.madraName || p.name; }
+  // What f could draw where they stand, best first: [what's in each segment, how many times the usual rate, its kind].
+  sources(f) {
+    const o = this.opponent(f), mine = this.auraOf(f), out = [];
+    if (mine === 'pure') { // no element of its own, so it can take in what others leave
+      if (this.auraOf(o) !== 'pure') out.push([this.traces[o.index], 1, this.auraOf(o)]);
+      out.push([this.aura, 1, 'plain']);
+      return out;
+    }
+    out.push([this.traces[f.index], R.CYCLE.own, mine]);
+    if (this.auraOf(o) === mine) out.push([this.traces[o.index], R.CYCLE.own, mine]);
+    out.push([this.aura, 1, 'plain']);
+    return out;
+  }
+  cycleText(f) {
+    const mine = this.auraOf(f);
+    const what = mine === 'pure' ? 'whatever the opponent\u2019s techniques left, then plain aura' : `${mine} aura ×${R.CYCLE.own} as fast, then plain`;
+    return `${what}${f.cycles ? `. ${f.cycles.name}: ${f.cycles.desc}` : ''}`;
+  }
+  // A technique leaves some of its madra behind in segments lo to hi. Pure madra has no element,
+  // so it goes back to the ground for anyone.
+  leave(f, madra, lo = f.seg, hi = lo) {
+    const pure = this.auraOf(f) === 'pure';
+    const into = pure ? this.aura : this.traces[f.index];
+    const each = (madra * R.CYCLE.leaves) / (hi - lo + 1);
+    for (let s = lo; s <= hi; s++) into[s] = Math.max(into[s], Math.min(pure ? R.CYCLE.aura : R.CYCLE.most, into[s] + each));
+  }
   // What cycling for t ticks would bring in, with the usual regeneration left out.
   cycleGain(f, t) { return this.drawn(f, Math.max(0, t - R.CYCLE.settle)); }
-  drawn(f, t) { return Math.max(0, Math.min(this.aura[f.seg], R.CYCLE.rate * f.stats.pool * t, f.stats.pool - f.madra)); }
+  // take: also take it out of the ground.
+  drawn(f, t, take = false) {
+    let room = f.stats.pool - f.madra, sum = 0;
+    for (const [from, times] of this.sources(f)) {
+      if (t <= EPS || room <= EPS) break;
+      const rate = this.cycleRate(f) * times;
+      // depth: madra got from each point of aura.
+      const depth = f.cycles?.depth ?? 1;
+      const got = Math.min(from[f.seg] * depth, rate * t, room);
+      if (take) from[f.seg] -= got / depth;
+      t -= got / rate; room -= got; sum += got;
+    }
+    return sum;
+  }
 
   // Cycling stops: what was drawn so far is kept, and the next turn comes soon.
   // stillOpen: they defended, and stay open until the attack is over.
@@ -702,7 +746,7 @@ export class Game {
       { key: 'move', label: 'Move', group: 'basic', point: { reach: 1 } },
       {
         key: 'wait', label: 'Cycle', group: 'basic',
-        desc: 'Breathe, and draw madra out of the segment you stand in until its aura is gone. The first tick only settles your breath. You are open while you do: easier to hit, and hurt half again as much. Being hurt or defending yourself breaks it off. What you drew by then is yours.',
+        desc: 'Breathe, and draw madra out of the segment you stand in: aura your own techniques left there first, twice as fast, then plain aura. The first tick only settles your breath. You are open while you do: easier to hit, and hurt half again as much. Being hurt or defending yourself breaks it off. What you drew by then is yours.',
         slider: { label: 'Ticks', min: R.TIMING.waitMin, max: R.TIMING.waitMax, step: 0.1, initial: R.TIMING.waitDefault },
       },
     ];
@@ -1439,6 +1483,7 @@ export class Game {
     for (const p of hit) {
       const frac = Math.max(0, (p.end - this.time) / (p.end - p.start));
       const kept = p.madra * frac;
+      this.leave(f, p.madra - kept);
       const was = this.isSpent(f);
       f.madra = Math.min(f.stats.pool, f.madra + kept);
       this.tellSpent(f, was);
@@ -1479,13 +1524,12 @@ export class Game {
             this.addLog(`${f.name} runs out of madra; ${def.name} drops.`, 'warn', f.index);
           } else {
             this.drain(f, cost, this.path(f).selfBurn);
+            this.leave(f, cost);
           }
         }
         f.madra = Math.min(f.stats.pool, f.madra + R.REGEN * f.stats.pool * step);
         if (f.cycling) {
-          const got = this.drawn(f, Math.max(0, Math.min(step, this.time + step - f.cycling.from)));
-          f.madra += got;
-          this.aura[f.seg] -= got;
+          f.madra += this.drawn(f, Math.max(0, Math.min(step, this.time + step - f.cycling.from)), true);
         }
       }
       this.time += step;
@@ -1545,11 +1589,17 @@ export class Game {
       // The wind-up only finishes with its last piece.
       if (a.n === a.of) f.windups = f.windups.filter((w) => !(w.eventIds || []).includes(ev.id));
       this.formPiece(f, this.tech(f, a.id), a.madra, a.n, a.of);
+      this.leave(f, a.madra);
       return;
     }
     const done = f.windups.find((w) => w.eventId === ev.id);
     const boost = done ? done.boost : 0;
     f.windups = f.windups.filter((w) => w !== done);
+    if (done && done.madra > 0) {
+      const p = a.profile, at = p && p.shape ? this.areaShape(f, p) : null;
+      if (at) this.leave(f, done.madra, at.lo, at.hi);
+      else this.leave(f, done.madra, p && a.kind !== 'pulse' ? o.seg : f.seg);
+    }
 
     if (a.kind === 'forged') {
       const hp = Math.round(a.madra * ((this.crownTech(f) || {}).sizeMult || 1));

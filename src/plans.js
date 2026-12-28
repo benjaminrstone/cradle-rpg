@@ -58,12 +58,13 @@ export const PLANS = {
   wait(g, f, { amount }) {
     const t = R.waitTime(amount);
     const gain = g.cycleGain(f, t);
-    const left = g.aura[f.seg];
+    const here = g.sources(f).filter(([from]) => from[f.seg] > 0.05);
+    const left = here.length;
     return {
       enabled: true, reason: '',
       lines: [
-        `${gain > 0.05 ? `Draws ${fmt(gain)} madra` : f.madra >= f.stats.pool ? 'Your pool is full, so it only passes time' : left < 0.05 ? 'No aura left in this segment, so it only passes time' : 'The first tick only settles your breath, so this draws nothing'} · next turn in ${fmt(t)}`,
-        `Aura here: ${fmt(left)}${gain > 0.05 ? ` → ${fmt(left - gain)}` : ''}`,
+        `${gain > 0.05 ? `Draws ${fmt(gain)} madra` : f.madra >= f.stats.pool ? 'Your pool is full, so it only passes time' : !left ? 'No aura you can draw in this segment, so it only passes time' : 'The first tick only settles your breath, so this draws nothing'} · next turn in ${fmt(t)}`,
+        ...(left ? [`Aura here: ${here.map(([from, times, kind]) => `${fmt(from[f.seg])} ${kind}${times > 1 ? ` (yours, ×${times} as fast)` : ''}`).join(', then ')}`] : []),
         ...(gain > 0.05 ? [`You're open while you cycle: +${R.SPENT.toHit} to hit you, hits do ×${R.SPENT.damage}, and being hurt or defending breaks it off`] : []),
       ],
       nextTurn: g.time + t,
@@ -129,6 +130,7 @@ export const PLANS = {
       path: { who: f.index, from: plan.from, to: plan.dest },
       apply: () => {
         g.startMove(f, plan, t.travel, t.name);
+        g.leave(f, t.fixedCost);
         g.addLog(`${f.name} uses ${t.name} to fly to ${A.segName(plan.dest)} (lands t=${fmt(land)}).`, '', f.index);
       },
     };

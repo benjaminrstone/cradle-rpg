@@ -146,6 +146,7 @@ function fighterTab(f, tab) {
         <span>Breaks wind-ups</span><span>${fmt(game.threshold(f))} in one hit (spiritual counts double)</span>
         <span>Breaks stances</span><span>${fmt(game.stanceThreshold(f))} in one hit</span>
         <span>Defense vs ${o.name}</span><span>${game.defense(o, f, false)} · ${game.defense(o, f, true)} dodging</span>
+        <span>Cycles</span><span>${game.cycleText(f)}</span>
         <span>Weapon</span><span>${weapon}</span>
       </div>`;
   }
@@ -286,7 +287,7 @@ function gistFor(f, o) {
     if (dmg.length) bits.push(`${dmg.join(' + ')}${chance ? ` · ${chance}` : /no roll/.test(note) ? ' · no roll' : ''}`);
     else if (note) bits.push(note);
     else if (pj.notes[f.index]) bits.push(pj.notes[f.index]);
-    if (o.key === 'wait') { const got = game.cycleGain(f, amount); bits.splice(0, bits.length, `${fmt(amount)} ticks${got > 0.05 ? ` · +${fmt(got)} madra` : f.madra >= f.stats.pool - 0.05 ? ' · pool is full' : game.aura[f.seg] < 0.05 ? ' · no aura left here' : ' · too short to draw madra'}`); }
+    if (o.key === 'wait') { const got = game.cycleGain(f, amount); bits.splice(0, bits.length, `${fmt(amount)} ticks${got > 0.05 ? ` · +${fmt(got)} madra` : f.madra >= f.stats.pool - 0.05 ? ' · pool is full' : game.sources(f).every(([a]) => a[f.seg] < 0.05) ? ' · no aura left here' : ' · too short to draw madra'}`); }
   }
   const madra = pj && pj.deltas[f.index].madra < 0 ? fmt(-pj.deltas[f.index].madra) : '';
   return { text: bits.join(' · '), cost: madra, pv, warn: !!pv.warning, warning: pv.warning };

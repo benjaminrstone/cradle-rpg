@@ -85,7 +85,7 @@ export function outcomes(game, c, rng, most = 4) {
 
 // Fields that never change once made, so copies share them. Everything else is copied, so new
 // state added to the engine is copied too. tests/ai.mjs checks that copies stay independent.
-const SHARED = new Set(['stats', 'techniques', 'pathDef', 'weapon', 'traits', 'arena', 'profile', 'pulse', 'shape', 'steps', 'path', 'landed', 'recent']);
+const SHARED = new Set(['stats', 'techniques', 'pathDef', 'weapon', 'traits', 'arena', 'profile', 'pulse', 'shape', 'steps', 'path', 'landed', 'recent', 'cycles']);
 const DROPPED = new Set(['log', 'history', 'rng', 'script', 'odds']);
 
 function copy(v) {

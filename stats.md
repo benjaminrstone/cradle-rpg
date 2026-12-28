@@ -22,6 +22,7 @@ Nine stats in three groups: Body, Spirit, and Mind. Stage multiplies Body and Sp
 - **Speed:** physical speed is a Body stat and scales with stage. Technique speed comes from Control and doesn't.
 - **Perception:** a fighter with higher Perception sees more of a wind-up and notices more about an opponent than one with lower Perception.
 - **Madra regeneration** isn't a stat: every fighter gets back 0.3% of their pool per tick, and 7% per tick while cycling, after the first tick (techniques.md).
+- **How a fighter cycles** isn't a stat either, but some differ. Lindon's Heaven and Earth Purification Wheel is slow and deep: madra comes in a fifth slower, but he gets 1.5 from each point of aura. Ziel's damaged spirit draws 40% slower.
 
 ## Where build expression comes from
 
