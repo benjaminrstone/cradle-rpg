@@ -380,6 +380,8 @@ export function snapshot(game, side = state.side, error = state.error) {
     health: r1(f.health), maxHealth: f.stats.health,
     spirit: r1(f.spirit), maxSpirit: f.stats.spirit,
     madra: r1(f.madra), maxMadra: f.stats.pool,
+    cycling: !!f.cycling, spent: game.isSpent(f), spentBelow: r1(game.spentBelow(f)),
+    pushed: r1(f.pushed || 0), dodges: f.dodges || 0,
     speed: r1(game.speed(f)),
     nextTurn: r1(f.nextTurn),
     threshold: r1(game.threshold(f)),
@@ -434,7 +436,7 @@ export function snapshot(game, side = state.side, error = state.error) {
       attack: { name: a.profile.name, damage: a.profile.hitDamages ? a.profile.hitDamages.map(r1).join(' + ') : r1(a.profile.damage), dtype: a.profile.dtype, hits: a.hits, area: a.profile.area, sharpness: a.profile.sharpness, toHit: a.profile.toHit },
       take: { chance: r3(ro.take.chance), damageEach: ro.take.damageText },
       dodge: {
-        available: ro.dodge.available, chance: r3(ro.dodge.chance), bonus: ro.dodge.bonus, delay: r1(ro.dodge.delay),
+        available: ro.dodge.available, chance: r3(ro.dodge.chance), bonus: ro.dodge.bonus, delay: r1(ro.dodge.delay), slips: game.slippery(a.profile),
         step: ro.dodge.step && { escapes: ro.dodge.step.escapes, to: ro.dodge.step.to == null ? null : seg(ro.dodge.step.to), reduction: r3(ro.dodge.reduction) },
       },
       block: { maxMadra: ro.block.maxBase, soakPerMadra: ro.block.soakPerMadra, zeroAt: ro.block.zeroAt, delay: r1(ro.block.delay) },
@@ -466,6 +468,7 @@ export function snapshot(game, side = state.side, error = state.error) {
     time: r1(game.time),
     range: RANGES[game.band()],
     gap: game.gap(),
+    aura: game.aura.map((x) => Math.round(x)),
     arena: {
       name: game.arena.name, segments: game.arena.segments, cover: game.arena.cover.map(seg),
       bands: { midUpTo: RANGE_SEGS[1], farUpTo: RANGE_SEGS[2] },

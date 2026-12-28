@@ -31,9 +31,9 @@ export const PLANS = {
   },
 
   // One segment along the strip. You are in the new segment when the Move finishes.
-  move(g, f, { target, spd, o }) {
-    const w = R.physTime(R.TIMING.move, spd);
-    const head = `One segment · takes ${fmt(w)} at your Speed · next turn then`;
+  move(g, f, { target, o }) {
+    const w = g.moveTime(f);
+    const head = `One segment · takes ${fmt(w)}${g.isSpent(f) ? ' (slower while spent)' : ' at your Speed'} · next turn then`;
     const plan = g.planMove(f, target);
     if (plan.error) return { enabled: false, reason: plan.error, lines: [head] };
     const land = g.time + w;
@@ -57,11 +57,22 @@ export const PLANS = {
 
   wait(g, f, { amount }) {
     const t = R.waitTime(amount);
+    const gain = g.cycleGain(f, t);
+    const left = g.aura[f.seg];
     return {
-      enabled: true, reason: '', lines: [`Next turn in ${fmt(t)}`],
+      enabled: true, reason: '',
+      lines: [
+        `${gain > 0.05 ? `Draws ${fmt(gain)} madra` : f.madra >= f.stats.pool ? 'Your pool is full, so it only passes time' : left < 0.05 ? 'No aura left in this segment, so it only passes time' : 'The first tick only settles your breath, so this draws nothing'} · next turn in ${fmt(t)}`,
+        `Aura here: ${fmt(left)}${gain > 0.05 ? ` → ${fmt(left - gain)}` : ''}`,
+        ...(gain > 0.05 ? [`You're open while you cycle: +${R.SPENT.toHit} to hit you, hits do ×${R.SPENT.damage}, and being hurt or defending breaks it off`] : []),
+      ],
       nextTurn: g.time + t,
       queue: [TURN],
-      apply: () => g.addLog(`${f.name} waits ${fmt(t)} ticks.`, 'dim', f.index),
+      project: (p) => { if (gain > 0.05) { p.add(f.index, 'madra', gain); p.out.notes[f.index] = `if nothing breaks it off · +${R.SPENT.toHit} to hit you, hits do ×${R.SPENT.damage}`; } },
+      apply: () => {
+        f.cycling = gain > 0.05 ? { from: g.time + R.CYCLE.settle } : null;
+        g.addLog(f.cycling ? `${f.name} cycles for ${fmt(t)} ticks in ${A.segName(f.seg)} (${fmt(gain)} madra if nothing breaks it off).` : `${f.name} waits ${fmt(t)} ticks.`, 'dim', f.index);
+      },
     };
   },
 
@@ -125,18 +136,18 @@ export const PLANS = {
 
   // Dropping Crown stars: biggest first, as one attack with a hit per star.
   command(g, f, { amount, o }) {
-    const stars = g.stars(f).sort((a, b) => b.madra - a.madra);
+    const stars = g.stars(f).sort((a, b) => g.starPower(b) - g.starPower(a));
     if (!stars.length) return { enabled: false, reason: 'No stars forged', lines: [] };
     const n = Math.min(Math.max(1, Math.round(amount) || stars.length), stars.length);
     const chosen = stars.slice(0, n);
-    const after = chosen.map((c) => g.hitResult(f, o, g.starProfile(f, c.madra)).dmg);
-    const chance = g.hitChance(f, o, g.starProfile(f, chosen[0].madra));
+    const after = chosen.map((c) => g.hitResult(f, o, g.starProfile(f, g.starPower(c))).dmg);
+    const chance = g.hitChance(f, o, g.starProfile(f, g.starPower(chosen[0])));
     const land = g.time + STAR.dropTime;
     return {
       enabled: true, reason: '',
       lines: [
         `Drops ${n} of ${stars.length} star(s), biggest first · they land t=${fmt(land)} · next turn then`,
-        `${chosen.map((c) => c.madra).join(' + ')} madra: ${after.join(' + ')} spirit damage after reduction · ${pct(chance)} to hit each`,
+        `${chosen.map((c) => g.starPower(c)).join(' + ')} madra: ${after.join(' + ')} spirit damage after reduction · ${pct(chance)} to hit each`,
       ],
       nextTurn: land,
       queue: [{ time: land, label: `${n} star(s) land`, type: 'attack' }, TURN],
@@ -146,9 +157,9 @@ export const PLANS = {
       },
       apply: () => {
         f.constructs = f.constructs.filter((c) => !chosen.includes(c));
-        const profile = { ...g.starsProfile(f, chosen.map((c) => c.madra)), target: '' };
+        const profile = { ...g.starsProfile(f, chosen.map((c) => g.starPower(c))), target: '' };
         g.events.push({ id: g.nextId++, time: land, type: 'resolve', actor: f.index, action: { kind: 'attack', profile } });
-        g.addLog(`${f.name} drops ${n} star${n > 1 ? 's' : ''} from the Crown (${chosen.map((c) => c.madra).join(', ')} madra; landing t=${fmt(land)}).`, '', f.index);
+        g.addLog(`${f.name} drops ${n} star${n > 1 ? 's' : ''} from the Crown (${chosen.map((c) => g.starPower(c)).join(', ')} madra; landing t=${fmt(land)}).`, '', f.index);
       },
     };
   },

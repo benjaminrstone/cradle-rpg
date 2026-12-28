@@ -37,6 +37,7 @@ export function quickMove(g, rng, Q = QUICK, repeat = null) {
   if (gap <= 1) add(Q.strike, c0('strike'));
   if (gap > 0) add(gap > 2 || (hunting && gap > 1) ? Q.closeFar : gap > 1 ? Q.close : Q.closeNear, c0('move', 0, o.seg < f.seg ? 'left' : 'right'));
   add(Q.wait, c0('wait', 1));
+  if (g.cycleGain(f, 3) > 4) add(f.madra < 0.2 * f.stats.pool ? Q.strike : f.madra < 0.5 * f.stats.pool ? Q.strike / 3 : Q.wait, c0('wait', 3));
   if (f.paused && f.madra >= (f.paused.madra || 0)) add(RESUME, c0('resume'));
   // Standing where something is about to land: walk out, if there is time.
   for (const w of o.windups) {
@@ -58,8 +59,9 @@ export function quickMove(g, rng, Q = QUICK, repeat = null) {
   for (const t of g.techList(f)) {
     if (t.kind === 'attack') {
       const max = g.maxMadra(f, t);
-      if (max < 3) continue;
-      const m = Math.max(3, Math.round(max * Math.min(1, Q.small + (1 - Q.small) * rng() * 1.3)));
+      const least = Math.max(3, t.minMadra || 1);
+      if (max < least) continue;
+      const m = Math.max(least, Math.round(max * Math.min(1, Q.small + (1 - Q.small) * rng() * 1.3)));
       const aim = t.shape === 'line' || t.aim === 'set' ? 'them' : '';
       if (t.aim === 'set' && !g.reaches(t, f, o)) continue;
       if (t.zone) { if (free && !f.zones.length && gap <= 2) add(Q.zone, c0(t.id, m, aim)); }

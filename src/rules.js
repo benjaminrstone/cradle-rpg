@@ -5,7 +5,7 @@ export const TIMING = {
   move: 1.5,            // ticks to move one segment; physical, scaled by Speed
   dodge: 2,             // physical, scaled by Speed; pushes your next action later
   blockDelay: 1,        // pushes your next action later
-  waitDefault: 2,
+  waitDefault: 3,
   waitMin: 0.5,
   waitMax: 10,
   actWhileBuilding: 1.5, // Ruler techniques, barriers, Crown stars: next turn this soon after starting
@@ -36,6 +36,22 @@ export const RULER_CAP = 2;
 
 // Madra comes back at this share of the pool per tick.
 export const REGEN = 0.003;
+
+// With less than this share of the pool left, a fighter is spent: too little madra is holding
+// their body together. Attacks on them get this much to hit, hits do this much more (before
+// reduction), and their Moves take this much longer.
+export const SPENT = { below: 0.1, toHit: 2, damage: 1.5, move: 1.5 };
+
+// Cycling (waiting) draws madra out of the segment you stand in: this share of the pool per tick
+// after a first tick to settle, until the segment's aura is gone. Each segment starts with this much, and it doesn't come back.
+// A fighter who is cycling is open: attacks on them do as well as on a spent fighter.
+export const CYCLE = { settle: 1, rate: 0.07, aura: 20 };
+
+// Dodges and blocks can push a fighter's next turn back this many ticks in all before they get one.
+export const DEFEND_MAX = 4;
+
+// A dodge that makes a physical attack miss altogether costs only this share of its time.
+export const SLIP = 0.5;
 
 // The dial: wind-up grows faster than madra, and damage per madra grows with it too. So a
 // small technique is quick and a big one is efficient. At TYPICAL_CAP madra the wind-up is

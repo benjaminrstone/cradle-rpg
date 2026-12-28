@@ -1,5 +1,6 @@
 import { Game, fmt, pct } from './engine.js';
 import { TRAITS } from './data.js';
+import { SPENT, DEFEND_MAX } from './rules.js';
 import { allFighters } from './builds.js';
 import { openBuilder } from './builder.js';
 import { parseSeg, segName } from './arena.js';
@@ -105,6 +106,8 @@ function fighterChips(f) {
     chips.push(`<span class="chip stance" title="${s.name}: ${s.desc || ''}"><span class="ic">◆</span>${s.name}${b ? ` <span class="muted">build-up ${b}</span>` : ''}`
       + `<span class="r"><span class="up">−${fmt(game.upkeepRate(f, s))}</span>/tick</span></span>`);
   }
+  if (f.cycling) chips.push(`<span class="chip spent" title="Drawing in madra: attacks on them get +${SPENT.toHit} to hit and do ×${SPENT.damage}, and being hurt or defending breaks it off"><span class="ic">◷</span>Cycling<span class="r">+${SPENT.toHit} to hit, ×${SPENT.damage}</span></span>`);
+  if (game.isSpent(f)) chips.push(`<span class="chip spent" title="Under a tenth of their pool left: attacks on them get +${SPENT.toHit} to hit, hits do ×${SPENT.damage} before reduction, and their Moves are slower"><span class="ic">!</span>Spent<span class="r">+${SPENT.toHit} to hit, ×${SPENT.damage}</span></span>`);
   for (const c of f.constructs) {
     const ic = c.kind === 'star' ? '★' : c.kind === 'barrier' ? '⬡' : '◌';
     const where = c.kind === 'star' ? 'overhead' : `${fmt(c.hp)} HP`;
@@ -210,7 +213,7 @@ function renderFighter(f, ghost = null) {
     : `<div class="thr-key" title="One hit this big breaks ${f.name}'s wind-ups (solid tick on the bars) or stances (dotted). Spiritual hits count double."><span><i></i>wind-ups ${fmt(thr)}</span><span><i class="st"></i>stances ${fmt(st)}</span></div>`}</div>
     ${bar('Health', 'health', f.health, f.stats.health, d.health, healthTicks)}
     ${bar('Spirit', 'spirit', f.spirit, f.stats.spirit, d.spirit, spiritTicks)}
-    ${bar('Madra', 'madra', f.madra, f.stats.pool, d.madra)}
+    ${bar('Madra', 'madra', f.madra, f.stats.pool, d.madra, [{ at: game.spentBelow(f), title: `Under ${fmt(game.spentBelow(f))} madra ${f.name} is spent: easier to hit, and hits do ×${SPENT.damage}` }])}
     <div class="chips">${fighterChips(f)}</div>
     <div class="fp-foot">${tabBtn('stats', 'Stats')}${tabBtn('path', 'Path')}${tabBtn('seen', `Seen${seenCount ? ` ${seenCount}` : ''}`)}${drawControl(f)}</div>
     ${tab ? `<div class="fp-tab">${fighterTab(f, tab)}</div>` : ''}`;
@@ -283,9 +286,9 @@ function gistFor(f, o) {
     if (dmg.length) bits.push(`${dmg.join(' + ')}${chance ? ` · ${chance}` : /no roll/.test(note) ? ' · no roll' : ''}`);
     else if (note) bits.push(note);
     else if (pj.notes[f.index]) bits.push(pj.notes[f.index]);
-    if (o.key === 'wait') bits.splice(0, bits.length, `${fmt(amount)} ticks`);
+    if (o.key === 'wait') { const got = game.cycleGain(f, amount); bits.splice(0, bits.length, `${fmt(amount)} ticks${got > 0.05 ? ` · +${fmt(got)} madra` : f.madra >= f.stats.pool - 0.05 ? ' · pool is full' : game.aura[f.seg] < 0.05 ? ' · no aura left here' : ' · too short to draw madra'}`); }
   }
-  const madra = pj && pj.deltas[f.index].madra ? fmt(-pj.deltas[f.index].madra) : '';
+  const madra = pj && pj.deltas[f.index].madra < 0 ? fmt(-pj.deltas[f.index].madra) : '';
   return { text: bits.join(' · '), cost: madra, pv, warn: !!pv.warning, warning: pv.warning };
 }
 
@@ -423,7 +426,7 @@ function menuRow(f, o) {
       <span class="cost">${g.cost}</span></div>`;
   if (!sel) return `<div class="mitem" data-card="${o.key}">${head}</div>`;
   const desc = optionDesc(f, o);
-  const label = o.group === 'drop' ? 'Drop' : o.key === 'move' ? 'Move' : o.key === 'wait' ? 'Wait' : `Use ${o.card ? o.label : o.label}`;
+  const label = o.group === 'drop' ? 'Drop' : o.key === 'move' ? 'Move' : o.key === 'wait' ? 'Cycle' : `Use ${o.card ? o.label : o.label}`;
   return `<div class="mitem open" data-card="${o.key}">${head}
     <div class="detail">
       ${optionInputs(f, o)}
@@ -522,6 +525,7 @@ function reactionModel() {
     facts.push(`<b>${raw}</b> ${prof.dtype === 'spiritual' ? 'spiritual' : prof.dtype === 'physical' ? 'physical' : 'technique'} damage`);
     if (a.hits > 1) facts.push(`<b>${a.hits}</b> hits`);
   }
+  if (kind === 'attack' && game.isOpen(def)) facts.push(`<b>×${SPENT.damage}</b> and +${SPENT.toHit} to hit because you're ${game.openWhy(def)}`);
   if (ro.construct) facts.push(`at your ${ro.construct.name} (${fmt(ro.construct.hp)} HP)`);
   if (prof.sharpness) facts.push(`sharpness <b>${prof.sharpness}</b>`);
   if (prof.toHit) facts.push(`<b>+${prof.toHit}</b> to hit`);
@@ -530,10 +534,12 @@ function reactionModel() {
 
   // Controls: what the dodge and the block do, from the API.
   const st = ro.dodge.step;
+  const slips = kind === 'attack' && game.slippery(prof);
+  const tired = def.dodges ? ` · dodge ${def.dodges + 1} since your last turn, each worth 1 less` : '';
   const dodgeTime = !canDodge ? '' : ro.dodge.delay ? `your next turn ${fmt(ro.dodge.delay)} ticks later` : 'costs no time';
   const dodgeText = !canDodge ? '' : st
     ? (st.escapes ? `You're at its edge, so you step out into ${segName(st.to)}: <b>it misses you</b>` : `You're too far inside to get out: the dodge only cuts its damage by ${pct(ro.dodge.reduction)}`)
-    : `+${ro.dodge.bonus} Defense on ${a.hits > 1 ? 'every hit' : 'the hit'}`;
+    : `+${ro.dodge.bonus} Defense on ${a.hits > 1 ? 'every hit' : 'the hit'}${slips ? ` · <b>half the time</b> if ${a.hits > 1 ? 'they all miss' : 'it misses'}` : ''}${tired}`;
   const blockText = !canBlock ? '' : kind === 'pulse' ? `−${ro.block.soakPerMadra} strength per madra · up to ${ro.block.maxBase}`
     : `soaks ${ro.block.soakPerMadra} per madra${a.hits > 1 ? ', shared by the hits' : ''} · up to ${ro.block.maxBase}${prof.area ? '' : ' · spent even on a miss'}`;
 
@@ -568,9 +574,11 @@ function reactionModel() {
     else if (defWindups.length) lines.push(`<span class="ok">Under your threshold (${fmt(game.threshold(def))}): ${defWindups.map((w) => w.label).join(', ')} still lands</span>`);
   }
   const after = def.nextTurn + (o.delay || 0);
+  if (o.madraCost && !game.isSpent(def) && def.madra - o.madraCost < game.spentBelow(def)) lines.push(`<span class="bad">Leaves you spent: later attacks get +${SPENT.toHit} to hit and do ×${SPENT.damage}</span>`);
   lines.push(o.madraCost || o.delay
-    ? `Costs ${[o.madraCost ? `${fmt(o.madraCost)} madra` : '', o.delay ? `next turn ${inTicks(after)} instead of ${inTicks(def.nextTurn)}` : ''].filter(Boolean).join(' · ')}`
-    : 'No cost');
+    ? `Costs ${[o.madraCost ? `${fmt(o.madraCost)} madra` : '', o.delay ? `next turn ${inTicks(after)} instead of ${inTicks(def.nextTurn)}${o.slips ? ' (half the delay if it misses)' : ''}` : ''].filter(Boolean).join(' · ')}`
+    : o.choice !== 'take' && def.pushed >= DEFEND_MAX - EPS ? `Costs no time: your defences have already pushed your next turn back ${DEFEND_MAX} ticks, the most they can` : 'No cost');
+  if (o.delay && def.pushed + o.delay >= DEFEND_MAX - EPS) lines.push(`Any more defending before your next turn costs no time`);
 
   const label = { take: kind === 'pulse' ? 'Let it come' : 'Take it', dodge: 'Dodge', block: `${kind === 'construct' ? 'Reinforce' : kind === 'pulse' ? 'Brace' : 'Block'} ${block}`, dodgeBlock: `Dodge and block ${block}` }[o.choice];
 

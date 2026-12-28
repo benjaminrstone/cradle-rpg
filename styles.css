@@ -168,6 +168,7 @@ select {
 .chip.windup .r { flex: none; margin-left: auto; }
 .chip.stance .r .up { color: var(--madra); }
 .chip.windup { border-color: var(--accent); background: var(--accent-dim); overflow: hidden; }
+.chip.spent { border-color: var(--warn); color: var(--warn); }
 .chip.windup .r { color: var(--text); }
 .chip.windup.move { background: transparent; border-style: dashed; }
 .chip .prog { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--accent); }
@@ -386,6 +387,9 @@ span.draw-offer { font-size: 12px; padding: 2px 9px; border: 1px solid; border-r
 .strip .cell { flex: 1; position: relative; border-right: 1px solid var(--line); transition: background 0.2s ease; }
 .strip .cell:last-child { border-right: 0; }
 .strip .cell-n { position: absolute; left: 5px; top: 3px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.strip .aura { position: absolute; left: 5px; right: 5px; bottom: 5px; height: 4px; border-radius: 2px; background: #262b36; }
+.strip .aura i { position: absolute; inset: 0 auto 0 0; border-radius: 2px; background: var(--madra); opacity: 0.8; }
+.strip .aura b { position: absolute; right: 0; bottom: 5px; font-size: 10px; font-weight: 400; color: var(--muted); }
 .strip .cell.cover { background: repeating-linear-gradient(135deg, transparent 0 7px, rgba(120, 130, 155, 0.13) 7px 9px); }
 .strip .pillar { position: absolute; right: 5px; top: 3px; font-size: 10px; color: #9aa3b8; border: 1px solid #59617a; border-radius: 3px; padding: 0 4px; background: #3a4152; }
 .strip .cell.in-reach { background-color: rgba(255, 255, 255, 0.035); }

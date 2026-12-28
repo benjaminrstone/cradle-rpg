@@ -27,11 +27,13 @@ async function playFight(src, job, budget) {
   let lead = null; let swings = 0;
   const DRY = 8; // less than this and a technique can't break a wind-up
   const dryAt = [null, null];
-  let end = 400;
+  let lifeAtDry = null; // the health each fighter had left once both pools were empty
+  const end = 150; // a fight still going by now counts as unfinished
   while (!g.result && g.time < end && rows.length < 400) {
     const p = g.prompt;
     const f = g.fighters[p.fighter];
     g.fighters.forEach((x, i) => { if (x.madra < DRY && dryAt[i] == null) dryAt[i] = g.time; });
+    if (!lifeAtDry && dryAt.every((x) => x != null)) lifeAtDry = g.fighters.map((x) => x.health / x.stats.health);
     if (p.kind === 'turn') { stuck = Math.max(stuck, g.time - lastTurn[f.index]); lastTurn[f.index] = g.time; }
     const { move, values } = think(g, rnd, { budget });
     const best = values[0][1];
@@ -45,7 +47,7 @@ async function playFight(src, job, budget) {
     apply(g, move);
   }
   const w = g.result && !g.result.draw ? g.result.winner : null;
-  return { ...job, rows, winner: w, draw: !g.result || !!g.result.draw, unfinished: !g.result, time: g.time, stuck, swings, dryAt,
+  return { ...job, rows, winner: w, draw: !g.result || !!g.result.draw, unfinished: !g.result, time: g.time, stuck, swings, dryAt, lifeAtDry,
     how: w == null ? '' : g.fighters[1 - w].health <= 0 ? 'health' : 'spirit',
     left: g.fighters.map((x) => ({ health: x.health / x.stats.health, spirit: x.spirit / x.stats.spirit, madra: x.madra / x.stats.pool })) };
 }
@@ -78,10 +80,11 @@ function report(done, ids) {
   const pct = (x) => `${Math.round(100 * x)}%`;
   const mean = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0);
   const med = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : NaN; };
+  const lives = done.filter((d) => d.lifeAtDry).flatMap((d) => d.lifeAtDry);
   const f1 = (x) => (Number.isFinite(x) ? x.toFixed(1) : '-');
   console.log(`${done.length} fights. Median length ${f1(med(done.map((d) => d.time)))} ticks, ${med(done.map((d) => d.rows.length))} decisions. ${done.filter((d) => d.unfinished).length} unfinished, ${done.filter((d) => d.draw && !d.unfinished).length} draws, ${done.filter((d) => d.how === 'spirit').length} won on spirit.`);
   const both = done.map((d) => (d.dryAt.every((x) => x != null) ? Math.max(...d.dryAt) : null));
-  console.log(`Both pools ran dry in ${pct(mean(both.map((x) => (x != null ? 1 : 0))))} of fights, at a median of t=${f1(med(both.filter((x) => x != null)))}; one pool in ${pct(mean(done.map((d) => (d.dryAt.some((x) => x != null) ? 1 : 0))))}.`);
+  console.log(`Both pools ran dry in ${pct(mean(both.map((x) => (x != null ? 1 : 0))))} of fights, at a median of t=${f1(med(both.filter((x) => x != null)))}; one pool in ${pct(mean(done.map((d) => (d.dryAt.some((x) => x != null) ? 1 : 0))))}. Health left by then: median ${pct(med(lives))}. The fight ran on for a median of ${f1(med(done.filter((d) => d.lifeAtDry).map((d) => d.time - Math.max(...d.dryAt))))} ticks.`);
   console.log(`Longest wait for a turn: median ${f1(med(done.map((d) => d.stuck)))}, worst ${f1(Math.max(...done.map((d) => d.stuck)))} ticks. Lead changes per fight: ${f1(mean(done.map((d) => d.swings)))}. First listed wins ${pct(mean(done.filter((d) => d.winner != null).map((d) => (d.winner === 0 ? 1 : 0))))}.`);
   const all = done.flatMap((d) => d.rows.map((r) => ({ ...r, id: d.ids[r.who] })));
   console.log('\nPhase   share  turns: strikes  top 3 choices                                    close options  stakes  already decided');

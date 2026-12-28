@@ -24,6 +24,7 @@ export function copy(g, rng) {
   c.drawOffers = [false, false];
   c.events = g.events.map((e) => ({ ...e, action: { ...e.action } }));
   c.prompt = g.prompt ? { ...g.prompt } : null;
+  if (g.aura) c.aura = [...g.aura];
   c.fighters = g.fighters.map((f) => ({
     ...f,
     stances: Object.fromEntries(Object.entries(f.stances).map(([k, v]) => [k, { ...v }])),
@@ -55,7 +56,7 @@ export function quickReaction(g, rnd) {
     const weight = o.track === 'spirit' ? def.stats.health / def.stats.spirit : 1;
     const fatal = o.total >= track ? 200 : 0;
     const lose = (o.interrupts ? held * 1.2 + 1 : 0) + (o.breaksStances ? raised + 2 : 0);
-    return o.chance * (o.total * weight + lose + fatal) + o.madraCost * MADRA * scarce + o.delay * TICK;
+    return o.chance * (o.total * weight + lose + fatal) + o.madraCost * MADRA * scarce + o.delay * TICK * (o.slips ? o.chance : 1);
   };
   const tries = [['take', 0]];
   if (ro.dodge.available) tries.push(['dodge', 0]);
