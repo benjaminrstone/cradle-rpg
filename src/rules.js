@@ -79,13 +79,9 @@ export function physTime(base, speed) {
   return base * (100 / speed) ** 2;
 }
 
-export function speedMod(defenderSpeed, attackerSpeed) {
-  return Math.round(3 * Math.log2(defenderSpeed / attackerSpeed));
-}
-
-export function dodgeBonus(defenderSpeed, attackerSpeed) {
-  return Math.max(0, 2 + speedMod(defenderSpeed, attackerSpeed));
-}
+// What a dodge adds to Defense. Speed doesn't come into it, or into any roll: it makes the dodge
+// (and every other physical action) take less time.
+export const DODGE_BONUS = 2;
 
 export function chanceAtLeast(target) {
   let count = 0;
