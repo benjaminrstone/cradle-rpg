@@ -623,14 +623,13 @@ export class Game {
   }
 
   defense(attacker, defender, dodging, t = this.time) {
-    const sm = R.speedMod(this.speed(defender), this.speed(attacker));
-    let d = 6 + defender.stats.perception + sm - (this.isOpen(defender, t) ? R.SPENT.toHit : 0);
-    if (dodging) d += this.dodgeBonus(defender, attacker);
+    let d = 6 + defender.stats.perception - (this.isOpen(defender, t) ? R.SPENT.toHit : 0);
+    if (dodging) d += this.dodgeBonus(defender);
     return d;
   }
 
   // Defense from dodging: a point less for every dodge since the defender's last turn.
-  dodgeBonus(def, att) { return Math.max(0, R.dodgeBonus(this.speed(def), this.speed(att)) - (def.dodges || 0)); }
+  dodgeBonus(def) { return Math.max(0, R.DODGE_BONUS - (def.dodges || 0)); }
 
   // What an attack from att at def (or def's construct c) takes to hit, where they'll be at
   // time t: -1 per segment past its best distance, and -2 if the target is in cover.
@@ -971,7 +970,7 @@ export class Game {
     const pulse = a.profile.effect === 'pulse';
     const results = pulse ? [] : this.hitResults(att, def, a.profile, a.hits);
     const each = results.map((r) => r.dmg);
-    const bonus = this.dodgeBonus(def, att);
+    const bonus = this.dodgeBonus(def);
     const dodgeChance = this.hitChance(att, def, a.profile, true);
     // Against an area, a dodge steps out of it from its edge; otherwise it cuts the damage.
     const step = a.profile.area && !pulse ? this.dodgeStep(def, a.profile) : null;
