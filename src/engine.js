@@ -525,6 +525,9 @@ export class Game {
     const p = this.path(f);
     let damage = madra * (R.efficiency(madra, t.divisor) + (t.effBonus || 0)) * p.efficiencyMult * (t.effMult || 1) * (t.area ? R.AREA_EFFICIENCY : 1);
     if (t.strike) damage += R.STRIKE_DAMAGE + this.weaponDamage(f) + this.physBonus(f);
+    // Two blades: the technique rides on both, half each (an improved one; see steps.js).
+    const arms = t.bothArms && this.hasTrait(f, 'swordArms') ? 2 : 1;
+    if (arms > 1) damage += R.STRIKE_DAMAGE + this.weaponDamage(f) + this.physBonus(f);
     if (t.perBuildUp) damage += t.perBuildUp * this.heldBuildUp(f, t);
     return {
       name: t.name,
@@ -539,8 +542,10 @@ export class Game {
       ...(t.area ? this.areaFields(t, madra) : {}),
       hits: 1,
       ...(t.burns ? { burns: t.burns, burnWord: t.burnWord } : {}),
+      ...(t.tracks ? { tracks: t.tracks } : {}),
       bladeHits: !!t.bladeHits,
       ...(t.hits > 1 ? { hits: t.hits, damage: damage / t.hits } : {}),
+      ...(arms > 1 ? { hits: arms, damage: damage / arms } : {}),
       madra,
     };
   }
@@ -583,6 +588,7 @@ export class Game {
       toHit: STAR.toHit + (t.toHit || 0),
       sharpness: t.beside ? this.path(owner).sharpness : 0,
       ...(t.burns ? { burns: t.burns, burnWord: t.burnWord } : {}),
+      ...(t.tracks ? { tracks: t.tracks } : {}),
       ranges: [0, 1, 2],
       bestRange: 2,
       area: false,
@@ -602,14 +608,15 @@ export class Game {
     return hits;
   }
 
-  defense(attacker, defender, dodging, t = this.time) {
+  // prof: the attack, if it's one that follows a dodge (an improved technique's accuracy).
+  defense(attacker, defender, dodging, t = this.time, prof = null) {
     let d = 6 + defender.stats.perception - (this.isOpen(defender, t) ? R.SPENT.toHit : 0);
-    if (dodging) d += this.dodgeBonus(defender);
+    if (dodging) d += this.dodgeBonus(defender, prof);
     return d;
   }
 
   // Defense from dodging: a point less for every dodge since the defender's last turn.
-  dodgeBonus(def) { return Math.max(0, R.DODGE_BONUS - (def.dodges || 0)); }
+  dodgeBonus(def, prof = null) { return Math.max(0, R.DODGE_BONUS - (def.dodges || 0) - ((prof && prof.tracks) || 0)); }
 
   // What an attack from att at def (or def's construct c) takes to hit, where they'll be at
   // time t: -1 per segment past its best distance, and -2 if the target is in cover.
@@ -626,7 +633,7 @@ export class Game {
   // t: when it lands, for a wind-up (someone may be moving).
   hitChance(attacker, defender, prof, dodging = false, t = this.time) {
     if (prof.area) return 1;
-    const need = this.defense(attacker, defender, dodging, t) - attacker.stats.precision - prof.toHit + this.shot(attacker, defender, prof, null, t).pen;
+    const need = this.defense(attacker, defender, dodging, t, prof) - attacker.stats.precision - prof.toHit + this.shot(attacker, defender, prof, null, t).pen;
     return R.chanceAtLeast(need);
   }
 
@@ -963,7 +970,7 @@ export class Game {
     const pulse = a.profile.effect === 'pulse';
     const results = pulse ? [] : this.hitResults(att, def, a.profile, a.hits);
     const each = results.map((r) => r.dmg);
-    const bonus = this.dodgeBonus(def);
+    const bonus = this.dodgeBonus(def, a.profile);
     const dodgeChance = this.hitChance(att, def, a.profile, true);
     // Against an area, a dodge steps out of it from its edge; otherwise it cuts the damage.
     const step = a.profile.area && !pulse ? this.dodgeStep(def, a.profile) : null;
@@ -1271,7 +1278,7 @@ export class Game {
       const label = hits > 1 ? `${prof.name} (hit ${i + 1}/${hits})` : prof.name;
       let rollText = 'area attack, no roll';
       if (!prof.area) {
-        const roll = this.rollHit(att, this.defense(att, def, dodging), hp, this.shot(att, def, hp));
+        const roll = this.rollHit(att, this.defense(att, def, dodging, this.time, prof), hp, this.shot(att, def, hp));
         rollText = roll.text;
         if (!roll.hit) {
           this.addLog(`${att.name}'s ${label} misses. ${rollText}`, 'miss', att.index, { on: def.index, kind: 'miss', text: dodging ? 'dodged' : 'miss' });
@@ -1379,7 +1386,7 @@ export class Game {
     const breaks = (list) => (list.some((r) => r.breaksStances) ? ` · breaks ${o.name}'s stances` : list.some((r) => r.interrupts) ? ` · breaks ${o.name}'s wind-ups` : '');
     if (a.kind === 'forged') {
       const res = this.hitResult(f, o, this.starProfile(f, a.madra));
-      return `When dropped: ${res.dmg} spirit damage to ${o.name} · ${pct(this.hitChance(f, o, this.starProfile(f, a.madra)))} to hit${breaks([res])}`;
+      return `${(this.crownTech(f) || {}).beside ? 'When let go' : 'When dropped'}: ${res.dmg}${res.track === 'spirit' ? ' spirit' : ''} damage to ${o.name} · ${pct(this.hitChance(f, o, this.starProfile(f, a.madra)))} to hit${breaks([res])}`;
     }
     if (a.kind === 'stance') return `Raises ${this.tech(f, a.id).name}`;
     if (a.kind === 'stanceEnds') return `${f.name}'s ${this.tech(f, a.id).name} drops`;
@@ -1435,7 +1442,7 @@ export class Game {
     };
     if (a.kind === 'forged') {
       const sp = this.starProfile(f, a.madra);
-      return hit([this.hitResult(f, o, sp)], `when dropped, if it hits (${pct(this.hitChance(f, o, sp))})`);
+      return hit([this.hitResult(f, o, sp)], `${(this.crownTech(f) || {}).beside ? 'when let go' : 'when dropped'}, if it hits (${pct(this.hitChance(f, o, sp))})`);
     }
     if (a.kind === 'afterburn') { out.deltas[o.index][a.track] = -a.dmg; out.notes[o.index] = a.word === 'burns' ? 'burning on' : 'still bleeding'; return out; }
     if (a.kind === 'zonePulse') {

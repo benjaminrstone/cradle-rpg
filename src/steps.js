@@ -39,7 +39,7 @@ const DO = {
   cheap: (t, x) => (t.kind === 'stance'
     ? { set: { raiseCost: r2(t.raiseCost * (1 - x)), upkeep: r2(t.upkeep * (1 - x)) }, text: `${pct(x)} less madra to raise and hold` }
     : { set: { thrift: 1 - x }, text: `costs ${pct(x)} less madra` }),
-  sure: (t, x) => ({ set: { toHit: (t.toHit || 0) + x }, text: `+${x} to hit` }),
+  sure: (t, x) => ({ set: { tracks: x }, text: `dodging it helps them ${x} less` }),
   reach: (t, x) => {
     if (t.kind === 'stance') return { set: { strikeFar: x }, text: `your strikes reach ${1 + x} segments away` };
     if (t.area) return { set: { aim: 'set', home: true, reachSpec: { min: 0, max: x, best: x, lunge: false } }, text: `you can centre it up to ${x} segment${x > 1 ? 's' : ''} away` };
@@ -57,7 +57,10 @@ const DO = {
 // ---------- new uses ----------
 // Each makes one or two more techniques on the same card out of the improved one, so what you
 // taught the technique carries over wherever it can apply.
-const kin = (t, id, name, label, more) => ({ ...t, id, name, label, ...more });
+// A new use is 20% quicker than its technique would be: in test fights, one more way to use
+// something was worth nothing by itself.
+const KNACK = 0.8;
+const kin = (t, id, name, label, more) => ({ ...t, id, name, label, windupMult: (t.windupMult || 1) * KNACK, ...more });
 const orb = (t, id, perMadra, base) => {
   const own = (t.toHit || 0) - 1;
   const power = 1 + ((t.effBonus || 0) - (base.effBonus || 0)) / 1.7;
@@ -65,8 +68,8 @@ const orb = (t, id, perMadra, base) => {
   return [
     {
       id, name: `${t.name} orb`, label: 'Shape an orb', starName: 'Orb', kind: 'forge', type: 'Forger', beside: true, perMadra: per, divisor: 2, toHit: own,
-      ...(t.windupMult ? { windupMult: t.windupMult } : {}), ...(t.thrift ? { thrift: t.thrift } : {}), ...(t.steady ? { steady: t.steady, sizeMult: t.steady } : {}),
-      ...(t.burns ? { burns: t.burns, burnWord: t.burnWord } : {}),
+      windupMult: (t.windupMult || 1) * KNACK, ...(t.thrift ? { thrift: t.thrift } : {}), ...(t.steady ? { steady: t.steady, sizeMult: t.steady } : {}),
+      ...(t.burns ? { burns: t.burns, burnWord: t.burnWord } : {}), ...(t.tracks ? { tracks: t.tracks } : {}),
       desc: `Shape it into an orb that hangs beside you, ready to go. It takes a while to form (madra ÷ 2), but your next turn comes after 1.5 ticks. It has HP equal to its madra, and they can smash it.`,
     },
     {
@@ -75,12 +78,12 @@ const orb = (t, id, perMadra, base) => {
     },
   ];
 };
-const fist = (t, id, base) => [kin(t, id, `${t.name} fist`, 'Put it in a punch', {
-  strike: true, ranges: [0], bestRange: 0, toHit: (t.toHit || 0) - (base.toHit || 0), type: 'Enforcer',
+const fist = (t, id) => [kin(t, id, `${t.name} fist`, 'Put it in a punch', {
+  strike: true, ranges: [0], bestRange: 0, toHit: 0, type: 'Enforcer',
   desc: 'A strike with the technique riding on it: the damage of both, and the time of both. Your segment or the next.',
 })];
 const sweep = (t, id) => [kin(t, id, `${t.name} sweep`, 'Sweep', {
-  area: true, shape: 'line', length: 1, growEvery: 4, toHit: 0, type: 'Striker / Ruler',
+  area: true, shape: 'line', length: 1, growEvery: 4, toHit: 0, tracks: undefined, type: 'Striker / Ruler',
   desc: 'Drag it along the ground, left or right. No roll: it hits everything from your segment to the next, one further for every 4 madra. Step out of its far end, or stand in cover.',
 })];
 
@@ -93,20 +96,20 @@ export const STEPS = {
   dragonsBreath: {
     core: 'Beam',
     orb: use('Orb', 'hangs beside you, ready to let go in half a tick', (t, b) => orb(t, 'breathOrb', 2, b)),
-    fist: use('Fist', 'rides on a punch', (t, b) => fist(t, 'breathFist', b)),
+    fist: use('Fist', 'rides on a punch', (t) => fist(t, 'breathFist')),
     sweep: use('Sweep', 'a line along the ground that never rolls to hit', (t) => sweep(t, 'breathSweep'), ['reach', 'sure']),
-    reach: { size: 1, max: 1 }, steady: { size: 1 }, lasting: { size: 0.28 },
-    power: { size: 0.15 }, quick: { size: 0.2 }, cheap: { size: 0.2 }, sure: { size: 1 },
+    reach: { size: 1, max: 1 }, steady: { size: 1 }, lasting: { size: 0.2 },
+    power: { size: 0.13 }, quick: { size: 0.15 }, cheap: { size: 0.15 }, sure: { size: 1, max: 1 },
   },
   burningCloak: {
     core: 'Raise',
     blast: use('Blast', 'throw the Cloak off as a burst of fire', (t) => [{
       id: 'cloakBlast', name: 'Burning Cloak blast', label: 'Throw it off', kind: 'attack', type: 'Enforcer / Ruler', needs: t.id,
-      divisor: 8, toHit: 0, ranges: [0], area: true, spread: 1, fills: true,
+      divisor: 8, effBonus: 0.3, toHit: 0, ranges: [0], area: true, spread: 1, fills: true,
       desc: 'Let the Cloak go all at once: a burst over your segment and the one each side, with no roll, twice as fast as a Breath. The Cloak drops as you start.',
     }], ALL),
-    reach: { size: 1, max: 1 }, steady: { size: 1 }, lasting: { size: 3 },
-    power: { size: 1.5 }, cheap: { size: 0.11 },
+    reach: { size: 1, max: 1 }, steady: { size: 1 }, lasting: { size: 4 },
+    power: { size: 2 }, cheap: { size: 0.15 },
   },
   voidDragonsDance: {
     core: 'Around you',
@@ -115,15 +118,15 @@ export const STEPS = {
       desc: 'Set the aura alight on a segment up to 2 away. It takes hold there and one segment each side and burns for 8 ticks, hitting whoever is inside when it forms and every 4 ticks after. No roll. Walk out of it.',
     })], ['reach', 'lasting']),
     reach: { size: 1 }, wide: { size: 1, max: 1 }, steady: { size: 0.7 }, lasting: { size: 0.5 },
-    power: { size: 0.3 }, quick: { size: 0.2 }, cheap: { size: 0.3 },
+    power: { size: 0.4 }, quick: { size: 0.15 }, cheap: { size: 0.12 },
   },
   ripplingSword: {
     core: 'Wave',
-    orb: use('Hanging edge', 'hangs beside you, ready to let go in half a tick', (t, b) => orb(t, 'rippleOrb', 1.6, b)),
-    fist: use('On the blade', 'rides on a strike', (t, b) => fist(t, 'rippleFist', b).map((x) => ({ ...x, name: `${t.name} cut`, label: 'Keep it on the blade' }))),
+    orb: use('Hanging edge', 'hangs beside you, ready to let go in half a tick', (t, b) => orb(t, 'rippleOrb', 1.9, b)),
+    fist: use('On the blade', 'rides on a strike', (t) => fist(t, 'rippleFist').map((x) => ({ ...x, name: `${t.name} cut`, label: 'Keep it on the blade', bothArms: true, desc: 'A strike with the technique riding on it: the damage of both, and the time of both. With two sword arms, both blades carry half of it. Your segment or the next.' }))),
     sweep: use('Sweep', 'a line along the ground that never rolls to hit', (t) => sweep(t, 'rippleSweep'), ['reach', 'sure']),
-    reach: { size: 1, max: 1 }, steady: { size: 0.27 }, lasting: { size: 0.23 },
-    power: { size: 0.12 }, quick: { size: 0.1 }, cheap: { size: 0.11 }, sure: { size: 1 },
+    reach: { size: 1, max: 1 }, steady: { size: 0.25 }, lasting: { size: 0.15 },
+    power: { size: 0.1 }, quick: { size: 0.1 }, cheap: { size: 0.1 }, sure: { size: 1, max: 1 },
   },
   endlessSword: {
     core: 'Around you',
@@ -132,8 +135,8 @@ export const STEPS = {
       toHit: 2, ranges: [0, 1, 2], bestRange: 2,
       desc: 'All of the resonance gathered into one cut, on one target, at any range. +2 to hit, and full accuracy out to 5 segments. It costs 1.5 madra per point of power.',
     })]),
-    reach: { size: 1 }, wide: { size: 1, max: 1 }, steady: { size: 1 }, lasting: { size: 0.3 },
-    power: { size: 0.17 }, quick: { size: 0.2 }, cheap: { size: 0.2 },
+    reach: { size: 1 }, wide: { size: 1, max: 1 }, steady: { size: 1 }, lasting: { size: 0.2 },
+    power: { size: 0.15 }, quick: { size: 0.25 }, cheap: { size: 0.15 },
   },
   flowingSword: {
     core: 'Raise',
@@ -142,8 +145,8 @@ export const STEPS = {
       divisor: 6, toHit: 1, ranges: [0, 1], bestRange: 1,
       desc: 'Everything the stance has built up goes into one cut, within 2 segments: +4 damage for each time it built up. +1 to hit. The stance drops as you start.',
     }], ALL),
-    reach: { size: 1, max: 1 }, steady: { size: 0.22 }, lasting: { size: 3 },
-    power: { size: 0.09 }, quick: { size: 0.3 }, cheap: { size: 0.4 },
+    reach: { size: 1, max: 1 }, steady: { size: 0.4 }, lasting: { size: 4 },
+    power: { size: 0.12 }, quick: { size: 0.4 }, cheap: { size: 0.3 },
   },
 };
 

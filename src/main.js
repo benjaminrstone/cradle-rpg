@@ -131,10 +131,10 @@ function fighterChips(f) {
     chips.push(`<span class="chip" title="${c.name}: ${fmt(c.hp)} / ${fmt(c.maxHp)} HP"><span class="ic">${ic}</span>${c.name}<span class="r">${where}</span></span>`);
   }
   for (const w of f.windups) {
-    const detail = game.describeWindup(w);
+    const detail = [game.describeWindup(w), w.steady ? `takes a hit of ${fmt(game.windupThreshold(f, w))} to break` : ''].filter(Boolean).join(' · ');
     const verb = windupVerb(w);
     chips.push(`<span class="chip windup" data-ev="${w.eventId}" title="${w.label}${w.madra ? `: ${fmt(w.madra)} madra committed` : ''}${detail ? `\n${detail}` : ''}"><span class="ic">${verb === 'lands' ? '▼' : verb === 'up' ? '◆' : '☆'}</span>`
-      + `<span class="cl">${w.label}${w.madra && !w.label.includes(`(${w.madra})`) ? ` · ${w.madra}` : ''}${w.boost ? ` <span class="muted">+${fmt(w.boost)}</span>` : ''}${w.steady ? ` <span class="muted">breaks at ${fmt(game.windupThreshold(f, w))}</span>` : ''}</span>`
+      + `<span class="cl">${w.label}${w.madra && !w.label.includes(`(${w.madra})`) ? ` · ${w.madra}` : ''}${w.boost ? ` <span class="muted">+${fmt(w.boost)}</span>` : ''}</span>`
       + `<span class="r">${verb} ${inTicks(w.end)}</span><span class="prog" style="width:${progress(w) * 100}%"></span>`
       + `${detail ? `<span class="chip-detail">${detail}</span>` : ''}</span>`);
   }
@@ -460,7 +460,7 @@ function menuRow(f, o) {
       <span class="cost">${g.cost}</span></div>`;
   if (!sel) return `<div class="mitem" data-card="${o.key}">${head}</div>`;
   const desc = optionDesc(f, o);
-  const label = o.group === 'drop' ? 'Drop' : o.key === 'move' ? 'Move' : o.key === 'wait' ? 'Cycle' : `Use ${o.card ? o.label : o.label}`;
+  const label = o.group === 'drop' ? 'Drop' : o.key === 'move' ? 'Move' : o.key === 'wait' ? 'Cycle' : (game.tech(f, o.key) || {}).use ? o.label : `Use ${o.label}`;
   return `<div class="mitem open" data-card="${o.key}">${head}
     <div class="detail">
       ${optionInputs(f, o)}
@@ -565,6 +565,7 @@ function reactionModel() {
   if (prof.sharpness) facts.push(`sharpness <b>${prof.sharpness}</b>`);
   if (prof.toHit) facts.push(`<b>+${prof.toHit}</b> to hit`);
   if (prof.area) facts.push('area · <b>no roll</b>');
+  if (prof.tracks) facts.push(`follows a dodge: worth ${prof.tracks} less`);
   if (prof.burns) facts.push(`${prof.burnWord || 'burns'} on: <b>${pct(prof.burns)}</b> more, 3 ticks later`);
   if (prof.madra && kind === 'attack') facts.push(`${prof.madra} madra in it`);
 

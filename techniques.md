@@ -100,48 +100,48 @@ In this version, Lindon's and Yerin's techniques can be improved before a fight.
 | Dragon's Breath | New use: Sweep | A line along the ground that never rolls to hit | 1 |
 | Dragon's Breath | Reach | Full accuracy out to 5 segments, not 2 | 1 |
 | Dragon's Breath | Steadiness | Takes a hit twice as big to break | 2 |
-| Dragon's Breath | Lasting | It burns on for 28% more, 3 ticks later | 2 |
-| Dragon's Breath | Power | +2.9 damage at 15 madra | 2 |
-| Dragon's Breath | Speed | Winds up 20% faster | 2 |
-| Dragon's Breath | Cost | Costs 20% less madra | 2 |
-| Dragon's Breath | Accuracy | +1 to hit | 2 |
+| Dragon's Breath | Lasting | It burns on for 20% more, 3 ticks later | 2 |
+| Dragon's Breath | Power | +2.5 damage at 15 madra | 2 |
+| Dragon's Breath | Speed | Winds up 15% faster | 2 |
+| Dragon's Breath | Cost | Costs 15% less madra | 2 |
+| Dragon's Breath | Accuracy | Dodging it helps them 1 less | 1 |
 | Burning Cloak | New use: Blast | Throw the Cloak off as a burst of fire | 1 |
 | Burning Cloak | Reach | Your strikes reach 2 segments away | 1 |
 | Burning Cloak | Steadiness | Takes a hit twice as big to break | 2 |
-| Burning Cloak | Lasting | Holds 3 more ticks after it's broken | 2 |
-| Burning Cloak | Power | +1.5 damage on each strike | 2 |
-| Burning Cloak | Cost | 11% less madra to raise and hold | 2 |
+| Burning Cloak | Lasting | Holds 4 more ticks after it's broken | 2 |
+| Burning Cloak | Power | +2 damage on each strike | 2 |
+| Burning Cloak | Cost | 15% less madra to raise and hold | 2 |
 | Void Dragon's Dance | New use: Wildfire | Set it down somewhere and it stays, burning | 1 |
 | Void Dragon's Dance | Reach | You can centre it up to 1 segment away | 2 |
 | Void Dragon's Dance | Width | Covers one more segment each side | 1 |
 | Void Dragon's Dance | Steadiness | Takes a hit 70% bigger to break | 2 |
 | Void Dragon's Dance | Lasting | It burns on for 50% more, 3 ticks later | 2 |
-| Void Dragon's Dance | Power | +4.4 damage at 15 madra | 2 |
-| Void Dragon's Dance | Speed | Winds up 20% faster | 2 |
-| Void Dragon's Dance | Cost | Costs 30% less madra | 2 |
+| Void Dragon's Dance | Power | +5.9 damage at 15 madra | 2 |
+| Void Dragon's Dance | Speed | Winds up 15% faster | 2 |
+| Void Dragon's Dance | Cost | Costs 12% less madra | 2 |
 | Endless Sword | New use: Whisper | One exact cut, as far as you can see | 1 |
 | Endless Sword | Reach | You can centre it up to 1 segment away | 2 |
 | Endless Sword | Width | Covers one more segment each side | 1 |
 | Endless Sword | Steadiness | Takes a hit twice as big to break | 2 |
-| Endless Sword | Lasting | Its cuts bleed for 30% more, 3 ticks later | 2 |
-| Endless Sword | Power | +1.9 damage at 15 madra | 2 |
-| Endless Sword | Speed | Winds up 20% faster | 2 |
-| Endless Sword | Cost | Costs 20% less madra | 2 |
+| Endless Sword | Lasting | Its cuts bleed for 20% more, 3 ticks later | 2 |
+| Endless Sword | Power | +1.7 damage at 15 madra | 2 |
+| Endless Sword | Speed | Winds up 25% faster | 2 |
+| Endless Sword | Cost | Costs 15% less madra | 2 |
 | Rippling Sword | New use: Hanging edge | Hangs beside you, ready to let go in half a tick | 1 |
 | Rippling Sword | New use: On the blade | Rides on a strike | 1 |
 | Rippling Sword | New use: Sweep | A line along the ground that never rolls to hit | 1 |
 | Rippling Sword | Reach | Full accuracy out to 5 segments, not 2 | 1 |
-| Rippling Sword | Steadiness | Takes a hit 27% bigger to break | 2 |
-| Rippling Sword | Lasting | Its cuts bleed for 23% more, 3 ticks later | 2 |
-| Rippling Sword | Power | +1.8 damage at 15 madra | 2 |
+| Rippling Sword | Steadiness | Takes a hit 25% bigger to break | 2 |
+| Rippling Sword | Lasting | Its cuts bleed for 15% more, 3 ticks later | 2 |
+| Rippling Sword | Power | +1.5 damage at 15 madra | 2 |
 | Rippling Sword | Speed | Winds up 10% faster | 2 |
-| Rippling Sword | Cost | Costs 11% less madra | 2 |
-| Rippling Sword | Accuracy | +1 to hit | 2 |
+| Rippling Sword | Cost | Costs 10% less madra | 2 |
+| Rippling Sword | Accuracy | Dodging it helps them 1 less | 1 |
 | Flowing Sword | New use: Release | Let everything it built up go in one cut | 1 |
 | Flowing Sword | Reach | Your strikes reach 2 segments away | 1 |
-| Flowing Sword | Steadiness | Takes a hit 22% bigger to break | 2 |
-| Flowing Sword | Lasting | Holds 3 more ticks after it's broken | 2 |
-| Flowing Sword | Power | Builds up every 4.6 ticks, not 5 | 2 |
-| Flowing Sword | Speed | Comes up 30% faster | 2 |
-| Flowing Sword | Cost | 40% less madra to raise and hold | 2 |
+| Flowing Sword | Steadiness | Takes a hit 40% bigger to break | 2 |
+| Flowing Sword | Lasting | Holds 4 more ticks after it's broken | 2 |
+| Flowing Sword | Power | Builds up every 4.5 ticks, not 5 | 2 |
+| Flowing Sword | Speed | Comes up 40% faster | 2 |
+| Flowing Sword | Cost | 30% less madra to raise and hold | 2 |
 <!-- /steps -->
