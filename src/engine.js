@@ -6,6 +6,10 @@ import { fmt, pct } from './format.js';
 import { PLANS, TURN } from './plans.js';
 
 const EPS = 1e-9;
+// Reactions: which of them dodge, block and give ground.
+const DODGES = new Set(['dodge', 'dodgeBlock', 'dodgeBack', 'dodgeBackBlock']);
+const BLOCKS = new Set(['block', 'dodgeBlock', 'dodgeBackBlock']);
+const BACKS = new Set(['dodgeBack', 'dodgeBackBlock']);
 // Bump when saved fights stop making sense under the current rules.
 const SAVE = 3;
 const { STAR, CONSTRUCT_DEFENSE } = R;
@@ -36,6 +40,7 @@ export class Game {
       lockedUntil: {},    // id -> time a dropped stance can be raised again
       windups: [],        // own wind-ups in progress; a hit over the threshold breaks them all
       seg: this.arena.starts[i], // the segment of the strip the fighter stands in
+      back: Math.sign(this.arena.starts[i] - this.arena.starts[1 - i]), // which way is away from the opponent: kept while they share a segment
       dodges: 0,          // dodges made since their last turn: each is worth less than the one before
       pushed: 0,          // ticks their dodges and blocks have cost since their last turn
       cycling: null,      // drawing in madra until the next turn: { from }; a hit or a defence ends it
@@ -76,6 +81,7 @@ export class Game {
       f.dodges ??= 0; // a save from before these were counted
       f.pushed ??= 0;
       f.cycling ??= null;
+      f.back ??= Math.sign(f.seg - g.fighters[1 - f.index].seg) || (f.index ? 1 : -1); // a save from before sides were kept
       for (const id of Object.keys(f.stances)) if (!g.tech(f, id)) delete f.stances[id];
     }
     return g;
@@ -169,6 +175,22 @@ export class Game {
   pos(f, t = this.time) {
     const m = f.moving;
     return m && t >= m.end - EPS ? m.to : f.seg;
+  }
+
+  // Which way is away from the opponent, for each fighter. While they share a segment it stays
+  // what it was when they last stood apart: your back is to the side you came from.
+  noteSides() {
+    const [a, b] = this.fighters;
+    if (a.seg === b.seg) return;
+    a.back = Math.sign(a.seg - b.seg);
+    b.back = -a.back;
+  }
+
+  // The segment behind a fighter, away from the opponent, or null with a wall there.
+  behind(f) {
+    this.noteSides();
+    const to = f.seg + f.back;
+    return A.inside(this.arena, to) ? to : null;
   }
 
   gap(t = this.time) { return A.dist(this.pos(this.fighters[0], t), this.pos(this.fighters[1], t)); }
@@ -585,10 +607,11 @@ export class Game {
     return hits;
   }
 
-  defense(attacker, defender, dodging, t = this.time) {
+  // edge: Defense from giving ground, on top of the dodge.
+  defense(attacker, defender, dodging, t = this.time, edge = 0) {
     const sm = R.speedMod(this.speed(defender), this.speed(attacker));
     let d = 6 + defender.stats.perception + sm - (this.isOpen(defender, t) ? R.SPENT.toHit : 0);
-    if (dodging) d += this.dodgeBonus(defender, attacker);
+    if (dodging) d += this.dodgeBonus(defender, attacker) + edge;
     return d;
   }
 
@@ -608,9 +631,9 @@ export class Game {
 
   // Area attacks don't roll, so they always hit.
   // t: when it lands, for a wind-up (someone may be moving).
-  hitChance(attacker, defender, prof, dodging = false, t = this.time) {
+  hitChance(attacker, defender, prof, dodging = false, t = this.time, edge = 0) {
     if (prof.area) return 1;
-    const need = this.defense(attacker, defender, dodging, t) - attacker.stats.precision - prof.toHit + this.shot(attacker, defender, prof, null, t).pen;
+    const need = this.defense(attacker, defender, dodging, t, edge) - attacker.stats.precision - prof.toHit + this.shot(attacker, defender, prof, null, t).pen;
     return R.chanceAtLeast(need);
   }
 
@@ -936,6 +959,8 @@ export class Game {
     // Against an area, a dodge steps out of it from its edge; otherwise it cuts the damage.
     const step = a.profile.area && !pulse ? this.dodgeStep(def, a.profile) : null;
     const cut = step ? (step.escapes ? 1 : R.areaDodgeReduction(bonus)) : 0;
+    // Giving ground: a dodge that also steps back a segment, worth a point more.
+    const back = this.groundGiven(att, def, a);
     return {
       take: { chance, damage: each[0] || 0, damageText: a.profile.hitDamages ? each.join(' + ') : `${each[0] || 0}` },
       dodge: {
@@ -945,6 +970,7 @@ export class Game {
         bonuses: Array.from({ length: a.hits }, () => bonus),
         bonus,
         step: step && { escapes: step.escapes, to: step.to },
+        back,
         reduction: cut,
         delay: this.defenceTime(def, R.physTime(R.TIMING.dodge, this.speed(def))),
       },
@@ -968,8 +994,9 @@ export class Game {
       return { perHit: 0, hits: a.hits, chance: 0, madraCost: ro.redirect.cost, delay: 0, interrupts: false, breaksStances: false, track: 'health' };
     }
     const pulse = a.profile.effect === 'pulse';
-    const dodging = choice === 'dodge' || choice === 'dodgeBlock';
-    const blocking = choice === 'block' || choice === 'dodgeBlock';
+    const back = BACKS.has(choice) ? ro.dodge.back : null;
+    const dodging = DODGES.has(choice);
+    const blocking = BLOCKS.has(choice);
     // A pulse or an attack on a construct can only be blocked on its own, not with a dodge.
     const escapes = dodging && ro.dodge.step && ro.dodge.step.escapes;
     // A step that gets you out of an area means the block isn't needed, so it isn't spent.
@@ -1005,8 +1032,9 @@ export class Game {
       blocked: each.reduce((s, r) => s + r.blocked, 0),
       escapes: !!escapes,
       hits: a.hits,
-      chance: a.profile.area ? (escapes ? 0 : 1) : dodging ? ro.dodge.chance : ro.take.chance,
-      chances: a.profile.area ? null : dodging ? ro.dodge.chances : null,
+      chance: a.profile.area ? (escapes ? 0 : 1) : back ? back.chance : dodging ? ro.dodge.chance : ro.take.chance,
+      chances: a.profile.area ? null : back ? ro.dodge.chances.map(() => back.chance) : dodging ? ro.dodge.chances : null,
+      back: back ? back.to : null,
       madraCost,
       delay: this.defenceTime(def, (dodging ? R.physTime(R.TIMING.dodge, this.speed(def)) : 0) + (m > 0 ? R.TIMING.blockDelay : 0)),
       slips: dodging && this.slippery(a.profile),
@@ -1030,6 +1058,7 @@ export class Game {
       : o.escapes ? 'steps out of it'
       : a.profile.area ? `${o.hits > 1 ? `${o.hits} hits, ` : ''}no roll`
       : `if ${o.hits > 1 ? `all ${o.hits} hit` : 'it hits'} (${pct(o.chance)}${o.hits > 1 ? ' each' : ''})`;
+    if (o.back != null) out.path = { who: def.index, from: def.seg, to: o.back };
     if (o.delay) {
       out.shiftTurn = def.index;
       out.queue.push({ time: def.nextTurn + o.delay, label: `${def.name}'s next turn`, who: def.index, kind: 'turn', type: 'turn', ghost: true });
@@ -1106,7 +1135,7 @@ export class Game {
     this.delayTurn(f, delay);
     this.addLog(`${f.name} strikes at ${mover.name} as they leave (next turn ${fmt(delay)} later).`, '', f.index);
     const profile = { ...this.attackProfile(f, 'strike'), target: '' };
-    this.askReaction(mover, { attacker: f.index, profile, hits: this.hitsAgainst(f, mover, profile) });
+    this.askReaction(mover, { attacker: f.index, profile, hits: this.hitsAgainst(f, mover, profile), parting: true });
   }
 
   // A barrier builds in pieces of 5 madra spread over the wind-up. Each piece joins the
@@ -1149,8 +1178,10 @@ export class Game {
     // A pulse or an attack on a construct can only be taken or blocked.
     if ((pulse || c) && choice !== 'take' && choice !== 'block') return;
     if (choice === 'redirect' && !ro.redirect.available) return;
-    const dodging = choice === 'dodge' || choice === 'dodgeBlock';
-    const blocking = choice === 'block' || choice === 'dodgeBlock';
+    if (BACKS.has(choice) && !ro.dodge.back) return;
+    const back = BACKS.has(choice) ? ro.dodge.back : null;
+    const dodging = DODGES.has(choice);
+    const blocking = BLOCKS.has(choice);
     const step = dodging && ro.dodge.step ? this.dodgeStep(def, a.profile) : null;
     const m = blocking && !(step && step.escapes) ? this.blockAmount(ro, blockBase) : 0;
     const cost = m;
@@ -1187,6 +1218,8 @@ export class Game {
           this.addLog(`${def.name} steps out of it, into ${A.segName(step.to)}${going ? ', giving up the move' : ''}.`, '', def.index);
         } else if (step) {
           this.addLog(`${def.name} dodges, but can't get out of it: −${pct(ro.dodge.reduction)} damage.`, '', def.index);
+        } else if (back) {
+          this.addLog(`${def.name} gives ground (+${back.bonus} Defense).`, '', def.index);
         } else this.addLog(`${def.name} dodges (+${ro.dodge.bonus} Defense).`, '', def.index);
       }
       if (m > 0) {
@@ -1200,7 +1233,16 @@ export class Game {
     else if (step && step.escapes) {
       this.addLog(`${att.name}'s ${a.profile.name} misses ${def.name}.`, 'miss', att.index, { on: def.index, kind: 'miss', text: 'out of it' });
       if (a.profile.area) this.areaConstructHits(att, def, a.profile, a.hits);
-    } else if (choice !== 'redirect') this.resolveAttack(att, def, a.profile, a.hits, dodging && !step, dr, step ? ro.dodge.reduction : 0);
+    } else if (choice !== 'redirect') this.resolveAttack(att, def, a.profile, a.hits, dodging && !step, dr, step ? ro.dodge.reduction : 0, back ? R.GIVE_GROUND.defense : 0);
+    // The step back comes as the attack lands, so the attack is judged from where they stood.
+    // A blow struck from on top of them carries the striker after them.
+    if (back && !this.result) {
+      const going = !!def.moving;
+      this.cancelMove(def);
+      def.seg = back.to;
+      if (back.follows) { this.cancelMove(att); att.seg = back.to; }
+      this.addLog(`${def.name} is back in ${A.segName(back.to)}${A.isCover(this.arena, back.to) ? ' (cover)' : ''}${going ? ', giving up the move' : ''}${back.follows ? `, and ${att.name} follows` : ''}: ${this.rangeText()}.`, 'dim', def.index);
+    }
     def.defending = 0;
     if (choice !== 'take') def.cycling = null;
     if (dodging) def.dodges = (def.dodges || 0) + 1;
@@ -1218,6 +1260,19 @@ export class Game {
     return { hit: total >= defense, text };
   }
 
+  // What giving ground to an attack would do, or null if the defender can't: only from an
+  // attacker in their segment or the next, and not from an area, a pulse, something dropped
+  // from overhead, a strike at their back as they leave, in the air, or with a wall behind them.
+  groundGiven(att, def, a) {
+    const prof = a.profile;
+    if (prof.area || prof.overhead || prof.effect === 'pulse' || a.construct || a.parting || (def.moving && def.moving.flight)) return null;
+    if (A.dist(att.seg, def.seg) > R.GIVE_GROUND.within) return null;
+    const to = this.behind(def);
+    if (to == null) return null;
+    const follows = !!this.specOf(prof).lunge && !prof.redirected && att.seg === def.seg;
+    return { to, bonus: this.dodgeBonus(def, att) + R.GIVE_GROUND.defense, chance: this.hitChance(att, def, prof, true, this.time, R.GIVE_GROUND.defense), follows };
+  }
+
   // A dodge that makes a physical attack miss altogether costs only part of its time (SLIP).
   slippery(prof) { return prof.dtype === 'physical' && !prof.area; }
 
@@ -1225,7 +1280,7 @@ export class Game {
   moveTime(f) { return R.physTime(R.TIMING.move, this.speed(f)) * (this.isSpent(f) ? R.SPENT.move : 1); }
 
   // cut: the fraction a dodge takes off an area attack it couldn't get out of.
-  resolveAttack(att, def, prof, hits, dodging, block, cut = 0) {
+  resolveAttack(att, def, prof, hits, dodging, block, cut = 0, edge = 0) {
     const perHit = this.hitProfiles(prof, hits);
     let blockLeft = block;
     let landed = 0;
@@ -1235,7 +1290,7 @@ export class Game {
       const label = hits > 1 ? `${prof.name} (hit ${i + 1}/${hits})` : prof.name;
       let rollText = 'area attack, no roll';
       if (!prof.area) {
-        const roll = this.rollHit(att, this.defense(att, def, dodging), hp, this.shot(att, def, hp));
+        const roll = this.rollHit(att, this.defense(att, def, dodging, this.time, edge), hp, this.shot(att, def, hp));
         rollText = roll.text;
         if (!roll.hit) {
           this.addLog(`${att.name}'s ${label} misses. ${rollText}`, 'miss', att.index, { on: def.index, kind: 'miss', text: dodging ? 'dodged' : 'miss' });
@@ -1498,6 +1553,7 @@ export class Game {
 
   advance() {
     while (!this.prompt && !this.result) {
+      this.noteSides();
       const ev = this.events.reduce((m, e) => (!m || e.time < m.time ? e : m), null);
       const fNext = this.fighters.reduce((m, f) => (!m || f.nextTurn < m.nextTurn ? f : m), null);
       if (ev && ev.time <= fNext.nextTurn + EPS) {

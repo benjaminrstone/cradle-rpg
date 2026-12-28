@@ -52,6 +52,9 @@ export const DEFEND_MAX = 4;
 
 // A dodge that makes a physical attack miss altogether costs only this share of its time.
 export const SLIP = 0.5;
+// Giving ground: a dodge that also steps back a segment, from an attacker this close, is worth
+// this much more Defense.
+export const GIVE_GROUND = { defense: 1, within: 1 };
 
 // The dial: wind-up grows faster than madra, and damage per madra grows with it too. So a
 // small technique is quick and a big one is efficient. At TYPICAL_CAP madra the wind-up is

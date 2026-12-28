@@ -171,6 +171,9 @@ def describe(s, served_version=None):
                 out.append(f"  dodge: no way out of it from here, so it only cuts the damage by {pct(st['reduction'])}; next turn +{d['delay']}")
             else:
                 out.append(f"  dodge: {pct(d['chance'])} to hit on every hit (+{d['bonus']} Defense), next turn +{d['delay']}{', or half of that if it misses' if d.get('slips') else ''}")
+        gb = d.get("back")
+        if gb:
+            out.append(f"  dodgeBack: give ground, a dodge with a step back into segment {gb['to']}: {pct(gb['chance'])} to hit (+{gb['bonus']} Defense), same time as a dodge{', and they follow you' if gb.get('follows') else ''}")
         b = r["block"]
         if r.get("effect") == "disrupt":
             pass  # nothing for a block to soak
@@ -183,6 +186,8 @@ def describe(s, served_version=None):
             )
             if d.get("available") is not False:
                 out.append("  dodgeBlock N: both at once (the dodge's effect and time, plus the block; a step that gets you out saves the block)")
+            if gb:
+                out.append("  dodgeBackBlock N: give ground and block")
         if r.get("effect") == "disrupt":
             out.append("  (no damage: if it hits, it breaks your wind-ups and stances)")
         rd = r.get("redirect") or {}
@@ -207,7 +212,7 @@ Answer every decision by calling make_move once. Each action has a key, an amoun
 - On your turn, the key is an option key from the Options list. amount is the slider value (e.g. madra to commit) when the option has a slider, else 0.
 - target is for options that need one, and is what follows "@" on the board without the "@": a construct id ("c12"); for move and Launch, "toward", "away", "left", "right" or a segment number ("4"); for an area set at a point, its centre segment number or "them"; for a beam, "left", "right" or "them". Leave it "" when there's nothing to aim.
 - Moving is its own action: the move option takes you one segment, and you are there when it finishes. Techniques don't move you. A strike reaches your own segment or the next one, and from the next one it carries you into the opponent's segment as it lands. If they have got further away by then it lands short, and you still go one segment after them.
-- In a reaction, the key is take, dodge, block (amount N), dodgeBlock (amount N), or redirect when it's shown.
+- In a reaction, the key is take, dodge, block (amount N), dodgeBlock (amount N), dodgeBack or dodgeBackBlock (amount N) when giving ground is shown, or redirect when it's shown.
 - When the opponent moves out of a segment you share, you get the chance to strike as they go: the key is strike or let.
 - You can send several actions in order, e.g. dropping a stance ("drop:burningCloak") and then striking.
 - offerDraw or withdrawDraw can go alongside any move. A draw happens only when both sides offer.
@@ -235,7 +240,7 @@ MOVE_TOOL = {
                     "additionalProperties": False,
                     "required": ["key", "amount", "target"],
                     "properties": {
-                        "key": {"type": "string", "description": "An option key, a reaction (take, dodge, block, dodgeBlock, redirect), strike or let, offerDraw or withdrawDraw."},
+                        "key": {"type": "string", "description": "An option key, a reaction (take, dodge, block, dodgeBlock, dodgeBack, dodgeBackBlock, redirect), strike or let, offerDraw or withdrawDraw."},
                         "amount": {"type": "number", "description": "Slider value or block size; 0 when there is none."},
                         "target": {"type": "string", "description": "Construct id, toward, away, left, right, them, a segment number, or \"\"."},
                     },

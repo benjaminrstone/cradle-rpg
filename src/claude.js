@@ -219,7 +219,7 @@ function renderWeighed(game, panel) {
   document.getElementById('claude-mind-count').textContent = `t=${fmt(w.time)}`;
   const name = (c) => {
     const t = game.tech(f, c.key.startsWith('drop:') ? c.key.slice(5) : c.key);
-    const words = { strike: w.kind === 'opportunity' ? 'Strike as they go' : 'Strike', let: 'Let them go', move: `Move ${c.target}`, wait: 'Wait', take: 'Take it', dodge: 'Dodge', block: 'Block', dodgeBlock: 'Dodge and block', redirect: 'Redirect' };
+    const words = { strike: w.kind === 'opportunity' ? 'Strike as they go' : 'Strike', let: 'Let them go', move: `Move ${c.target}`, wait: 'Wait', take: 'Take it', dodge: 'Dodge', block: 'Block', dodgeBlock: 'Dodge and block', dodgeBack: 'Give ground', dodgeBackBlock: 'Give ground and block', redirect: 'Redirect' };
     const at = t && c.target && !Number.isNaN(Number(c.target)) ? `, segment ${c.target}` : '';
     return `${c.key.startsWith('drop:') ? 'Drop ' : ''}${words[c.key] || (t ? (t.card && t.label) || t.name : c.key)}${c.amount ? ` ${fmt(c.amount)}` : ''}${at}`;
   };
@@ -350,11 +350,14 @@ async function pollMove() {
   rerender();
 }
 
-const REACTIONS = ['take', 'dodge', 'block', 'dodgeBlock', 'redirect'];
+const REACTIONS = ['take', 'dodge', 'block', 'dodgeBlock', 'dodgeBack', 'dodgeBackBlock', 'redirect'];
 
 // Why an action can't be taken right now, or '' if it can.
 function whyNot(game, a) {
-  if (game.prompt.kind === 'reaction') return REACTIONS.includes(a.key) ? '' : `"${a.key}" isn't a reaction`;
+  if (game.prompt.kind === 'reaction') {
+    if (!REACTIONS.includes(a.key)) return `"${a.key}" isn't a reaction`;
+    return a.key.startsWith('dodgeBack') && !game.reactionOptions().dodge.back ? 'no room to give ground, or not against this attack' : '';
+  }
   if (game.prompt.kind === 'opportunity') return a.key === 'strike' || a.key === 'let' ? '' : 'the choices are strike or let';
   if (game.prompt.kind !== 'turn') return '';
   const cur = game.current();
@@ -437,6 +440,7 @@ export function snapshot(game, side = state.side, error = state.error) {
       take: { chance: r3(ro.take.chance), damageEach: ro.take.damageText },
       dodge: {
         available: ro.dodge.available, chance: r3(ro.dodge.chance), bonus: ro.dodge.bonus, delay: r1(ro.dodge.delay), slips: game.slippery(a.profile),
+        back: ro.dodge.back && { to: seg(ro.dodge.back.to), chance: r3(ro.dodge.back.chance), bonus: ro.dodge.back.bonus, follows: ro.dodge.back.follows },
         step: ro.dodge.step && { escapes: ro.dodge.step.escapes, to: ro.dodge.step.to == null ? null : seg(ro.dodge.step.to), reduction: r3(ro.dodge.reduction) },
       },
       block: { maxMadra: ro.block.maxBase, soakPerMadra: ro.block.soakPerMadra, zeroAt: ro.block.zeroAt, delay: r1(ro.block.delay) },

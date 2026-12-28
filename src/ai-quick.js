@@ -14,6 +14,9 @@ const RESUME = 5;
 // or hit harder. Set by hand: without it the computer thinks a rush will ease off.
 const HOT = 10;
 const PROJECT_HELD = 40;
+// What a segment of room behind you is worth, in health, and the last one before the wall.
+const ROOM = 0.5;
+const ROOM_LAST = 3;
 
 export function quickMove(g, rng, Q = QUICK, repeat = null) {
   const p = g.prompt;
@@ -133,6 +136,13 @@ function quickReaction(g, rng, Q) {
   } else {
     const x = dodgeTime + g.hitChance(att, def, a.profile, true) * harm + jitter();
     if (x < best) { best = x; pick = c0('dodge'); }
+    // Giving ground: a better dodge, paid for in room. The last segment before the wall is dear.
+    const back = g.groundGiven(att, def, a);
+    if (back) {
+      const room = back.to === 0 || back.to === g.arena.segments - 1 ? ROOM_LAST : ROOM;
+      const y = dodgeTime + back.chance * harm + room + jitter();
+      if (y < best) { best = y; pick = c0('dodgeBack'); }
+    }
   }
   if (max >= 1) {
     const m = Math.min(max, Math.ceil(total));

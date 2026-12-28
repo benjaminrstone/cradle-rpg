@@ -52,7 +52,7 @@ Two tracks, and running out of either loses the fight. Spirit is separate from t
 
 ## Range and movement
 
-Fights happen on a battlemap. Moving is a standing order (close in, hold a distance, go to a spot) that runs alongside every action, so it never costs a turn; the game stops for it only when an area is about to catch you. Movement techniques are the fast exceptions.
+Fights happen on a strip of ground between two walls, where what matters is how far apart the fighters are and what they stand in (battlefield.md). Moving is an action. A strike carries you in, a dodge can give ground, and movement techniques are the fast exceptions, so a melee travels and a fighter can be driven to the wall.
 
 ## Legibility
 

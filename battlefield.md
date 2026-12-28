@@ -27,9 +27,10 @@ So "any range, best at Mid" reaches anywhere and is accurate within 2 segments: 
 ## Movement
 
 - **Move** is an action: one segment left or right, 1.5 ticks at Speed 100 (a physical action, so × (100 / Speed)²; half as long again for a spent fighter, stats.md). You're in your old segment until it finishes, and in the new one from then. Your next turn comes when you arrive.
-- **Nothing else moves you.** Techniques, stances and cycling leave you where you are. The exceptions are stepping in with a strike, stepping out of an area with a dodge, and Launch.
+- **Nothing else moves you.** Techniques, stances and cycling leave you where you are. The exceptions are stepping in with a strike, giving ground or stepping out of an area with a dodge, and Launch.
 - **Fighters don't block each other.** Two can share a segment, and one can move past the other.
 - **Leaving a shared segment** lets the opponent strike you as you go, if they were already in it when your Move began. They choose when your Move finishes: the strike lands at once (you react to it as usual), and their next turn comes later by the strike's time. Keeping distance is free; getting out of melee costs something.
+- **Giving ground.** When you dodge an attack that rolls to hit, from an attacker in your segment or the next, you can step back one segment as you do: away from them, or, if you share a segment, back the way you were facing when they came in. The dodge is worth +1 Defense more. The attack is judged from where you stood, and you are in the new segment once it has landed or missed. A Move you had under way is given up. If the attack was a strike or other Close-only blow made from your own segment, the attacker follows you, so the two of you shift a segment toward your wall. You can't give ground with a wall behind you, against an area, a pulse, something falling from overhead, or the strike you take for leaving a shared segment. So a fighter pressed in melee drifts backward, and one with their back to the wall has lost the better dodge.
 - **Launch** (Oathsign) flies you up to 2 segments in 0.5 ticks. It's too fast to strike at as it leaves.
 
 ## Cover

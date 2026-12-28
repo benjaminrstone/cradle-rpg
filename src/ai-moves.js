@@ -187,6 +187,7 @@ function reactionMoves(game, width) {
   }
   const escapes = !!(ro.dodge.step && ro.dodge.step.escapes);
   if (ro.dodge.available) out.push(c0('dodge'));
+  if (ro.dodge.back) out.push(c0('dodgeBack'));
   if (ro.redirect.available) out.push(c0('redirect'));
   const max = Math.floor(ro.block.maxBase);
   if (disrupt || max < 1) return out;
@@ -216,5 +217,6 @@ function reactionMoves(game, width) {
   };
   for (const m of blocksFor('block')) out.push(c0('block', m));
   if (ro.dodge.available && !escapes && !pulse) for (const m of blocksFor('dodgeBlock')) out.push(c0('dodgeBlock', m));
+  if (ro.dodge.back && width > 1) for (const m of blocksFor('dodgeBackBlock')) out.push(c0('dodgeBackBlock', m));
   return out;
 }

@@ -138,7 +138,7 @@ if (cmd === 'new') {
     let why = '';
     try {
       if (kind === 'reaction') {
-        if (!['take', 'dodge', 'block', 'dodgeBlock', 'redirect'].includes(a.key)) why = `"${a.key}" isn't a reaction`;
+        if (!['take', 'dodge', 'block', 'dodgeBlock', 'dodgeBack', 'dodgeBackBlock', 'redirect'].includes(a.key)) why = `"${a.key}" isn't a reaction`;
         else game.react(a.key, a.amount);
       } else if (kind === 'opportunity') {
         if (a.key !== 'strike' && a.key !== 'let') why = 'the choices are strike or let';

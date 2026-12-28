@@ -478,8 +478,10 @@ function reactionModel() {
   const kind = prof.effect === 'pulse' ? 'pulse' : ro.construct ? 'construct' : prof.effect === 'disrupt' ? 'disrupt' : 'attack';
   const canDodge = kind !== 'pulse' && kind !== 'construct' && ro.dodge.available;
   const canBlock = kind !== 'disrupt' && ro.block.maxBase >= 1;
-  const choiceOf = (dodge, m) => (dodge && canDodge ? (m > 0 ? 'dodgeBlock' : 'dodge') : m > 0 ? 'block' : 'take');
-  const outcome = (dodge, m) => { const c = choiceOf(dodge, m); return { choice: c, block: m, dodge: dodge && canDodge, ...game.reactionOutcome(c, m) }; };
+  // dodge: false, true, or 'back' (giving ground: a dodge with a step back).
+  const back = canDodge ? ro.dodge.back : null;
+  const choiceOf = (dodge, m) => (dodge === 'back' && back ? (m > 0 ? 'dodgeBackBlock' : 'dodgeBack') : dodge && canDodge ? (m > 0 ? 'dodgeBlock' : 'dodge') : m > 0 ? 'block' : 'take');
+  const outcome = (dodge, m) => { const c = choiceOf(dodge, m); return { choice: c, block: m, dodge: dodge && canDodge ? (dodge === 'back' && back ? 2 : 1) : 0, ...game.reactionOutcome(c, m) }; };
   const nothing = (o) => (kind === 'pulse' ? !o.pulse.targets.length : kind === 'disrupt' ? false : o.total === 0);
 
   // The smallest block that stops it all (or the most you can channel, if nothing does).
@@ -515,6 +517,7 @@ function reactionModel() {
   }
   const tiles = [{ name: 'Take it', o: outcome(false, 0) }];
   if (canDodge) tiles.push({ name: 'Dodge', o: outcome(true, 0), note: !ro.dodge.step ? '' : ro.dodge.step.escapes ? 'you step out' : 'still inside it' });
+  if (back) tiles.push({ name: 'Give ground', o: outcome('back', 0), note: `back to ${segName(back.to)}` });
   if (canBlock) tiles.push({ name: `${kind === 'construct' ? 'Reinforce' : 'Block'} ${blockAt}`, o: outcome(false, blockAt), note: zero == null ? 'most you can' : '' });
 
   const facts = [];
@@ -533,6 +536,12 @@ function reactionModel() {
   if (prof.madra && kind === 'attack') facts.push(`${prof.madra} madra in it`);
 
   // Controls: what the dodge and the block do, from the API.
+  // Giving ground: where it puts you, what it does to the roll, and what it costs in room.
+  const behindThat = back ? back.to + Math.sign(back.to - def.seg) : null;
+  const walled = back && (behindThat < 0 || behindThat >= game.arena.segments);
+  const backText = !back ? '' : `Step back into ${segName(back.to)}${game.arena.cover.includes(back.to) ? ' (cover)' : ''} as it lands: +${back.bonus} Defense in all, ${pct(back.chance)} to hit`
+    + `${back.follows ? ` · ${att.name} follows you in` : ''}${walled ? ' · <span class="bad">puts your back to the wall</span>' : ''}`;
+  const backLine = !back ? '' : `You give ground, into ${segName(back.to)}${back.follows ? `, and ${att.name} follows` : ''}${walled ? ': <span class="bad">your back is to the wall there</span>' : ''}`;
   const st = ro.dodge.step;
   const slips = kind === 'attack' && game.slippery(prof);
   const tired = def.dodges ? ` · dodge ${def.dodges + 1} since your last turn, each worth 1 less` : '';
@@ -564,6 +573,7 @@ function reactionModel() {
     big = o.perHitText || String(o.total);
     lines.push(`${o.track === 'spirit' ? 'spirit ' : ''}damage · ${track} ${fmt(cur)} → ${fmt(Math.max(0, cur - o.total))}${prof.area ? '' : ` · if ${o.hits > 1 ? 'all hit' : 'it hits'} (${o.chances && o.chances.length > 1 ? o.chances.map(pct).join(' / ') : pct(o.chance)})`}`);
     if (o.escapes) lines.push('<span class="ok">You step out of it</span>');
+    if (o.back != null) lines.push(backLine);
     const soaks = [o.absorbed ? `barrier soaks ${fmt(o.absorbed)}` : '', o.blocked ? `block soaks ${fmt(o.blocked)}` : ''].filter(Boolean);
     if (soaks.length) lines.push(soaks.join(' · ').replace(/^./, (c) => c.toUpperCase()));
     // A hit that empties health or spirit ends the fight: say so first, and skip the threshold news.
@@ -580,7 +590,7 @@ function reactionModel() {
     : o.choice !== 'take' && def.pushed >= DEFEND_MAX - EPS ? `Costs no time: your defences have already pushed your next turn back ${DEFEND_MAX} ticks, the most they can` : 'No cost');
   if (o.delay && def.pushed + o.delay >= DEFEND_MAX - EPS) lines.push(`Any more defending before your next turn costs no time`);
 
-  const label = { take: kind === 'pulse' ? 'Let it come' : 'Take it', dodge: 'Dodge', block: `${kind === 'construct' ? 'Reinforce' : kind === 'pulse' ? 'Brace' : 'Block'} ${block}`, dodgeBlock: `Dodge and block ${block}` }[o.choice];
+  const label = { take: kind === 'pulse' ? 'Let it come' : 'Take it', dodge: 'Dodge', block: `${kind === 'construct' ? 'Reinforce' : kind === 'pulse' ? 'Brace' : 'Block'} ${block}`, dodgeBlock: `Dodge and block ${block}`, dodgeBack: 'Give ground', dodgeBackBlock: `Give ground and block ${block}` }[o.choice];
 
   // Path reactions (the Mantle's redirect): their own row with a cost and what they do.
   const extra = [];
@@ -596,7 +606,7 @@ function reactionModel() {
     : `threshold ${fmt(game.threshold(def))} · stances ${fmt(game.stanceThreshold(def))}`;
 
   return {
-    att, def, prof, kind, facts, subtitle, canDodge, canBlock, dodgeText, dodgeTime, blockText, maxBlock: ro.block.maxBase, marks,
+    att, def, prof, kind, facts, subtitle, canDodge, canBlock, dodgeText, dodgeTime, blockText, back, backText, maxBlock: ro.block.maxBase, marks,
     tiles: tiles.map((t) => ({ ...t, cost: costOf(t.o), result: `${rollOf(t.o)}${dmgOf(t.o)}${fatalOf(t.o) ? ' · <span class="bad">takes you out</span>' : ''}` })),
     current: { ...o, big, lines, label }, extra,
   };
@@ -605,7 +615,7 @@ function reactionModel() {
 function renderReaction(m) {
   const tile = (t) => {
     const on = t.o.choice === m.current.choice && t.o.block === m.current.block;
-    return `<button class="rtile${on ? ' on' : ''}" data-rset="${t.o.dodge ? 1 : 0}:${t.o.block}">
+    return `<button class="rtile${on ? ' on' : ''}" data-rset="${t.o.dodge}:${t.o.block}">
       <span class="rt-head"><b>${t.name}</b><span class="muted">${t.cost}</span></span>
       <span class="rt-res">${t.result}${t.note ? ` <span class="muted">(${t.note})</span>` : ''}</span></button>`;
   };
@@ -618,6 +628,7 @@ function renderReaction(m) {
     <div class="rtiles">${m.tiles.map(tile).join('')}</div>
     ${m.canDodge || m.canBlock ? `<div class="rx">
       ${m.canDodge ? `<div class="ctrl${ui.dodge ? ' on' : ''}" data-dodge-toggle><div class="ch"><span class="toggle"></span>Dodge<span class="r">${m.dodgeTime}</span></div><div class="x">${m.dodgeText}</div></div>` : ''}
+      ${m.back ? `<div class="ctrl${ui.dodge === 'back' ? ' on' : ''}" data-back-toggle><div class="ch"><span class="toggle"></span>Give ground<span class="r">with the dodge</span></div><div class="x">${m.backText}</div></div>` : ''}
       ${m.canBlock ? `<div class="ctrl${m.current.block > 0 ? ' on' : ''}"><div class="ch">${m.kind === 'construct' ? 'Reinforce' : 'Block'}<span class="r">${m.blockText}</span></div>
         <label class="slider">Madra <input type="range" min="0" max="${m.maxBlock}" value="${m.current.block}" data-block><b data-block-val>${m.current.block}</b></label>
         <div data-block-marks>${marksHtml(m.marks, m.current.block, 'data-block-mark')}</div></div>` : ''}
@@ -1066,8 +1077,14 @@ document.addEventListener('click', (e) => {
   const rset = e.target.closest('[data-rset]');
   if (rset) {
     const [d, m] = rset.dataset.rset.split(':').map(Number);
-    ui.dodge = !!d;
+    ui.dodge = d === 2 ? 'back' : !!d;
     ui.block = m;
+    renderPrompt();
+    renderGhost();
+    return;
+  }
+  if (e.target.closest('[data-back-toggle]')) {
+    ui.dodge = ui.dodge === 'back' ? true : 'back';
     renderPrompt();
     renderGhost();
     return;

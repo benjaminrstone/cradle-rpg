@@ -155,12 +155,12 @@ function playFight(defs, seed) {
       const max = ro.block.maxBase;
       const blocks = [...new Set([0, Math.min(1, max), max, Math.round(rnd() * max)])];
       const legal = [];
-      for (const c of ['take', 'dodge', 'block', 'dodgeBlock', 'redirect']) {
+      for (const c of ['take', 'dodge', 'block', 'dodgeBlock', 'dodgeBack', 'dodgeBackBlock', 'redirect']) {
         for (const b of blocks) {
           step('outcome', { c, b, out: game.reactionOutcome(c, b), pj: game.projectReaction(c, b) });
         }
         const pulse = p.attack.profile.effect === 'pulse';
-        const ok = c === 'take' || (c === 'redirect' ? ro.redirect.available
+        const ok = c === 'take' || (c.startsWith('dodgeBack') ? !!ro.dodge.back : c === 'redirect' ? ro.redirect.available
           : (ro.construct || pulse) ? c === 'block' : c !== 'redirect');
         if (ok) legal.push(c);
       }

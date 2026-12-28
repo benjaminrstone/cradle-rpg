@@ -153,7 +153,7 @@ export function viewFor(game, side, rng = Math.random, { reveal = false } = {}) 
 }
 
 // ---------- choices ----------
-const REACTIONS = ['take', 'dodge', 'block', 'dodgeBlock', 'redirect'];
+const REACTIONS = ['take', 'dodge', 'block', 'dodgeBlock', 'dodgeBack', 'dodgeBackBlock', 'redirect'];
 
 export function applyChoice(game, c) {
   const kind = game.prompt && game.prompt.kind;
@@ -172,6 +172,7 @@ export function whyIllegal(game, c) {
     const ro = game.reactionOptions();
     if (c.key === 'redirect' && !ro.redirect.available) return 'no redirect';
     if (c.key.startsWith('dodge') && !ro.dodge.available) return 'no dodge';
+    if (c.key.startsWith('dodgeBack') && !ro.dodge.back) return 'no room to give ground';
     return '';
   }
   const f = game.current();
@@ -196,6 +197,10 @@ export function legalChoices(game, { waitStep = 0.5 } = {}) {
     if (ro.dodge.available) out.push({ key: 'dodge', amount: 0, target: '' });
     for (const m of blocks) out.push({ key: 'block', amount: m, target: '' });
     if (ro.dodge.available && !(ro.dodge.step && ro.dodge.step.escapes)) for (const m of blocks) out.push({ key: 'dodgeBlock', amount: m, target: '' });
+    if (ro.dodge.back) {
+      out.push({ key: 'dodgeBack', amount: 0, target: '' });
+      for (const m of blocks) out.push({ key: 'dodgeBackBlock', amount: m, target: '' });
+    }
     if (ro.redirect.available) out.push({ key: 'redirect', amount: 0, target: '' });
     return out;
   }
