@@ -32,11 +32,15 @@ function hopeless(game, f, c) {
     const covers = (w) => { const q = game.windupProfile(w); return q && q.zone && game.inArea(game.areaShape(f, q, w.end), at).inside; };
     return windup > CLOUD_WAIT || f.windups.some(covers) || f.zones.some((z) => game.inArea(z.shape, at).inside && z.until - game.time >= windup);
   }
-  if (tech.area || c.target) return false;
+  const { aim, step } = game.splitTarget(c.target);
+  if (tech.area || aim) return false;
   const prof = game.attackProfile(f, c.key, c.amount);
   const res = game.hitResult(f, o, prof);
   if (res.dmg < 3 && !tech.boostPerMadra && !res.interrupts && !game.barrier(o)) return true;
-  return R.chanceAtLeast(game.defense(f, o, false) - f.stats.precision - prof.toHit + game.shot(f, o, prof, null, game.time + windup).pen) <= 0.1;
+  const chance = (extra) => R.chanceAtLeast(game.defense(f, o, false) - f.stats.precision - prof.toHit + game.shot(f, o, prof, null, game.time + windup + extra).pen);
+  if (!step) return chance(0) <= 0.1;
+  const st = game.planStep(f, tech, step);
+  return !st.error && game.during(f, st.moving, () => chance(st.time)) <= 0.1;
 }
 
 function sizes(max, min, width) {
@@ -131,6 +135,21 @@ function attackMoves(game, f, o, opt, t, amounts, { add, them, breakable, firstW
       // One that builds while you act can wait for someone to move; a quick one can't.
       if (t.ruler || game.areaLands(f, prof, lands(m)).ok) add(opt.key, m, '');
     } else if (t.guess || o.moving || game.reaches(t, f, o, null, lands(m))) add(opt.key, m, '');
+  }
+  // The same with a step either way, at its smallest and largest sizes: backing off as it
+  // builds, or closing to where it reaches.
+  if (opt.step) {
+    const ms = [...amounts].filter((m) => t.guess || doesSomething(game, f, o, opt.key, t, m)).sort((a, b) => a - b);
+    const pick = ms.length ? [...new Set([ms[0], ms[ms.length - 1]])] : [];
+    for (const way of ['left', 'right']) {
+      const st = game.planStep(f, t, way);
+      if (st.error) continue;
+      for (const m of pick) {
+        const land = lands(m) + st.time;
+        const ok = game.during(f, st.moving, () => (t.area ? game.areaLands(f, game.attackProfile(f, opt.key, m), land).ok : t.guess || o.moving || game.reaches(t, f, o, null, land)));
+        if (ok) add(opt.key, m, `>${way}`);
+      }
+    }
   }
   if (opt.targets) {
     for (const x of opt.targets) {

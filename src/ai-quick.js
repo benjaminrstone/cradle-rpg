@@ -14,6 +14,8 @@ const RESUME = 5;
 // or hit harder. Set by hand: without it the computer thinks a rush will ease off.
 const HOT = 10;
 const PROJECT_HELD = 40;
+// How readily it backs off a segment while shooting, until tools/tune.mjs has fitted it.
+const STEP_SHOT = 0.5;
 
 export function quickMove(g, rng, Q = QUICK, repeat = null) {
   const p = g.prompt;
@@ -72,7 +74,16 @@ export function quickMove(g, rng, Q = QUICK, repeat = null) {
       if (t.zone) { if (free && !f.zones.length && gap <= 2) add(Q.zone, c0(t.id, m, aim)); }
       else if (t.ruler) { if (free && max > 9) add(Q.ruler, c0(t.id, m, aim)); }
       else if (t.area && t.shape !== 'line') { if (gap <= g.areaSpread(t, m)) add(Q.area, c0(t.id, m, aim)); }
-      else if (g.reaches(t, f, o)) add(busy ? Q.shotBusy : Q.shot, c0(t.id, m, aim));
+      else {
+        // A shot, and the same shot backing off a segment as it builds, or closing to where it reaches.
+        const back = f.seg > o.seg ? 'right' : 'left';
+        const fwd = f.seg > o.seg ? 'left' : 'right';
+        const steps = g.carriesStep(t) && gap > 0;
+        if (g.reaches(t, f, o)) {
+          add(busy ? Q.shotBusy : Q.shot, c0(t.id, m, aim));
+          if (steps && !g.planStep(f, t, back).error) add(Q.stepShot ?? STEP_SHOT, c0(t.id, m, `>${back}`));
+        } else if (steps && g.specOf(t).max >= gap - 1) add(busy ? Q.shotBusy : Q.shot, c0(t.id, m, `>${fwd}`));
+      }
     } else if (t.kind === 'stance') {
       if (f.stances[t.id]) { if (rich < 0.12) add(Q.drop, c0(`drop:${t.id}`)); }
       else if (rich > 0.25 && !(f.lockedUntil[t.id] > g.time)) add(Q.stance, c0(t.id));

@@ -3,6 +3,7 @@ export const RANGES = ['Close', 'Mid', 'Far'];
 export const TIMING = {
   strikeWindup: 2,      // physical, scaled by Speed
   move: 1.5,            // ticks to move one segment; physical, scaled by Speed
+  step: 1,              // a step taken with a Striker technique: physical, scaled by Speed; added to its wind-up
   dodge: 2,             // physical, scaled by Speed; pushes your next action later
   blockDelay: 1,        // pushes your next action later
   waitDefault: 3,
