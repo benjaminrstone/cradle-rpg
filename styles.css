@@ -573,6 +573,7 @@ span.draw-offer { font-size: 12px; padding: 2px 9px; border: 1px solid; border-r
 .s-group > .label { padding-left: 4px; }
 .s-step { display: grid; grid-template-columns: 30px 92px 1fr; gap: 8px; align-items: center; width: 100%; min-height: 40px; margin-top: 4px; padding: 5px 8px; text-align: left; background: transparent; border-color: var(--line); }
 .s-step.on { border-color: var(--accent); background: var(--accent-dim); }
+.s-step:disabled { opacity: 0.55; }
 .s-dots { display: flex; gap: 4px; }
 .s-dots i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--muted); }
 .s-dots i.on { background: var(--accent); border-color: var(--accent); }

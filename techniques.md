@@ -88,14 +88,14 @@ In this version, Lindon's and Yerin's techniques can be improved before a fight.
 - **Lasting:** an attack that burns on (or a cut that bleeds) does that share of the damage that got through again, 3 ticks later. Nothing can stop it then, so blocking the hit itself is the answer. It doesn't break wind-ups. A lasting stance stays up for a while after it's broken, and can't be broken twice.
 - **Reach on a stance:** while it's up, plain strikes also land from 2 segments away, at −1 to hit, without stepping in.
 - **Reach on an area around you:** it stays centred on you unless you set it on a segment within its reach as you start it. Then it lands there, wherever you go.
-- **Orbs:** an orb hangs beside its owner, in their segment, with HP equal to its madra. Single attacks can be aimed at it, and areas hit it. Loosed, it's an ordinary rolled attack of its Path, affected by cover, that lands in 0.5 ticks.
+- **Orbs:** an orb hangs beside its owner, in their segment, with HP equal to its madra. Single attacks can be aimed at it, and areas hit it. Let go, it's an ordinary rolled attack of its Path, affected by cover, that lands in 0.5 ticks.
 - **Blast and Release** need their stance up, and drop it as they start. Broken, they are gone along with the stance.
 - **What the other side sees:** a step shows once the technique has been used.
 
 <!-- steps -->
 | Technique | Step | One step | Most |
 | --- | --- | --- | --- |
-| Dragon's Breath | New use: Orb | Hangs beside you, ready to loose in half a tick | 1 |
+| Dragon's Breath | New use: Orb | Hangs beside you, ready to let go in half a tick | 1 |
 | Dragon's Breath | New use: Fist | Rides on a punch | 1 |
 | Dragon's Breath | New use: Sweep | A line along the ground that never rolls to hit | 1 |
 | Dragon's Breath | Reach | Full accuracy out to 5 segments, not 2 | 1 |
@@ -127,7 +127,7 @@ In this version, Lindon's and Yerin's techniques can be improved before a fight.
 | Endless Sword | Power | +1.9 damage at 15 madra | 2 |
 | Endless Sword | Speed | Winds up 20% faster | 2 |
 | Endless Sword | Cost | Costs 20% less madra | 2 |
-| Rippling Sword | New use: Hanging edge | Hangs beside you, ready to loose in half a tick | 1 |
+| Rippling Sword | New use: Hanging edge | Hangs beside you, ready to let go in half a tick | 1 |
 | Rippling Sword | New use: On the blade | Rides on a strike | 1 |
 | Rippling Sword | New use: Sweep | A line along the ground that never rolls to hit | 1 |
 | Rippling Sword | Reach | Full accuracy out to 5 segments, not 2 | 1 |

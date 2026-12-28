@@ -70,8 +70,8 @@ const orb = (t, id, perMadra, base) => {
       desc: `Shape it into an orb that hangs beside you, ready to go. It takes a while to form (madra ÷ 2), but your next turn comes after 1.5 ticks. It has HP equal to its madra, and they can smash it.`,
     },
     {
-      id: `${id}Go`, name: `${t.name} orb`, label: 'Loose orbs', counts: 'Orbs', kind: 'command', type: 'Forger',
-      desc: `Let your orbs go. They land 0.5 ticks later: ${per} damage per madra, at any range. Loosed together they are one attack with a hit per orb.`,
+      id: `${id}Go`, name: `${t.name} orb`, label: 'Let orbs go', counts: 'Orbs', kind: 'command', type: 'Forger',
+      desc: `Let your orbs go. They land 0.5 ticks later: ${per} damage per madra, at any range. Sent together, they are one attack with a hit per orb.`,
     },
   ];
 };
@@ -92,7 +92,7 @@ const ALL = ['reach', 'wide', 'steady', 'lasting', 'power', 'quick', 'cheap', 's
 export const STEPS = {
   dragonsBreath: {
     core: 'Beam',
-    orb: use('Orb', 'hangs beside you, ready to loose in half a tick', (t, b) => orb(t, 'breathOrb', 2, b)),
+    orb: use('Orb', 'hangs beside you, ready to let go in half a tick', (t, b) => orb(t, 'breathOrb', 2, b)),
     fist: use('Fist', 'rides on a punch', (t, b) => fist(t, 'breathFist', b)),
     sweep: use('Sweep', 'a line along the ground that never rolls to hit', (t) => sweep(t, 'breathSweep'), ['reach', 'sure']),
     reach: { size: 1, max: 1 }, steady: { size: 1 }, lasting: { size: 0.28 },
@@ -119,7 +119,7 @@ export const STEPS = {
   },
   ripplingSword: {
     core: 'Wave',
-    orb: use('Hanging edge', 'hangs beside you, ready to loose in half a tick', (t, b) => orb(t, 'rippleOrb', 1.6, b)),
+    orb: use('Hanging edge', 'hangs beside you, ready to let go in half a tick', (t, b) => orb(t, 'rippleOrb', 1.6, b)),
     fist: use('On the blade', 'rides on a strike', (t, b) => fist(t, 'rippleFist', b).map((x) => ({ ...x, name: `${t.name} cut`, label: 'Keep it on the blade' }))),
     sweep: use('Sweep', 'a line along the ground that never rolls to hit', (t) => sweep(t, 'rippleSweep'), ['reach', 'sure']),
     reach: { size: 1, max: 1 }, steady: { size: 0.27 }, lasting: { size: 0.23 },

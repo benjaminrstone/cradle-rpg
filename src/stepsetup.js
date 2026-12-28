@@ -45,9 +45,19 @@ export function openSetup(defs, computer, go, back = null) {
 export const setupOpen = () => !$('setup').hidden;
 export function closeSetup() { $('setup').hidden = true; document.body.classList.remove('setting-up'); window.scrollTo(0, 0); }
 
+// The new use that this one would take the place of, if it can't be added beside it.
+function swaps(id, key, taken) {
+  const one = taken[id] || {};
+  const uses = stepsOf(id).filter((s) => s.kind === 'use');
+  const other = uses.find((s) => s.key !== key && one[s.key]);
+  if (!other || one[key] || STAGES[state.stage].uses !== 1 || !uses.some((s) => s.key === key)) return null;
+  const { [other.key]: gone, ...rest } = one;
+  return whyNotStep(id, key, { ...taken, [id]: rest }, state.stage) ? null : other.key;
+}
+
 function stepRow(side, t, s, taken) {
   const n = (taken[t.id] || {})[s.key] || 0;
-  const why = whyNotStep(t.id, s.key, taken, state.stage);
+  const why = swaps(t.id, s.key, taken) ? '' : whyNotStep(t.id, s.key, taken, state.stage);
   const most = mostOf(s);
   const dots = Array.from({ length: most }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
   return `<button class="s-step${n ? ' on' : ''}${s.kind === 'use' ? ' use' : ''}" data-step="${side}:${t.id}:${s.key}" ${!n && why ? 'disabled' : ''} aria-pressed="${n > 0}" title="${!n && why ? why : ''}">
@@ -62,7 +72,7 @@ function techBlock(side, def, t, taken) {
     const list = steps.filter(test);
     // Say why the rest of a group is closed, once, instead of leaving grey rows unexplained.
     const why = list.filter((s) => !one[s.key]).map((s) => whyNotStep(t.id, s.key, taken, state.stage));
-    const closed = why.length && why.every(Boolean) && countIn(one) < slots ? why[0] : '';
+    const closed = why.length && why.every(Boolean) && (countIn(one) < slots || test({ kind: 'use' })) ? why[0] : '';
     return `<div class="s-group"><span class="label">${label}</span>${closed ? ` <span class="muted small">${closed}</span>` : ''}${list.map((s) => stepRow(side, t, s, taken)).join('')}</div>`;
   };
   const has = steps.filter((s) => one[s.key]).map((s) => `${s.kind === 'use' ? s.label : KINDS[s.kind].label}${one[s.key] > 1 ? ' ×2' : ''}`).join(', ');
@@ -127,8 +137,11 @@ document.addEventListener('click', (e) => {
     const def = now.defs[side];
     const taken = mine(def);
     const one = { ...taken[id] };
+    // At Highgold there's room for one new use, so picking another swaps it.
+    const other = swaps(id, key, taken);
+    if (other) delete one[other];
     // Another of the same, if it's allowed; otherwise give it back.
-    if (whyNotStep(id, key, taken, state.stage)) delete one[key]; else one[key] = (one[key] || 0) + 1;
+    if (!other && whyNotStep(id, key, taken, state.stage)) delete one[key]; else one[key] = (one[key] || 0) + 1;
     keep(def, { ...taken, [id]: one });
   } else if (random) {
     const def = now.defs[random.dataset.sRandom];

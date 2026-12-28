@@ -148,7 +148,7 @@ export const PLANS = {
     return {
       enabled: true, reason: '',
       lines: [
-        `${beside ? 'Looses' : 'Drops'} ${n} of ${stars.length} ${what}(s), biggest first · they land t=${fmt(land)} · next turn then`,
+        `${beside ? 'Lets go of' : 'Drops'} ${n} of ${stars.length} ${what}(s), biggest first · they land t=${fmt(land)} · next turn then`,
         `${chosen.map((c) => g.starPower(c)).join(' + ')} madra: ${after.join(' + ')}${beside ? '' : ' spirit'} damage after reduction · ${pct(chance)} to hit each`,
       ],
       nextTurn: land,
@@ -161,7 +161,7 @@ export const PLANS = {
         f.constructs = f.constructs.filter((c) => !chosen.includes(c));
         const profile = { ...g.starsProfile(f, chosen.map((c) => g.starPower(c))), target: '' };
         g.events.push({ id: g.nextId++, time: land, type: 'resolve', actor: f.index, action: { kind: 'attack', profile } });
-        g.addLog(`${f.name} ${beside ? `looses ${n} orb${n > 1 ? 's' : ''}` : `drops ${n} star${n > 1 ? 's' : ''} from the Crown`} (${chosen.map((c) => g.starPower(c)).join(', ')} madra; landing t=${fmt(land)}).`, '', f.index);
+        g.addLog(`${f.name} ${beside ? `lets ${n} orb${n > 1 ? 's' : ''} go` : `drops ${n} star${n > 1 ? 's' : ''} from the Crown`} (${chosen.map((c) => g.starPower(c)).join(', ')} madra; landing t=${fmt(land)}).`, '', f.index);
       },
     };
   },
@@ -254,7 +254,7 @@ export const PLANS = {
       lines: [
         `${t.beside ? 'It' : 'Star'} forms at t=${fmt(g.time + w)} (${fmt(w)} ticks) · next turn in ${fmt(R.TIMING.actWhileBuilding)} (keep acting while it forms)`,
         t.beside
-          ? `When loosed: ${fmt(sp.damage)} damage (${g.hitResult(f, o, sp).dmg} after ${o.name}'s reduction), 0.5 ticks after you let it go · ${fmt(Math.round(madra * (t.sizeMult || 1)))} HP until then: they can smash it`
+          ? `When you let it go: ${fmt(sp.damage)} damage (${g.hitResult(f, o, sp).dmg} after ${o.name}'s reduction), landing 0.5 ticks later · ${fmt(Math.round(madra * (t.sizeMult || 1)))} HP until then: they can smash it`
           : `When dropped: ${fmt(sp.damage)} spiritual (${g.hitResult(f, o, sp).dmg} after ${o.name}'s reduction) · star HP ${fmt(madra * (t.sizeMult || 1))}, high overhead`,
       ],
       cost: s.cost,
