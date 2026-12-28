@@ -159,8 +159,8 @@ export function waitingPanel(game) {
     ${trouble && !api.problem ? '<button data-claude-retry>Try again</button> ' : ''}<button data-takeover class="ghost">Play this one myself</button>`;
 }
 
-// Call after every render.
-export function syncClaude(game) {
+// Who plays which side, in the bar at the top.
+export function syncSides(game) {
   const select = document.getElementById('claude-side');
   const names = game.fighters.map((f) => f.name).join('|');
   if (select.dataset.names !== names) {
@@ -171,6 +171,11 @@ export function syncClaude(game) {
   select.value = state.side == null ? '' : String(state.side);
   document.getElementById('claude-via').hidden = state.side == null;
   for (const id of ['computer-level', 'computer-style']) document.getElementById(id).hidden = !byComputer();
+}
+
+// Call after every render.
+export function syncClaude(game) {
+  syncSides(game);
   renderMind(game);
 
   if (byComputer()) {

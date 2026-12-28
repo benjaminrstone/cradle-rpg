@@ -27,7 +27,7 @@ export function quickMove(g, rng, Q = QUICK, repeat = null) {
     const key = repeat.keys[Math.floor(rng() * repeat.keys.length)];
     if (key === 'strike') return gap <= 1 ? c0('strike') : c0('move', 0, o.seg < f.seg ? 'left' : 'right');
     const t = g.tech(f, key);
-    if (t && t.kind === 'attack' && !t.zone && !t.ruler && g.maxMadra(f, t) >= 3 && (t.area && t.aim !== 'set' && t.shape !== 'line' ? gap <= g.areaSpread(t, 8) : g.reaches(t, f, o))) {
+    if (t && t.kind === 'attack' && !t.zone && !t.ruler && !t.needs && g.maxMadra(f, t) >= 3 && (t.area && t.aim !== 'set' && t.shape !== 'line' ? gap <= g.areaSpread(t, 8) : g.reaches(t, f, o))) {
       return c0(key, Math.max(3, Math.round(g.maxMadra(f, t) * (0.4 + 0.6 * rng()))), t.shape === 'line' || t.aim === 'set' ? 'them' : '');
     }
   }
@@ -39,7 +39,7 @@ export function quickMove(g, rng, Q = QUICK, repeat = null) {
   const add = (weight, c) => { total += weight; list.push([total, c]); };
   // Someone paying for a stance that makes them faster or hit harder wants to be on top of you.
   const hot = g.activeStances(f).some((d) => d.physBonus || d.speedMult > 1 || d.buildUp) ? (Q.hot ?? HOT) : 1;
-  if (gap <= 1) add(Q.strike * hot, c0('strike'));
+  if (gap <= 1 + g.strikeFar(f)) add(Q.strike * hot, c0('strike'));
   if (gap > 0) add(gap > 2 || (hunting && gap > 1) ? Q.closeFar : gap > 1 ? (hot > 1 ? Q.closeFar * hot : Q.close) : Q.closeNear, c0('move', 0, o.seg < f.seg ? 'left' : 'right'));
   add(Q.wait, c0('wait', 1));
   if (g.cycleGain(f, 3) > 4) add(f.madra < 0.2 * f.stats.pool ? Q.strike : f.madra < 0.5 * f.stats.pool ? Q.strike / 3 : Q.wait, c0('wait', 3));
@@ -67,11 +67,12 @@ export function quickMove(g, rng, Q = QUICK, repeat = null) {
       const least = Math.max(3, t.minMadra || 1);
       if (max < least) continue;
       const m = Math.max(least, Math.round(max * Math.min(1, Q.small + (1 - Q.small) * rng() * 1.3)));
-      const aim = t.shape === 'line' || t.aim === 'set' ? 'them' : '';
-      if (t.aim === 'set' && !g.reaches(t, f, o)) continue;
+      const aim = t.shape === 'line' || (t.aim === 'set' && (!t.home || g.reaches(t, f, o))) ? 'them' : '';
+      if (t.needs && !f.stances[t.needs]) continue;
+      if (t.aim === 'set' && !t.home && !g.reaches(t, f, o)) continue;
       if (t.zone) { if (free && !f.zones.length && gap <= 2) add(Q.zone, c0(t.id, m, aim)); }
       else if (t.ruler) { if (free && max > 9) add(Q.ruler, c0(t.id, m, aim)); }
-      else if (t.area && t.shape !== 'line') { if (gap <= g.areaSpread(t, m)) add(Q.area, c0(t.id, m, aim)); }
+      else if (t.area && t.shape !== 'line') { if ((aim ? 0 : gap) <= g.areaSpread(t, m)) add(Q.area, c0(t.id, m, aim)); }
       else if (g.reaches(t, f, o)) add(busy ? Q.shotBusy : Q.shot, c0(t.id, m, aim));
     } else if (t.kind === 'stance') {
       if (f.stances[t.id]) { if (rich < 0.12) add(Q.drop, c0(`drop:${t.id}`)); }
@@ -89,7 +90,7 @@ export function quickMove(g, rng, Q = QUICK, repeat = null) {
       if (f.madra > t.fixedCost * 2) add(Q.ring, c0(t.id));
     } else if (rich > 0.15) {
       const max = g.maxMadra(f, t);
-      add(t.kind === 'forge' ? Q.forge : g.barrier(f) ? Q.wallMore : Q.wall, c0(t.id, Math.round(max * (0.4 + 0.6 * rng()))));
+      add(t.beside ? (g.stars(f).length || f.windups.length ? 0 : Q.shot / 2) : t.kind === 'forge' ? Q.forge : g.barrier(f) ? Q.wallMore : Q.wall, c0(t.id, Math.round(max * (0.4 + 0.6 * rng()))));
     }
   }
   const r = rng() * total;

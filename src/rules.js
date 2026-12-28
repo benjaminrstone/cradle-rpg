@@ -102,6 +102,9 @@ export function interruptThreshold(stats) {
 
 export const STANCE_BREAK_MULT = 2;
 
+// Improved techniques (steps.js): a hit that burns on does its extra damage this long after it lands.
+export const BURN_DELAY = 3;
+
 // Dodging an area attack: from its edge you step out of it. Otherwise the dodge cuts its damage
 // by this much per point of dodge bonus, up to the cap.
 export const AREA_DODGE = { perBonus: 0.15, max: 0.75 };
@@ -143,9 +146,10 @@ export function rangeSpec(t) {
   const top = Math.max(...ranges);
   const low = Math.min(...ranges);
   const lunge = top === 0 && (t.dtype === 'physical' || t.strike) && !t.area ? 1 : 0;
+  // far: segments a strike reaches past the next one, without stepping in (an improved stance).
   return {
     min: low > 0 ? RANGE_SEGS[low - 1] + 1 : 0,
-    max: (top >= 2 ? Infinity : RANGE_SEGS[top]) + lunge,
+    max: (top >= 2 ? Infinity : RANGE_SEGS[top]) + lunge + (lunge ? t.far || 0 : 0),
     best: Math.max(RANGE_SEGS[t.bestRange ?? low], lunge),
     lunge: !!lunge,
   };
@@ -166,7 +170,7 @@ export const distText = (d) => (d === 0 ? 'the same segment' : segs(d));
 // How a reach reads: "the same segment", "up to 2 segments", "any range".
 export function reachText(spec) {
   if (spec.max === Infinity) return spec.min > 0 ? `${segs(spec.min)} or more` : 'any range';
-  if (spec.lunge) return 'the same segment or the next (stepping in)';
+  if (spec.lunge) return spec.max > 1 ? `up to ${segs(spec.max)} (stepping in from the next one)` : 'the same segment or the next (stepping in)';
   if (spec.max === 0) return 'the same segment';
   return `${spec.min > 0 ? `${spec.min}–${spec.max} segments` : `up to ${segs(spec.max)}`}`;
 }

@@ -137,7 +137,9 @@ export const PLANS = {
   // Dropping Crown stars: biggest first, as one attack with a hit per star.
   command(g, f, { amount, o }) {
     const stars = g.stars(f).sort((a, b) => g.starPower(b) - g.starPower(a));
-    if (!stars.length) return { enabled: false, reason: 'No stars forged', lines: [] };
+    const beside = (g.crownTech(f) || {}).beside;
+    const what = beside ? 'orb' : 'star';
+    if (!stars.length) return { enabled: false, reason: beside ? 'No orb ready' : 'No stars forged', lines: [] };
     const n = Math.min(Math.max(1, Math.round(amount) || stars.length), stars.length);
     const chosen = stars.slice(0, n);
     const after = chosen.map((c) => g.hitResult(f, o, g.starProfile(f, g.starPower(c))).dmg);
@@ -146,20 +148,20 @@ export const PLANS = {
     return {
       enabled: true, reason: '',
       lines: [
-        `Drops ${n} of ${stars.length} star(s), biggest first · they land t=${fmt(land)} · next turn then`,
-        `${chosen.map((c) => g.starPower(c)).join(' + ')} madra: ${after.join(' + ')} spirit damage after reduction · ${pct(chance)} to hit each`,
+        `${beside ? 'Looses' : 'Drops'} ${n} of ${stars.length} ${what}(s), biggest first · they land t=${fmt(land)} · next turn then`,
+        `${chosen.map((c) => g.starPower(c)).join(' + ')} madra: ${after.join(' + ')}${beside ? '' : ' spirit'} damage after reduction · ${pct(chance)} to hit each`,
       ],
       nextTurn: land,
-      queue: [{ time: land, label: `${n} star(s) land`, type: 'attack' }, TURN],
+      queue: [{ time: land, label: `${n} ${what}(s) land`, type: 'attack' }, TURN],
       project: (p) => {
-        for (const d of after) p.add(o.index, 'spirit', -d);
-        p.out.notes[o.index] = 'if every star hits';
+        for (const d of after) p.add(o.index, beside ? 'health' : 'spirit', -d);
+        p.out.notes[o.index] = `if every ${what} hits${beside ? ` (${pct(chance)}${n > 1 ? ' each' : ''})` : ''}`;
       },
       apply: () => {
         f.constructs = f.constructs.filter((c) => !chosen.includes(c));
         const profile = { ...g.starsProfile(f, chosen.map((c) => g.starPower(c))), target: '' };
         g.events.push({ id: g.nextId++, time: land, type: 'resolve', actor: f.index, action: { kind: 'attack', profile } });
-        g.addLog(`${f.name} drops ${n} star${n > 1 ? 's' : ''} from the Crown (${chosen.map((c) => g.starPower(c)).join(', ')} madra; landing t=${fmt(land)}).`, '', f.index);
+        g.addLog(`${f.name} ${beside ? `looses ${n} orb${n > 1 ? 's' : ''}` : `drops ${n} star${n > 1 ? 's' : ''} from the Crown`} (${chosen.map((c) => g.starPower(c)).join(', ')} madra; landing t=${fmt(land)}).`, '', f.index);
       },
     };
   },
@@ -250,15 +252,17 @@ export const PLANS = {
     return {
       enabled: true, reason: '',
       lines: [
-        `Star forms at t=${fmt(g.time + w)} (${fmt(w)} ticks) · next turn in ${fmt(R.TIMING.actWhileBuilding)} (keep acting while it forms)`,
-        `When dropped: ${fmt(sp.damage)} spiritual (${g.hitResult(f, o, sp).dmg} after ${o.name}'s reduction) · star HP ${fmt(madra * (t.sizeMult || 1))}, high overhead`,
+        `${t.beside ? 'It' : 'Star'} forms at t=${fmt(g.time + w)} (${fmt(w)} ticks) · next turn in ${fmt(R.TIMING.actWhileBuilding)} (keep acting while it forms)`,
+        t.beside
+          ? `When loosed: ${fmt(sp.damage)} damage (${g.hitResult(f, o, sp).dmg} after ${o.name}'s reduction), 0.5 ticks after you let it go · ${fmt(Math.round(madra * (t.sizeMult || 1)))} HP until then: they can smash it`
+          : `When dropped: ${fmt(sp.damage)} spiritual (${g.hitResult(f, o, sp).dmg} after ${o.name}'s reduction) · star HP ${fmt(madra * (t.sizeMult || 1))}, high overhead`,
       ],
       cost: s.cost,
       nextTurn: g.time + R.TIMING.actWhileBuilding,
-      queue: [TURN, { time: g.time + w, label: `star (${madra}) forms`, type: 'construct' }],
+      queue: [TURN, { time: g.time + w, label: `${t.beside ? 'orb' : 'star'} (${madra}) forms`, type: 'construct' }],
       apply: () => {
-        g.startWindup(f, w, { kind: 'forged', id: t.id, madra }, madra, { label: `Crown star (${madra})` });
-        g.addLog(`${f.name} begins Forging a ${madra}-madra star (forms t=${fmt(g.time + w)}).`, '', f.index);
+        g.startWindup(f, w, { kind: 'forged', id: t.id, madra }, s.cost, { label: `${g.starName(f)} (${madra})`, ...(t.steady ? { steady: t.steady } : {}) });
+        g.addLog(`${f.name} begins ${t.beside ? `shaping a ${madra}-madra orb` : `Forging a ${madra}-madra star`} (forms t=${fmt(g.time + w)}).`, '', f.index);
       },
     };
   },
@@ -288,6 +292,8 @@ export const PLANS = {
   },
 
   attack(g, f, ctx) {
+    // A use that lets a stance go needs it up.
+    if (ctx.t.needs && !f.stances[ctx.t.needs]) return { enabled: false, reason: `Needs ${g.tech(f, ctx.t.needs).name} up`, lines: [] };
     const s = scaled(g, f, ctx);
     if (!s) return notEnough;
     const { key, t, target, o, tc } = ctx;
@@ -295,10 +301,12 @@ export const PLANS = {
     const prof = { ...g.attackProfile(f, key, madra), target };
     const nextTurn = g.time + (t.ruler ? R.TIMING.actWhileBuilding : w);
     const queue = [TURN, { time: g.time + w, label: `${t.name} lands`, type: 'attack' }];
-    const notes = g.attackNotes(f, t, prof, madra);
+    const notes = g.attackNotes(f, t, prof, madra, cost);
+    if (t.needs) notes.push(`${g.tech(f, t.needs).name} drops as you start${t.perBuildUp ? ` · +${fmt(t.perBuildUp * g.heldBuildUp(f, t))} damage from its build-up` : ''}`);
     const start = (aimedText) => {
-      g.startWindup(f, w, { kind: 'attack', profile: prof }, cost, { boostPerMadra: t.boostPerMadra || 0 });
+      g.startWindup(f, w, { kind: 'attack', profile: prof }, cost, { boostPerMadra: t.boostPerMadra || 0, ...(t.steady ? { steady: t.steady } : {}) });
       g.addLog(`${f.name} winds up ${t.name} with ${madra} madra${aimedText} (lands t=${fmt(g.time + w)}).`, '', f.index);
+      if (t.needs) { g.dropStance(f, t.needs); g.addLog(`${f.name} lets ${g.tech(f, t.needs).name} go.`, 'dim', f.index); }
     };
     if (prof.area) {
       const err = g.aimArea(f, prof, target);
@@ -350,6 +358,7 @@ function scaled(g, f, { t, amount }) {
   const madra = g.madraFor(f, t, amount);
   const w = g.scaledWindup(f, t, madra);
   const next = t.ruler ? R.TIMING.actWhileBuilding : w;
-  const timing = `${t.costMult ? `Costs ${fmt(madra * t.costMult)} madra · ` : ''}Wind-up ${fmt(w)} (lands t=${fmt(g.time + w)}) · next turn in ${fmt(next)}${t.ruler ? ' (Ruler: act while it builds)' : ''}`;
-  return { madra, w, cost: madra * (t.costMult || 1), timing };
+  const cost = madra * (t.costMult || 1) * (t.thrift || 1);
+  const timing = `${t.costMult || t.thrift ? `Costs ${fmt(cost)} madra · ` : ''}Wind-up ${fmt(w)} (lands t=${fmt(g.time + w)}) · next turn in ${fmt(next)}${t.ruler ? ' (Ruler: act while it builds)' : ''}`;
+  return { madra, w, cost, timing };
 }

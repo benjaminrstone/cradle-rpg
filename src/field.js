@@ -297,10 +297,11 @@ export function renderField(game, opts = {}) {
 
     // Crown stars hang high over their owner.
     const stars = [
-      ...f.constructs.filter((c) => c.kind === 'star').map((c) => ({ key: c.id, p: 1, title: `${c.name}: ${fmt(c.hp)} HP, overhead (${A.STAR_HEIGHT} segments further away)` })),
+      ...f.constructs.filter((c) => c.kind === 'star').map((c) => ({ key: c.id, p: 1, orb: c.beside, title: c.beside ? `${c.name}: ${fmt(c.hp)} HP, beside them` : `${c.name}: ${fmt(c.hp)} HP, overhead (${A.STAR_HEIGHT} segments further away)` })),
       ...f.windups.filter((w) => /^Crown star/.test(w.label)).map((w) => ({ key: `w${w.eventId}`, p: progress(game, w), title: `${w.label} forming: t=${fmt(w.end)}` })),
     ];
     sync(el.querySelector('.fstars'), '.fstar', stars, (s) => s.key, () => div('fstar', '★'), (st, s) => {
+      st.textContent = s.orb ? '●' : '★';
       st.style.opacity = String(s.p >= 1 ? 1 : 0.35 + 0.45 * s.p);
       st.classList.toggle('forming', s.p < 1);
       st.title = s.title;

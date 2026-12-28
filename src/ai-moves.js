@@ -126,6 +126,7 @@ function attackMoves(game, f, o, opt, t, amounts, { add, them, breakable, firstW
       add(opt.key, m, way < 0 ? 'left' : 'right');
     } else if (t.area && t.aim === 'set') {
       for (const s of [them, them - 1, them + 1]) if (A.inside(game.arena, s)) add(opt.key, m, A.segText(s));
+      if (t.home) add(opt.key, m, '');
     } else if (t.area) {
       const prof = game.attackProfile(f, opt.key, m);
       // One that builds while you act can wait for someone to move; a quick one can't.

@@ -179,12 +179,15 @@ export class Game {
     return d === 0 ? 'Close range, sharing a segment' : `${R.RANGES[R.bandOf(d)]} range, ${d} segment${d === 1 ? '' : 's'} apart`;
   }
 
+  // Crown stars hang high over their owner; an orb hangs beside them.
+  overhead(c) { return !!c && c.kind === 'star' && !c.beside; }
+
   ownerOf(c) { return this.fighters.find((f) => f.constructs.includes(c)); }
 
   // How far `att` is from `def`, or from one of def's constructs: barriers and rings sit on their
   // owner; Crown stars hang overhead and count as further away.
   distTo(att, def, c = null, t = this.time) {
-    return A.dist(this.pos(att, t), this.pos(def, t)) + (c && c.kind === 'star' ? A.STAR_HEIGHT : 0);
+    return A.dist(this.pos(att, t), this.pos(def, t)) + (this.overhead(c) ? A.STAR_HEIGHT : 0);
   }
 
   // Is def in cover from att: standing in a cover segment, with att far enough away?
@@ -278,13 +281,13 @@ export class Game {
   }
 
   areaSpread(t, madra) {
-    return Math.min(A.SPREAD_MAX, this.grown(t.spread ?? 1, t, madra));
+    return Math.min(A.SPREAD_MAX, this.grown(t.spread ?? 1, t, madra)) + (t.wider || 0);
   }
 
   areaFields(t, madra) {
     const zone = t.zone ? { zone: { duration: t.zone.duration, every: t.zone.every, slow: Math.min(R.ZONE_SLOW_MAX, (t.zone.slowPerMadra || 0) * madra) } } : {};
     if (t.shape === 'line') return { shape: 'line', aim: 'line', length: Math.min(A.LINE_MAX, this.grown(t.length ?? 1, t, madra)), ...zone };
-    return { shape: 'spread', aim: t.aim === 'set' ? 'set' : 'self', spread: this.areaSpread(t, madra), fills: !!t.fills, ...zone };
+    return { shape: 'spread', aim: t.aim === 'set' ? 'set' : 'self', ...(t.home ? { home: true } : {}), spread: this.areaSpread(t, madra), fills: !!t.fills, ...zone };
   }
 
   // Fill in where an area is aimed: the centre segment of a spread set at a point, or the
@@ -299,6 +302,8 @@ export class Game {
     }
     if (prof.aim !== 'set') return null;
     prof.target = '';
+    // One that can also be set elsewhere (home) stays centred on its user unless they pick a place.
+    if (prof.home && !target) { prof.aim = 'self'; return null; }
     const plan = this.planArea(f, prof, target);
     if (plan.error) return plan.error;
     prof.centre = plan.centre;
@@ -382,7 +387,7 @@ export class Game {
     if (!shape) return;
     for (const c of [...def.constructs]) {
       if (c.kind === 'barrier') continue;
-      const ok = c.kind === 'star'
+      const ok = this.overhead(c)
         ? shape.shape === 'spread' && A.dist(shape.origin, def.seg) + A.STAR_HEIGHT <= shape.spread
         : this.inArea(shape, def.seg).inside;
       if (ok) this.damageConstruct(def, c, this.constructDamage(prof) * hits, prof.name);
@@ -510,6 +515,7 @@ export class Game {
         sharpness: this.stanceSharpness(f),
         ranges: [0],
         bestRange: 0,
+        ...(this.strikeFar(f) ? { far: this.strikeFar(f) } : {}),
         area: false,
         hits: this.hasTrait(f, 'swordArms') ? 2 : 1,
         madra: 0,
@@ -519,6 +525,7 @@ export class Game {
     const p = this.path(f);
     let damage = madra * (R.efficiency(madra, t.divisor) + (t.effBonus || 0)) * p.efficiencyMult * (t.effMult || 1) * (t.area ? R.AREA_EFFICIENCY : 1);
     if (t.strike) damage += R.STRIKE_DAMAGE + this.weaponDamage(f) + this.physBonus(f);
+    if (t.perBuildUp) damage += t.perBuildUp * this.heldBuildUp(f, t);
     return {
       name: t.name,
       damage,
@@ -531,11 +538,19 @@ export class Game {
       area: !!t.area,
       ...(t.area ? this.areaFields(t, madra) : {}),
       hits: 1,
+      ...(t.burns ? { burns: t.burns, burnWord: t.burnWord } : {}),
       bladeHits: !!t.bladeHits,
       ...(t.hits > 1 ? { hits: t.hits, damage: damage / t.hits } : {}),
       madra,
     };
   }
+
+  // Improved stances and the uses that spend one (steps.js).
+  strikeFar(f) { return Math.max(0, ...this.activeStances(f).map((d) => d.strikeFar || 0)); }
+  // What a stance has built up, for a use that lets it all go at once.
+  heldBuildUp(f, t) { const d = t.needs && this.tech(f, t.needs); return d && f.stances[d.id] ? this.buildUp(f, d) : 0; }
+  // What a Forged star or orb is called.
+  starName(f) { return (this.crownTech(f) || {}).starName || 'Crown star'; }
 
   // Stars dropped together land as one attack with one hit per star (biggest first).
   starsProfile(owner, madras) {
@@ -543,9 +558,9 @@ export class Game {
     if (madras.length === 1) return first;
     return {
       ...first,
-      name: `Crown stars (${madras.join(', ')})`,
+      name: `${this.starName(owner)}s (${madras.join(', ')})`,
       hits: madras.length,
-      hitDamages: madras.map((m) => m * STAR.damagePerMadra),
+      hitDamages: madras.map((m) => this.starProfile(owner, m).damage),
       madra: madras.reduce((s, m) => s + m, 0),
     };
   }
@@ -560,19 +575,21 @@ export class Game {
   starPower(c) { return Math.max(1, Math.round((c.madra * c.hp) / c.maxHp)); }
 
   starProfile(owner, madra) {
+    const t = this.crownTech(owner) || {};
     return {
-      name: `Crown star (${madra})`,
-      damage: madra * STAR.damagePerMadra,
-      dtype: 'spiritual',
-      toHit: STAR.toHit + ((this.crownTech(owner) || {}).toHit || 0),
-      sharpness: 0,
+      name: `${this.starName(owner)} (${madra})`,
+      damage: madra * (t.perMadra || STAR.damagePerMadra),
+      dtype: t.beside ? 'technique' : 'spiritual',
+      toHit: STAR.toHit + (t.toHit || 0),
+      sharpness: t.beside ? this.path(owner).sharpness : 0,
+      ...(t.burns ? { burns: t.burns, burnWord: t.burnWord } : {}),
       ranges: [0, 1, 2],
       bestRange: 2,
       area: false,
       hits: 1,
       madra,
       fromConstruct: true,
-      overhead: true, // they come down from above: any range, over every obstacle
+      overhead: !t.beside, // they come down from above: any range, over every obstacle. An orb flies straight.
       ownerName: owner.name,
     };
   }
@@ -601,7 +618,7 @@ export class Game {
     const d = this.distTo(att, def, c, t);
     if (prof.area || prof.overhead) return { d, range: 0, cover: 0, pen: 0 };
     const range = R.rangePenalty(d, this.specOf(prof));
-    const cover = !(c && c.kind === 'star') && this.covered(att, def, t) ? A.COVER_PENALTY : 0;
+    const cover = !this.overhead(c) && this.covered(att, def, t) ? A.COVER_PENALTY : 0;
     return { d, range, cover, pen: range + cover };
   }
 
@@ -657,10 +674,25 @@ export class Game {
       absorbed,
       blocked,
       track: spiritual ? 'spirit' : 'health',
-      interrupts: dmg > 0 && pressure >= this.threshold(def) - EPS,
+      ...(prof.burns && dmg > 0 ? { after: this.burnAfter(prof, dmg) } : {}),
+      pressure,
+      interrupts: dmg > 0 && pressure >= this.leastThreshold(def) - EPS,
       breaksStances: dmg > 0 && pressure >= this.stanceThreshold(def) - EPS && this.activeStances(def).length > 0,
     };
   }
+
+  // A technique can be steadier than most (steps.js): the hit that breaks it has to be bigger.
+  windupThreshold(f, w) { return this.threshold(f) * (w.steady || 1); }
+  // The smallest hit that breaks something of theirs (or would, with an ordinary wind-up going).
+  leastThreshold(f) {
+    const held = f.windups.filter((w) => !this.isPlainStrike(w));
+    return held.some((w) => w.steady) ? Math.min(...held.map((w) => this.windupThreshold(f, w))) : this.threshold(f);
+  }
+  // The wind-ups a hit this hard would break.
+  brokenBy(f, pressure) { return f.windups.filter((w) => !this.isPlainStrike(w) && pressure >= this.windupThreshold(f, w) - EPS); }
+
+  // What a hit of dmg goes on to do a little later, if it burns on.
+  burnAfter(prof, dmg) { return prof.burns && dmg > 0 ? Math.max(1, Math.round(dmg * prof.burns)) : 0; }
 
   // Every hit of an attack in turn, as if all land: the barrier and the block soak what each
   // hit gets through until they run out.
@@ -709,7 +741,7 @@ export class Game {
     // Single-target attacks can also be aimed at the opponent's constructs in reach (not barriers).
     const withTargets = (opt, reach) => {
       const targets = o.constructs.filter((c) => c.kind !== 'barrier' && this.reaches(reach, f, o, c))
-        .map((c) => ({ id: c.id, label: `${o.name}'s ${c.name} (${fmt(c.hp)} HP, ${c.kind === 'star' ? 'overhead, ' : ''}${R.distText(this.distTo(f, o, c))} away)` }));
+        .map((c) => ({ id: c.id, label: `${o.name}'s ${c.name} (${fmt(c.hp)} HP, ${this.overhead(c) ? 'overhead, ' : ''}${R.distText(this.distTo(f, o, c))} away)` }));
       return targets.length ? { ...opt, targets: [{ id: '', label: o.name }, ...targets] } : opt;
     };
     opts[0] = withTargets(opts[0], this.attackProfile(f, 'strike'));
@@ -727,7 +759,7 @@ export class Game {
       let opt = { key: t.id, label: t.label || t.name, group: 'path', type: t.type, desc: t.desc, ...cardInfo };
       if (t.kind === 'command') {
         const n = this.stars(f).length;
-        if (n >= 1) opt.slider = { label: 'Stars', min: 1, max: n, step: 1, initial: n };
+        if (n >= 1) opt.slider = { label: t.counts || 'Stars', min: 1, max: n, step: 1, initial: n };
         opts.push(opt);
         continue;
       }
@@ -738,7 +770,7 @@ export class Game {
       }
       if (t.kind === 'attack' && !t.area) opt = withTargets(opt, t);
       if (t.kind === 'attack' && t.area && t.shape === 'line') opt.point = { area: true, line: true };
-      else if (t.kind === 'attack' && t.area && t.aim === 'set') opt.point = { area: true };
+      else if (t.kind === 'attack' && t.area && t.aim === 'set') opt.point = { area: true, ...(t.home ? { home: true } : {}) };
       opts.push(opt);
     }
     return opts;
@@ -785,14 +817,14 @@ export class Game {
     const res = this.hitResult(f, o, prof, { t: landAt });
     const soak = res.absorbed ? ` (barrier soaks ${fmt(res.absorbed)})` : '';
     const where = res.track === 'spirit' ? ' to spirit' : '';
-    return `${hits > 1 ? hits + ' hits × ' : ''}${fmt(prof.damage)} damage (${res.dmg}${where} after reduction${soak}${this.isOpen(o, landAt) ? `, ×${R.SPENT.damage} because ${o.name} is ${this.openWhy(o)}` : ''}) · ${this.hitText(f, o, prof, landAt)}`;
+    return `${hits > 1 ? hits + ' hits × ' : ''}${fmt(prof.damage)} damage (${res.dmg}${where} after reduction${soak}${this.isOpen(o, landAt) ? `, ×${R.SPENT.damage} because ${o.name} is ${this.openWhy(o)}` : ''}) · ${this.hitText(f, o, prof, landAt)}${res.after ? ` · then ${prof.burnWord || 'burns'} for ${res.after * hits} more ${R.BURN_DELAY} ticks later` : ''}`;
   }
 
-  attackNotes(f, t, prof, madra) {
+  attackNotes(f, t, prof, madra, cost = madra) {
     const lines = [];
     if (prof.sharpness) lines.push(`Sharpness ${prof.sharpness}`);
     if (t.boostPerMadra) lines.push(`+${t.boostPerMadra} damage per Black Flame madra you spend while it winds up`);
-    if (this.path(f).selfBurn) { const b = R.burn(madra); lines.push(`Burns you for ${fmt(b.health)} health and ${fmt(b.spirit)} spirit`); }
+    if (this.path(f).selfBurn) { const b = R.burn(cost); lines.push(`Burns you for ${fmt(b.health)} health and ${fmt(b.spirit)} spirit`); }
     return lines;
   }
 
@@ -890,6 +922,7 @@ export class Game {
       out.notes[o.index] = prof.area
         ? `${hits > 1 ? `${hits} hits, ` : ''}no roll`
         : `if ${hits > 1 ? `all ${hits} hit` : 'it hits'} (${pct(this.hitChance(f, o, prof, false, landing ? landing.time : this.time))}${hits > 1 ? ' each' : ''})`;
+      if (res.after) out.notes[o.index] += `, then ${prof.burnWord || 'burns'} for ${res.after * hits}`;
     };
     if (p.project) p.project({ out, add, hit });
     return out;
@@ -1011,6 +1044,8 @@ export class Game {
       slips: dodging && this.slippery(a.profile),
       interrupts: each.some((r) => r.interrupts),
       breaksStances: each.some((r) => r.breaksStances),
+      ...(def.windups.some((w) => w.steady) ? { broken: def.windups.filter((w) => each.some((r) => r.interrupts && this.brokenBy(def, r.pressure).includes(w))).map((w) => w.label) } : {}),
+      ...(a.profile.burns ? { after: this.burnAfter(a.profile, each.reduce((s, r) => s + r.dmg, 0)) } : {}),
     };
   }
 
@@ -1228,6 +1263,8 @@ export class Game {
     const perHit = this.hitProfiles(prof, hits);
     let blockLeft = block;
     let landed = 0;
+    let done = 0;
+    let track = 'health';
     for (let i = 0; i < hits; i++) {
       if (this.checkEnd()) return;
       const hp = perHit[i];
@@ -1253,7 +1290,11 @@ export class Game {
       const soak = soaked.length ? ` (${soaked.join(', ')})` : '';
       this.addLog(`${att.name}'s ${label} hits ${def.name} for ${res.dmg}${res.track === 'spirit' ? ' spirit' : ''}${soak}. ${rollText}`, 'hit', att.index, this.hitFx(def, res));
       this.applyHit(def, res);
+      done += res.dmg;
+      track = res.track;
     }
+    const after = this.burnAfter(prof, done);
+    if (after) this.events.push({ id: this.nextId++, time: this.time + R.BURN_DELAY, type: 'resolve', actor: att.index, action: { kind: 'afterburn', name: prof.name, word: prof.burnWord || 'burns', dmg: after, track } });
     if (dodging && !landed && this.slippery(prof)) {
       const back = (1 - R.SLIP) * def.dodging;
       this.delayTurn(def, -back);
@@ -1279,7 +1320,7 @@ export class Game {
     }
     def[res.track] -= res.dmg;
     if (res.dmg > 0) this.endCycle(def, ' by the hit');
-    if (res.interrupts) this.interrupt(def);
+    if (res.interrupts) this.interrupt(def, this.brokenBy(def, res.pressure));
     if (res.breaksStances) this.breakStances(def);
   }
 
@@ -1288,6 +1329,15 @@ export class Game {
   }
 
   breakStance(f, s, reason = 'is broken and drops') {
+    // An improved stance can hold on for a while after it's broken; nothing breaks it twice.
+    if (s.linger) {
+      const st = f.stances[s.id];
+      if (st.endsAt) return;
+      st.endsAt = this.time + s.linger;
+      this.events.push({ id: this.nextId++, time: st.endsAt, type: 'resolve', actor: f.index, action: { kind: 'stanceEnds', id: s.id, at: st.endsAt } });
+      this.addLog(`${f.name}'s ${s.name} is broken, but holds for ${fmt(s.linger)} more ticks.`, 'warn', f.index, { on: f.index, kind: 'break', text: `${s.name} is failing` });
+      return;
+    }
     this.dropStance(f, s.id);
     this.addLog(`${f.name}'s ${s.name} ${reason}.`, 'warn', f.index, { on: f.index, kind: 'break', text: `${s.name} breaks` });
   }
@@ -1296,6 +1346,7 @@ export class Game {
   // until the re-raise delay passes.
   dropStance(f, id) {
     delete f.stances[id];
+    this.events = this.events.filter((e) => !(e.actor === f.index && e.action.kind === 'stanceEnds' && e.action.id === id));
     f.lockedUntil[id] = this.time + this.reraiseDelay(f);
   }
 
@@ -1331,6 +1382,8 @@ export class Game {
       return `When dropped: ${res.dmg} spirit damage to ${o.name} · ${pct(this.hitChance(f, o, this.starProfile(f, a.madra)))} to hit${breaks([res])}`;
     }
     if (a.kind === 'stance') return `Raises ${this.tech(f, a.id).name}`;
+    if (a.kind === 'stanceEnds') return `${f.name}'s ${this.tech(f, a.id).name} drops`;
+    if (a.kind === 'afterburn') return `${a.dmg}${a.track === 'spirit' ? ' spirit' : ''} damage to ${o.name}, whatever they do`;
     if (a.kind === 'ring') { const t = this.tech(f, a.id); return `+${t.speedBonus} Speed and +${t.meleeBonus} melee damage for ${f.name}`; }
     if (a.kind === 'piece') return `Adds ${fmt(a.madra * 2 * ((this.tech(f, a.id) || {}).sizeMult || 1))} HP to ${f.name}'s barrier`;
     if (a.kind === 'move') return '';
@@ -1361,7 +1414,8 @@ export class Game {
     const track = each[0].track === 'spirit' ? ' spirit' : '';
     const dmg = boosted.hitDamages || hits > 1 ? `${each.map((r) => r.dmg).join(' + ')}${track} damage` : `${each[0].dmg}${track} damage`;
     const roll = boosted.area ? 'area attack, no roll' : `${pct(this.hitChance(f, o, boosted))} to hit${hits > 1 ? ' each' : ''}`;
-    return `${dmg} to ${o.name} after reduction · ${roll}${breaks(each)}${out}`;
+    const after = this.burnAfter(boosted, each.reduce((sum, r) => sum + r.dmg, 0));
+    return `${dmg} to ${o.name} after reduction · ${roll}${breaks(each)}${after ? ` · then ${boosted.burnWord || 'burns'} for ${after} more` : ''}${out}`;
   }
 
   // The same as a projection for the bars; null for events that don't hit anyone.
@@ -1383,6 +1437,7 @@ export class Game {
       const sp = this.starProfile(f, a.madra);
       return hit([this.hitResult(f, o, sp)], `when dropped, if it hits (${pct(this.hitChance(f, o, sp))})`);
     }
+    if (a.kind === 'afterburn') { out.deltas[o.index][a.track] = -a.dmg; out.notes[o.index] = a.word === 'burns' ? 'burning on' : 'still bleeding'; return out; }
     if (a.kind === 'zonePulse') {
       const zone = f.zones.find((z) => z.id === a.zone);
       if (!zone || !this.inArea(zone.shape, o.seg).inside) return null;
@@ -1553,8 +1608,9 @@ export class Game {
 
     if (a.kind === 'forged') {
       const hp = Math.round(a.madra * ((this.crownTech(f) || {}).sizeMult || 1));
-      f.constructs.push({ id: `c${this.nextId++}`, kind: 'star', name: `Star (${a.madra})`, hp, maxHp: hp, madra: a.madra });
-      this.addLog(`${f.name}'s Crown gains a ${a.madra}-madra star: ${this.stars(f).length} overhead.`, '', f.index);
+      const beside = (this.crownTech(f) || {}).beside;
+      f.constructs.push({ id: `c${this.nextId++}`, kind: 'star', name: `${beside ? this.starName(f) : 'Star'} (${a.madra})`, hp, maxHp: hp, madra: a.madra, ...(beside ? { beside } : {}) });
+      this.addLog(beside ? `${f.name}'s ${a.madra}-madra ${this.starName(f).toLowerCase()} hangs ready: ${this.stars(f).length} beside them.` : `${f.name}'s Crown gains a ${a.madra}-madra star: ${this.stars(f).length} overhead.`, '', f.index);
       return;
     }
     if (a.kind === 'ring') {
@@ -1562,6 +1618,17 @@ export class Game {
       f.constructs.push({ id: `c${this.nextId++}`, kind: 'ring', name: t.ringName, hp: t.fixedCost, maxHp: t.fixedCost, madra: t.fixedCost, speedBonus: t.speedBonus, meleeBonus: t.meleeBonus });
       const n = this.rings(f).length;
       this.addLog(`${f.name}'s ${t.ringName} forms: +${t.speedBonus} Speed, +${t.meleeBonus} melee damage (${n} ring${n > 1 ? 's' : ''}: Speed ${fmt(this.speed(f))}, strike ${fmt(this.attackProfile(f, 'strike').damage)}).`, '', f.index);
+      return;
+    }
+    if (a.kind === 'afterburn') {
+      o[a.track] -= a.dmg;
+      this.addLog(`${f.name}'s ${a.name} ${a.word} on: ${a.dmg} more${a.track === 'spirit' ? ' spirit' : ''} to ${o.name}.`, 'hit', f.index, this.hitFx(o, { dmg: a.dmg, track: a.track }));
+      this.checkEnd();
+      return;
+    }
+    if (a.kind === 'stanceEnds') {
+      this.dropStance(f, a.id);
+      this.addLog(`${f.name}'s ${this.tech(f, a.id).name} drops.`, 'warn', f.index, { on: f.index, kind: 'break', text: `${this.tech(f, a.id).name} drops` });
       return;
     }
     if (a.kind === 'stance') {
@@ -1630,7 +1697,7 @@ export class Game {
   // A strike (or any Close-only physical blow) from the next segment carries the attacker into
   // the target's segment as it lands.
   stepIn(f, o, prof) {
-    if (!this.specOf(prof).lunge || f.seg === o.seg) return;
+    if (!this.specOf(prof).lunge || A.dist(f.seg, o.seg) !== 1) return; // farther off, the blow goes without them
     this.cancelMove(f);
     f.seg = o.seg;
     this.addLog(`${f.name} steps in, into ${A.segName(f.seg)}.`, 'dim', f.index);
@@ -1729,11 +1796,13 @@ export class Game {
     const label = k === 'move' ? (e.action.via ? 'lands' : 'arrives')
       : k === 'stance' ? `${(this.tech(f, e.action.id) || {}).name} is up`
       : k === 'piece' ? `barrier piece ${e.action.n}/${e.action.of} forms`
-      : k === 'forged' ? `Crown star (${e.action.madra}) forms`
+      : k === 'forged' ? `${this.starName(f)} (${e.action.madra}) forms`
+      : k === 'afterburn' ? `${e.action.name} ${e.action.word} on (${e.action.dmg})`
+      : k === 'stanceEnds' ? `${(this.tech(f, e.action.id) || {}).name} drops`
       : k === 'ring' ? `${(this.tech(f, e.action.id) || {}).ringName} forms`
       : k === 'zonePulse' ? `${(f.zones.find((z) => z.id === e.action.zone) || {}).name || 'zone'} pulses${e.action.last ? ' and fades' : ''}`
       : `${e.action.profile.name} ${e.action.profile.zone ? 'forms' : 'lands'}`;
-    const type = k === 'move' ? 'move' : k === 'stance' ? 'stance' : k === 'piece' || k === 'forged' || k === 'ring' ? 'construct' : 'attack';
+    const type = k === 'move' ? 'move' : k === 'stance' || k === 'stanceEnds' ? 'stance' : k === 'piece' || k === 'forged' || k === 'ring' ? 'construct' : 'attack';
     return { key: `ev:${e.id}`, time: e.time, label: `${f.name}: ${label}`, detail: this.describeEvent(e), who: e.actor, kind: 'resolve', type };
   }
 
