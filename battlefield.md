@@ -4,7 +4,7 @@ Fights take place on a strip: a row of segments, with a wall at each end. A figh
 
 ## The arena
 
-The Courtyard is 9 segments long, numbered 1 to 9, each about 4 m. Segments 3 and 7 have cover. Fighters start in segments 4 and 6: two apart, at Mid range, each with three segments behind them.
+The Courtyard is 9 segments long, numbered 1 to 9, each about 4 m. Segments 2 and 8 have cover. Fighters start in segments 4 and 6: two apart, at Mid range, each with three segments behind them, and cover two steps back.
 
 ## Aura
 
@@ -27,9 +27,10 @@ So "any range, best at Mid" reaches anywhere and is accurate within 2 segments: 
 ## Movement
 
 - **Move** is an action: one segment left or right, 1.5 ticks at Speed 100 (a physical action, so × (100 / Speed)²; half as long again for a spent fighter, stats.md). You're in your old segment until it finishes, and in the new one from then. Your next turn comes when you arrive.
-- **Nothing else moves you.** Techniques, stances and cycling leave you where you are. The exceptions are stepping in with a strike, stepping out of an area with a dodge, and Launch.
+- **Nothing else moves you.** Stances and cycling leave you where you are, and so do most techniques. The exceptions are stepping in with a strike, a step carried by a Striker technique, stepping out of an area with a dodge, and Launch.
 - **Fighters don't block each other.** Two can share a segment, and one can move past the other.
 - **Leaving a shared segment** lets the opponent strike you as you go, if they were already in it when your Move began. They choose when your Move finishes: the strike lands at once (you react to it as usual), and their next turn comes later by the strike's time. Keeping distance is free; getting out of melee costs something.
+- **A step with a Striker technique.** A Striker technique can carry one step, left or right. The step takes 1 tick at Speed 100 (physical, like a Move, and as much slower for a spent fighter), and the technique winds up that much longer. You're in the new segment once the step's time is up, and the technique lands from there: its range, its cover and where a burst around you falls are all read from where you then stand. So you can back off while a shot builds, or close to where it reaches, without spending a turn on a Move. Stepping out of a shared segment still lets the opponent strike you as you go. If the technique is interrupted before the step is done, the step is lost with it. Beams, areas set at a point and techniques that build while you act (Void Dragon's Dance, Paralytic Cloud) can't carry a step: they are fixed from where they were begun. Endless Sword is half Striker, so it can.
 - **Launch** (Oathsign) flies you up to 2 segments in 0.5 ticks. It's too fast to strike at as it leaves.
 
 ## Cover

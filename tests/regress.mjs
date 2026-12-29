@@ -115,6 +115,8 @@ function variants(game, f, o, rnd) {
   const amounts = o.slider ? [...new Set([o.slider.min, o.slider.max, o.slider.initial,
     o.slider.min + Math.round(rnd() * (o.slider.max - o.slider.min) / o.slider.step) * o.slider.step])] : [0];
   const targets = o.point ? pointsFor(game, f, o, rnd) : o.targets ? o.targets.map((t) => t.id) : [''];
+  // A Striker technique can carry a step: try one, whichever way, with each thing it can be aimed at.
+  if (o.step) for (const t of [...targets]) targets.push(`${t}>${['left', 'right', 'toward', 'away'][Math.floor(rnd() * 4)]}`);
   const out = [];
   for (const a of amounts) for (const t of targets) out.push([a, t]);
   return out;

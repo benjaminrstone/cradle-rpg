@@ -287,69 +287,93 @@ export const PLANS = {
     };
   },
 
+  // A Striker technique can carry a step (ctx.step: which way). The fighter is in the new
+  // segment once the step's time is up, and the technique lands that much later, from there.
   attack(g, f, ctx) {
-    const s = scaled(g, f, ctx);
-    if (!s) return notEnough;
-    const { key, t, target, o, tc } = ctx;
-    const { madra, w, cost, timing } = s;
-    const prof = { ...g.attackProfile(f, key, madra), target };
-    const nextTurn = g.time + (t.ruler ? R.TIMING.actWhileBuilding : w);
-    const queue = [TURN, { time: g.time + w, label: `${t.name} lands`, type: 'attack' }];
-    const notes = g.attackNotes(f, t, prof, madra);
-    const start = (aimedText) => {
-      g.startWindup(f, w, { kind: 'attack', profile: prof }, cost, { boostPerMadra: t.boostPerMadra || 0 });
-      g.addLog(`${f.name} winds up ${t.name} with ${madra} madra${aimedText} (lands t=${fmt(g.time + w)}).`, '', f.index);
-    };
-    if (prof.area) {
-      const err = g.aimArea(f, prof, target);
-      if (err) return { enabled: false, reason: err, lines: [timing, prof.shape === 'line' ? `A beam ${prof.length} segment${prof.length === 1 ? '' : 's'} past yours; pick its direction on the strip` : `${prof.spread ? `Its centre segment and ${prof.spread} each side` : 'One segment'}; pick its centre on the strip`] };
-      const gate = g.areaGate(f, prof, g.time + w);
-      const z = prof.zone;
-      const pulses = z ? Math.floor(z.duration / z.every + 1e-9) + 1 : 0;
-      const pulseProf = z ? { ...prof, damage: (prof.damage * R.ZONE_TOTAL) / pulses } : null;
-      const lines = [timing, g.areaLine(f, prof), z
-        ? `Stays ${fmt(z.duration)} ticks, pulsing ${pulses} times${pulseProf.damage > 0.05 ? `: ${fmt(pulseProf.damage)} damage each (${g.hitResult(f, o, pulseProf).dmg} after ${o.name}'s reduction)` : ''}${z.slow ? ` · Speed −${pct(z.slow)} inside` : ''}`
-        : g.attackLines(f, prof, g.hitsAgainst(f, o, prof))];
-      if (gate.note) lines.push(gate.note);
-      return {
-        enabled: true, reason: '', warning: gate.warning, lines: [...lines, ...notes],
-        cost, nextTurn, queue,
-        project: (p) => {
-          const l = g.areaLands(f, prof, g.time + w);
-          p.out.area = { who: f.index, shape: l.shape, zone: !!z };
-          if (l.ok && z) {
-            if (pulseProf.damage > 0.05) p.add(o.index, g.hitResult(f, o, pulseProf).track, -g.hitResult(f, o, pulseProf).dmg);
-            p.out.notes[o.index] = `per pulse while inside${z.slow ? `, Speed −${pct(z.slow)}` : ''}`;
-          } else if (l.ok) {
-            const hits = g.hitsAgainst(f, o, prof);
-            const res = g.hitResult(f, o, prof);
-            p.add(o.index, res.track, -res.dmg * hits);
-            p.out.notes[o.index] = `${hits > 1 ? `${hits} hits, ` : ''}no roll`;
-          } else p.out.notes[o.index] = `missed: ${l.why}`;
-        },
-        apply: () => {
-          start(`: ${g.shapeText(g.areaShape(f, prof))}${prof.aim === 'self' ? ' as things stand' : ''}`);
-        },
-      };
+    if (!ctx.step) return attackPlan(g, f, ctx, null);
+    const step = g.planStep(f, ctx.t, ctx.step);
+    if (step.error) {
+      const s = scaled(g, f, ctx);
+      return s ? { enabled: false, reason: step.error, lines: [s.timing] } : notEnough;
     }
-    const gate = g.rangeGate(f, prof, g.time + w, tc);
-    const lines = [timing, g.attackLines(f, prof, tc ? 1 : g.hitsAgainst(f, o, prof), tc, g.time + w)];
-    if (gate.note) lines.push(gate.note);
-    return {
-      enabled: true, reason: '', warning: gate.warning, lines: [...lines, ...notes],
-      cost, nextTurn, queue,
-      project: (p) => p.hit(prof, g.hitsAgainst(f, o, prof)),
-      apply: () => start(g.aimedAt(f, target)),
-    };
+    // Everything about where it lands is worked out with the step already under way.
+    const plan = g.during(f, step.moving, () => attackPlan(g, f, ctx, step));
+    const project = plan.project;
+    if (project) plan.project = (p) => g.during(f, step.moving, () => project(p));
+    return plan;
   },
 };
 
-// The shared part of techniques that scale with madra. Null if there isn't enough madra.
-function scaled(g, f, { t, amount }) {
+function attackPlan(g, f, ctx, step) {
+  const s = scaled(g, f, ctx, step ? step.time : 0);
+  if (!s) return notEnough;
+  const { key, t, target, o, tc } = ctx;
+  const { madra, w, cost, timing } = s;
+  const land = g.time + w;
+  const prof = { ...g.attackProfile(f, key, madra), target };
+  const nextTurn = g.time + (t.ruler ? R.TIMING.actWhileBuilding : w);
+  const queue = [...(step ? [{ time: g.time + step.time, label: 'steps', type: 'move' }] : []), TURN, { time: land, label: `${t.name} lands`, type: 'attack' }];
+  const notes = g.attackNotes(f, t, prof, madra);
+  const stepLines = !step ? [] : [
+    `Step to ${A.segName(step.dest)}${A.isCover(g.arena, step.dest) ? ' (cover)' : ''} first: there at t=${fmt(g.time + step.time)}, and it lands from there`,
+    ...(step.leaves ? [`Leaving the segment you share: ${o.name} may strike you as you go, if they're still there`] : []),
+  ];
+  const path = step ? { path: { who: f.index, from: step.from, to: step.dest } } : {};
+  const start = (aimedText) => {
+    // The step first, so that it arrives before the technique if both come at once.
+    if (step) g.startMove(f, step, step.time);
+    g.startWindup(f, w, { kind: 'attack', profile: prof }, cost, { boostPerMadra: t.boostPerMadra || 0, step: !!step });
+    g.addLog(`${f.name} winds up ${t.name} with ${madra} madra${aimedText}${step ? `, stepping to ${A.segName(step.dest)} (there t=${fmt(g.time + step.time)})` : ''} (lands t=${fmt(land)}).`, '', f.index);
+  };
+  if (prof.area) {
+    const err = g.aimArea(f, prof, target);
+    if (err) return { enabled: false, reason: err, lines: [timing, prof.shape === 'line' ? `A beam ${prof.length} segment${prof.length === 1 ? '' : 's'} past yours; pick its direction on the strip` : `${prof.spread ? `Its centre segment and ${prof.spread} each side` : 'One segment'}; pick its centre on the strip`] };
+    const gate = g.areaGate(f, prof, land);
+    const z = prof.zone;
+    const pulses = z ? Math.floor(z.duration / z.every + 1e-9) + 1 : 0;
+    const pulseProf = z ? { ...prof, damage: (prof.damage * R.ZONE_TOTAL) / pulses } : null;
+    const lines = [timing, ...stepLines, g.areaLine(f, prof, step ? land : g.time), z
+      ? `Stays ${fmt(z.duration)} ticks, pulsing ${pulses} times${pulseProf.damage > 0.05 ? `: ${fmt(pulseProf.damage)} damage each (${g.hitResult(f, o, pulseProf).dmg} after ${o.name}'s reduction)` : ''}${z.slow ? ` · Speed −${pct(z.slow)} inside` : ''}`
+      : g.attackLines(f, prof, g.hitsAgainst(f, o, prof))];
+    if (gate.note) lines.push(gate.note);
+    return {
+      enabled: true, reason: '', warning: gate.warning, lines: [...lines, ...notes],
+      cost, nextTurn, queue, ...path,
+      project: (p) => {
+        const l = g.areaLands(f, prof, land);
+        p.out.area = { who: f.index, shape: l.shape, zone: !!z };
+        if (l.ok && z) {
+          if (pulseProf.damage > 0.05) p.add(o.index, g.hitResult(f, o, pulseProf).track, -g.hitResult(f, o, pulseProf).dmg);
+          p.out.notes[o.index] = `per pulse while inside${z.slow ? `, Speed −${pct(z.slow)}` : ''}`;
+        } else if (l.ok) {
+          const hits = g.hitsAgainst(f, o, prof);
+          const res = g.hitResult(f, o, prof);
+          p.add(o.index, res.track, -res.dmg * hits);
+          p.out.notes[o.index] = `${hits > 1 ? `${hits} hits, ` : ''}no roll`;
+        } else p.out.notes[o.index] = `missed: ${l.why}`;
+      },
+      apply: () => {
+        start(`: ${g.shapeText(g.areaShape(f, prof, step ? land : g.time))}${prof.aim === 'self' ? ' as things stand' : ''}`);
+      },
+    };
+  }
+  const gate = g.rangeGate(f, prof, land, tc);
+  const lines = [timing, ...stepLines, g.attackLines(f, prof, tc ? 1 : g.hitsAgainst(f, o, prof), tc, land)];
+  if (gate.note) lines.push(gate.note);
+  return {
+    enabled: true, reason: '', warning: gate.warning, lines: [...lines, ...notes],
+    cost, nextTurn, queue, ...path,
+    project: (p) => p.hit(prof, g.hitsAgainst(f, o, prof)),
+    apply: () => start(g.aimedAt(f, target)),
+  };
+}
+
+// extra: time a step adds to the wind-up.
+function scaled(g, f, { t, amount }, extra = 0) {
   if (g.maxMadra(f, t) < (t.minMadra || 1)) return null;
   const madra = g.madraFor(f, t, amount);
-  const w = g.scaledWindup(f, t, madra);
+  const w = g.scaledWindup(f, t, madra) + extra;
   const next = t.ruler ? R.TIMING.actWhileBuilding : w;
-  const timing = `${t.costMult ? `Costs ${fmt(madra * t.costMult)} madra · ` : ''}Wind-up ${fmt(w)} (lands t=${fmt(g.time + w)}) · next turn in ${fmt(next)}${t.ruler ? ' (Ruler: act while it builds)' : ''}`;
+  const timing = `${t.costMult ? `Costs ${fmt(madra * t.costMult)} madra · ` : ''}Wind-up ${fmt(w)}${extra ? `, ${fmt(extra)} of it the step` : ''} (lands t=${fmt(g.time + w)}) · next turn in ${fmt(next)}${t.ruler ? ' (Ruler: act while it builds)' : ''}`;
   return { madra, w, cost: madra * (t.costMult || 1), timing };
 }
