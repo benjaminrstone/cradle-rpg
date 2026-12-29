@@ -1,4 +1,5 @@
 {
   "title": "Step and shoot",
-  "summary": "A Striker technique can carry one step left or right. You step first, and it winds up 1 tick longer and lands from where you then stand: back off as you fire, or close to where it reaches."
+  "summary": "Now in the main game: a Striker technique can carry one step left or right. You step first, and it winds up 1 tick longer and lands from where you then stand.",
+  "retired": true
 }
