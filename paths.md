@@ -51,7 +51,7 @@ Pure madra, built for taking techniques apart: it strips stances and constructs,
 | Hollow King's Spear | Striker | Any, up to channel cap | ÷ 4 | Hyper-compressed pure madra. Spiritual, 0.85× damage: 7 / 13 / 22 before reduction. +1 to hit. Any range; best within 2 segments |
 | Hollow Armor | Enforcer stance | 5 to raise | 1 | Halves technique and spiritual damage; no help against physical hits. Upkeep 1 madra per tick |
 | Crown of the Hollow King | Forger | Any per star, up to channel cap | ÷ 2 per star | Two uses. **Forge a star:** the madra you put in sets the star's size; it forms high over your head over its wind-up, but your next turn comes after 1.5 ticks, so you keep acting while it forms. Each star is its own construct with HP equal to its madra; it counts as 3 segments further away than you, so nothing short-ranged reaches it, and cover doesn't shelter it. **Drop stars:** a quick action that drops any number of forged stars, biggest first. They land 0.5 ticks later as one attack with a hit per star, and your next turn comes then. The defender reacts once, and one block soaks across all of them. Each hit is rolled, spiritual, 2 × the star's madra before reduction (less if the star has been damaged: what's left of it is what lands), +1 to hit, at any range; spiritual hits count double against the threshold, so a decent star breaks wind-ups |
-| Hollow King's Mantle | Striker stance | 5 to raise | 1 | While it is up, it takes 7 off every physical and technique hit on you (not spiritual ones), and you can catch an incoming non-area technique and throw it back at its owner for half the madra that went into it. It lands on them 1 tick later. Physical hits and Crown stars can't be caught. Upkeep 1 madra per tick |
+| Hollow King's Mantle | Striker stance | 5 to raise | 1 | While it is up, it takes 5 off every physical and technique hit on you (not spiritual ones), and you can catch an incoming non-area technique and throw it back at its owner for half the madra that went into it. It lands on them 1 tick later. Physical hits and Crown stars can't be caught. Upkeep 1 madra per tick |
 | Madra Pulse | Striker / Ruler | 2 or more, up to channel cap | ÷ 6 | A wash of pure madra over your own segment. It cancels each of your opponent's wind-ups, stances and constructs there that cost at most half the madra put in: a wind-up by the madra in it, a stance by its raise cost, a construct by its madra (a barrier's is half its HP). The opponent can block it: each madra of block takes 1 off its strength. No damage, no roll |
 
 **Learning the Path:** Hollow King's Spear, Hollow Armor and the Crown are core (free). The Mantle costs 1 point; Madra Pulse costs 2.
@@ -84,7 +84,7 @@ Force madra and Oathsign script circles. It holds ground behind barriers and an 
 
 Venom madra from the Desolate Wilds: acid-green and corrosive. A bandit sect's Path that favors Strikers and Rulers over Enforcers, since the madra harms the body. It stays on the offensive, zoning opponents with toxic gas and picking at them from range. (Kral, Lowgold, with an awl.)
 
-**Element property:** corrosive venom. Its techniques go through barriers and ignore 7 points of damage reduction, stances such as Stone Anchor included. (Plain strikes don't.)
+**Element property:** corrosive venom. Its techniques go through barriers and ignore 2 points of Toughness and 4 of a stance's damage reduction, such as Stone Anchor's. (Plain strikes don't.)
 
 | Technique | Type | Madra | Wind-up | Effect |
 | --- | --- | --- | --- | --- |
