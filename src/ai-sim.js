@@ -205,7 +205,9 @@ export function legalChoices(game, { waitStep = 0.5 } = {}) {
     const amounts = !o.slider ? [0]
       : o.key === 'wait' ? range(1, Math.round(o.slider.max / waitStep)).map((i) => i * waitStep).filter((t) => t >= o.slider.min - EPS)
       : range(o.slider.min, o.slider.max);
-    const targets = o.point ? (o.point.line ? ['left', 'right'] : [...(o.point.home ? [''] : []), ...range(1, game.arena.segments).map(String)]) : o.targets ? o.targets.map((t) => t.id) : [''];
+    let targets = o.point ? (o.point.line ? ['left', 'right'] : [...(o.point.home ? [''] : []), ...range(1, game.arena.segments).map(String)]) : o.targets ? o.targets.map((t) => t.id) : [''];
+    // A Striker technique can carry a step either way, on top of what it's aimed at.
+    if (o.step) targets = targets.flatMap((t) => [t, `${t}>left`, `${t}>right`]);
     // Whether a place or a target works doesn't depend on the amount, except for areas' reach.
     for (const target of targets) {
       for (const amount of amounts) if (game.plan(f, o.key, amount, target).enabled) out.push({ key: o.key, amount, target });

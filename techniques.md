@@ -43,7 +43,7 @@ Everyone can strike, dodge, block, move, and cycle. The rest come from a fighter
 | --- | --- | --- | --- | --- | --- | --- |
 | Strike | Physical | Press | 0 | 2 × (100 / Speed)² | 10 | Your segment or the next (stepping in) |
 | Empowered strike | Enforcer | Press to Build, by madra | Any, up to channel cap | The strike's, plus ÷ 3: 6 madra → 3.3, 15 → 7 | 10 + madra × efficiency: 6 madra → 18, 10 → 25, 15 → 36 | Your segment or the next (stepping in) |
-| Striker technique | Striker | Press to Build, by madra | Any, up to channel cap | ÷ 4: 6 madra → 1, 10 → 2, 15 → 3.75 | 6 madra → 8, 10 → 15, 15 → 26 | Any range; best at Mid |
+| Striker technique | Striker | Press to Build, by madra | Any, up to channel cap | ÷ 4: 6 madra → 1, 10 → 2, 15 → 3.75 | 6 madra → 8, 10 → 15, 15 → 26 | Any range; best at Mid. Can carry a step (battlefield.md) |
 | Guard stance | Enforcer | Guard | 4 to raise | 1 | | +6 damage reduction. Upkeep 1 madra per 2 ticks. 4-tick delay before it can be raised again |
 | Swift stance | Enforcer | Movement | 4 to raise | 1 | | +25% Speed. Upkeep 1 madra per 2 ticks |
 | Block | Anyone, reaction | Guard | Any, up to channel cap | Instant | | Soaks 1 damage per madra, in all, shared by the attack's hits, after damage reduction. The madra is spent whether or not the attack hits. Pushes your next action 1 tick later |
@@ -80,20 +80,20 @@ A fighter's techniques come out of the same point budget as their stats (see sta
 
 ## Improving a technique
 
-In this version, Lindon's and Yerin's techniques can be improved before a fight. A step changes one technique on one dimension, and both fighters start at the same stage.
+In this version, Lindon's and Yerin's techniques can be improved before a fight. An upgrade changes one technique on one dimension, and both fighters start at the same stage.
 
-- **How many:** a technique holds 2 steps at Lowgold, 4 at Highgold and 6 at Truegold. At most half of the steps it can hold may sharpen it (power, speed, cost, accuracy). The others change how it's used (reach, width, steadiness, lasting, a new use).
+- **How many:** a technique holds 2 upgrades at Lowgold, 4 at Highgold and 6 at Truegold. At most half of the upgrades it can hold may sharpen it (power, speed, cost, accuracy). The others change how it's used (reach, width, steadiness, lasting, a new use).
 - **New uses:** none at Lowgold, one per technique at Highgold, two at Truegold. A new use joins the technique's card, and what the technique has already been taught carries over where it applies.
 - **Steadiness:** a steady wind-up breaks only to a hit that much bigger than its owner's usual threshold. A smaller hit still breaks their other wind-ups. A steady stance raises the threshold for all their stances.
 - **Lasting:** an attack that burns on (or a cut that bleeds) does that share of the damage that got through again, 3 ticks later. Nothing can stop it then, so blocking the hit itself is the answer. It doesn't break wind-ups. A lasting stance stays up for a while after it's broken, and can't be broken twice.
 - **Reach on a stance:** while it's up, plain strikes also land from 2 segments away, at −1 to hit, without stepping in.
-- **Reach on an area around you:** it stays centred on you unless you set it on a segment within its reach as you start it. Then it lands there, wherever you go.
+- **Reach on an area around you:** it stays centred on you unless you set it on a segment within its reach as you start it. Then it lands there, wherever you go. A Striker one can still carry a step (battlefield.md) while it goes with you, but not once it's set on a segment.
 - **Orbs:** an orb hangs beside its owner, in their segment, with HP equal to its madra. Single attacks can be aimed at it, and areas hit it. Let go, it's an ordinary rolled attack of its Path, affected by cover, that lands in 0.5 ticks.
 - **Blast and Release** need their stance up, and drop it as they start. Broken, they are gone along with the stance.
-- **What the other side sees:** a step shows once the technique has been used.
+- **What the other side sees:** an upgrade shows once the technique has been used.
 
-<!-- steps -->
-| Technique | Step | One step | Most |
+<!-- upgrades -->
+| Technique | Upgrade | One upgrade | Most |
 | --- | --- | --- | --- |
 | Dragon's Breath | New use: Orb | Hangs beside you, ready to let go in half a tick | 1 |
 | Dragon's Breath | New use: Fist | Rides on a punch | 1 |
@@ -144,4 +144,4 @@ In this version, Lindon's and Yerin's techniques can be improved before a fight.
 | Flowing Sword | Power | Builds up every 4.5 ticks, not 5 | 2 |
 | Flowing Sword | Speed | Comes up 30% faster | 2 |
 | Flowing Sword | Cost | 30% less madra to raise and hold | 2 |
-<!-- /steps -->
+<!-- /upgrades -->

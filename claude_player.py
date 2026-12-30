@@ -133,6 +133,8 @@ def describe(s, served_version=None):
             out.append(f"  {o['key']}: {o['label']}{slider}{status}")
             if o.get("targets"):
                 out.append("      can target: " + ", ".join(f"@{t['id']} {t['label']}" for t in o["targets"]))
+            if o.get("step"):
+                out.append(f"      can carry a step: add \">left\" or \">right\" to the target; you are there {o['step']['time']} ticks in, and it lands that much later, from there")
             for line in o["preview"]:
                 out.append(f"      {line}")
             if o.get("point"):
@@ -205,8 +207,8 @@ Each time your fighter has a decision, you get the board as text: both fighters,
 
 Answer every decision by calling make_move once. Each action has a key, an amount and a target:
 - On your turn, the key is an option key from the Options list. amount is the slider value (e.g. madra to commit) when the option has a slider, else 0.
-- target is for options that need one, and is what follows "@" on the board without the "@": a construct id ("c12"); for move and Launch, "toward", "away", "left", "right" or a segment number ("4"); for an area set at a point, its centre segment number or "them"; for a beam, "left", "right" or "them". Leave it "" when there's nothing to aim.
-- Moving is its own action: the move option takes you one segment, and you are there when it finishes. Techniques don't move you. A strike reaches your own segment or the next one, and from the next one it carries you into the opponent's segment as it lands. If they have got further away by then it lands short, and you still go one segment after them.
+- target is for options that need one, and is what follows "@" on the board without the "@": a construct id ("c12"); for move and Launch, "toward", "away", "left", "right" or a segment number ("4"); for an area set at a point, its centre segment number or "them"; for a beam, "left", "right" or "them". Leave it "" when there's nothing to aim. An option that can carry a step takes ">left" or ">right" after its target (">left" alone, or "c12>right").
+- Moving is its own action: the move option takes you one segment, and you are there when it finishes. Techniques don't move you, except a Striker technique that carries a step: you step one segment first, and it winds up that much longer and lands from where you then are. A strike reaches your own segment or the next one, and from the next one it carries you into the opponent's segment as it lands. If they have got further away by then it lands short, and you still go one segment after them.
 - In a reaction, the key is take, dodge, block (amount N), dodgeBlock (amount N), or redirect when it's shown.
 - When the opponent moves out of a segment you share, you get the chance to strike as they go: the key is strike or let.
 - You can send several actions in order, e.g. dropping a stance ("drop:burningCloak") and then striking.
@@ -237,7 +239,7 @@ MOVE_TOOL = {
                     "properties": {
                         "key": {"type": "string", "description": "An option key, a reaction (take, dodge, block, dodgeBlock, redirect), strike or let, offerDraw or withdrawDraw."},
                         "amount": {"type": "number", "description": "Slider value or block size; 0 when there is none."},
-                        "target": {"type": "string", "description": "Construct id, toward, away, left, right, them, a segment number, or \"\"."},
+                        "target": {"type": "string", "description": "Construct id, toward, away, left, right, them, a segment number, or \"\"; with \">left\" or \">right\" after it for a step."},
                     },
                 },
             },

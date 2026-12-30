@@ -99,6 +99,6 @@ Body and Spirit steps are fractions of the stage's typical value, so they scale 
 - **Technique damage:** 1.2 damage per point of madra, plus 0.1 for every 3 madra in it, up to 2.2 (techniques.md).
 - **Interrupts:** a hit interrupts if, after damage reduction, it deals at least 1.6 × Control% of the defender's max Health (8 at Control 5). Spiritual hits count double. It breaks everything the defender is winding up, except plain strikes; an enforced strike drops to a plain strike. If that cancels something, the defender's next turn comes 1 tick later (plus the time of any dodge or block they just made), or when it was due if that's sooner.
 - **Breaking stances:** stances are held more firmly. A hit of at least twice the interrupt threshold (16 at Control 5) breaks every stance the defender holds: they drop and can't be raised again until the re-raise delay passes.
-- **Physical action time:** base time × (100 / Speed)². A strike's base time is 2 ticks, a dodge's 2, and a Move of one segment 1.5 (battlefield.md).
+- **Physical action time:** base time × (100 / Speed)². A strike's base time is 2 ticks, a dodge's 2, a Move of one segment 1.5, and a step carried by a Striker technique 1 (battlefield.md).
 - **Technique wind-up:** grows faster than the madra in it (techniques.md), and is 3% shorter per point of Control.
 - **Upkeep and re-raise delay:** 5% lower per point of Control.

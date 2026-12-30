@@ -3,6 +3,7 @@ export const RANGES = ['Close', 'Mid', 'Far'];
 export const TIMING = {
   strikeWindup: 2,      // physical, scaled by Speed
   move: 1.5,            // ticks to move one segment; physical, scaled by Speed
+  step: 1,              // a step taken with a Striker technique: physical, scaled by Speed; added to its wind-up
   dodge: 2,             // physical, scaled by Speed; pushes your next action later
   blockDelay: 1,        // pushes your next action later
   waitDefault: 3,
@@ -102,7 +103,7 @@ export function interruptThreshold(stats) {
 
 export const STANCE_BREAK_MULT = 2;
 
-// Improved techniques (steps.js): a hit that burns on does its extra damage this long after it lands.
+// Improved techniques (upgrades.js): a hit that burns on does its extra damage this long after it lands.
 export const BURN_DELAY = 3;
 
 // Dodging an area attack: from its edge you step out of it. Otherwise the dodge cuts its damage

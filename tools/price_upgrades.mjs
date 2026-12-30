@@ -1,22 +1,22 @@
-// What is one step worth? Both sides are the same fighter, each with a random set of steps, and a
-// regression over many fights prices every step at once (src/steps.js holds the sizes).
+// What is one upgrade worth? Both sides are the same fighter, each with a random set of upgrades, and a
+// regression over many fights prices every upgrade at once (src/upgrades.js holds the sizes).
 //
-//   node tools/price_steps.mjs lindon 2000            2,000 fights, then the prices
-//   node tools/price_steps.mjs lindon 2000 5000       the same from another seed, to add to the first
+//   node tools/price_upgrades.mjs lindon 2000            2,000 fights, then the prices
+//   node tools/price_upgrades.mjs lindon 2000 5000       the same from another seed, to add to the first
 //   OUT=fights.jsonl  keep the fights, and price everything in the file      BUDGET=40  how hard they think
 import { fork } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { Game } from '../src/engine.js';
 import { FIGHTERS } from '../src/data.js';
-import { STEPS, stepsOf, mostOf, improve, techniquesOf } from '../src/steps.js';
+import { UPGRADES, upgradesOf, mostOf, improve, techniquesOf } from '../src/upgrades.js';
 import { viewFor, applyChoice, mulberry32 } from '../src/ai-sim.js';
 import { createBot } from '../src/ai-bots.js';
 import '../src/ai-opponent.js';
 
 const [who = 'lindon', count = '1000', from = '0'] = process.argv.slice(2);
 const def = FIGHTERS.find((f) => f.id === who);
-const names = techniquesOf(def).filter((t) => STEPS[t.id]).flatMap((t) => stepsOf(t.id).map((s) => ({ id: t.id, key: s.key, most: mostOf(s), use: s.kind === 'use' })));
+const names = techniquesOf(def).filter((t) => UPGRADES[t.id]).flatMap((t) => upgradesOf(t.id).map((s) => ({ id: t.id, key: s.key, most: mostOf(s), use: s.kind === 'use' })));
 const BOT = process.env.BOT || `opponent:budget=${process.env.BUDGET || 40}`;
 const W = Math.max(1, cpus().length);
 
@@ -57,7 +57,7 @@ if (process.env.WORKER) {
   report((process.env.OUT ? readFileSync(process.env.OUT, 'utf8').trim().split('\n') : lines).map((l) => JSON.parse(l)));
 }
 
-// Least squares: a win for the first side against the difference in steps, side to side.
+// Least squares: a win for the first side against the difference in upgrades, side to side.
 function report(rows) {
   const k = names.length + 1;
   const A = Array.from({ length: k }, () => Array(2 * k).fill(0));
@@ -82,7 +82,7 @@ function report(rows) {
   const s2 = rss / (rows.length - k);
   const per = {};
   for (const r of rows) for (const u of r.used) for (const [key, n] of Object.entries(u)) per[key] = (per[key] || 0) + n / rows.length / 2;
-  console.log(`${who}: ${rows.length} fights, ${(rows.reduce((s, r) => s + r.t, 0) / rows.length).toFixed(0)} ticks each. Extra wins in 100 from one step (give or take):`);
+  console.log(`${who}: ${rows.length} fights, ${(rows.reduce((s, r) => s + r.t, 0) / rows.length).toFixed(0)} ticks each. Extra wins in 100 from one upgrade (give or take):`);
   names.forEach((s, i) => console.log(`  ${`${s.id}.${s.key}`.padEnd(28)} ${(100 * beta[i + 1]).toFixed(1).padStart(5)}  ±${(196 * Math.sqrt(s2 * inv[i + 1][i + 1])).toFixed(1)}`));
   console.log(`  used per side a fight: ${Object.entries(per).sort((a, b) => b[1] - a[1]).map(([key, n]) => `${key} ${n.toFixed(2)}`).join(', ')}`);
 }

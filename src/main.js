@@ -7,12 +7,12 @@ import { parseSeg, segName } from './arena.js';
 import { renderField, showFx } from './field.js';
 import { initClaude, claudeToAct, waitingPanel, syncClaude, syncSides, claudeSide, byComputer, playedBy, playerName } from './claude.js';
 import { track, sendFight, rescueFights } from './record.js';
-import { improve, stepLines, techniquesOf, countSteps } from './steps.js';
-import { openSetup, setupOpen } from './stepsetup.js';
+import { improve, upgradeLines, techniquesOf, countUpgrades } from './upgrades.js';
+import { openSetup, setupOpen } from './upgradesetup.js';
 
 let game;
 const ui = {
-  amount: {}, target: {}, selected: null, desc: new Set(),
+  amount: {}, target: {}, step: {}, selected: null, desc: new Set(),
   dodge: false, block: 0, hover: null, tabs: [null, null],
   picks: loadPicks(), queueAll: loadQueueMode(),
   logSeen: 0, broken: new Set(),
@@ -48,7 +48,7 @@ function picked() {
   return ui.picks.map((id) => all.find((f) => f.id === id));
 }
 
-// A new fight starts from the screen where steps are picked.
+// A new fight starts from the screen where upgrades are picked.
 let going = false; // is there a fight to go back to?
 function setUp() {
   renderPicker();
@@ -69,6 +69,7 @@ function resetView() {
   ui.logSeen = game.log.length;
   ui.amount = {};
   ui.target = {};
+  ui.step = {};
   ui.selected = null;
   ui.dodge = false;
   ui.block = 0;
@@ -140,7 +141,7 @@ function fighterChips(f) {
   }
   if (f.moving) {
     const m = f.moving;
-    chips.push(`<span class="chip windup move"><span class="ic">${m.flight ? '⤴' : '➜'}</span>${m.flight ? 'Flying' : 'Moving'} to ${segName(m.to)}<span class="r">${m.flight ? 'lands' : 'arrives'} ${inTicks(m.end)}</span>`
+    chips.push(`<span class="chip windup move"><span class="ic">${m.flight ? '⤴' : '➜'}</span>${m.flight ? 'Flying' : m.step ? 'Stepping' : 'Moving'} to ${segName(m.to)}<span class="r">${m.flight ? 'lands' : 'arrives'} ${inTicks(m.end)}</span>`
       + `<span class="prog" style="width:${progress(m) * 100}%"></span></span>`);
   }
   return chips.length ? chips.join('') : '<span class="empty">Nothing up or winding up</span>';
@@ -271,9 +272,18 @@ function amountFor(o) {
   return ui.amount[o.key];
 }
 
-function targetFor(o) {
+// What an option is aimed at, and the whole target of the choice: the aim, plus the step a
+// Striker technique carries ("c3>left").
+function aimFor(o) {
   if (o.targets && !o.targets.some((t) => t.id === ui.target[o.key])) ui.target[o.key] = '';
   return ui.target[o.key] || '';
+}
+// An area that usually goes with you can be set on a segment instead; then it can't carry a step.
+const setAt = (o) => !!(o.point && o.point.home && ui.target[o.key]);
+const withStep = (key, aim) => `${aim}${ui.step[key] ? `>${ui.step[key]}` : ''}`;
+function targetFor(o) {
+  if (!o.step || setAt(o)) delete ui.step[o.key];
+  return withStep(o.key, aimFor(o));
 }
 
 const VERB = { attack: 'lands', stance: 'up', construct: 'forms', move: 'arrives' };
@@ -293,7 +303,7 @@ function gistFor(f, o) {
     const opp = game.opponent(f);
     const resolves = pj.queue.filter((q) => q.kind !== 'turn').sort((a, b) => a.time - b.time);
     const turnAt = (pj.queue.find((q) => q.kind === 'turn') || {}).time;
-    const first = resolves[0];
+    const first = resolves.find((q) => q.type === 'attack') || resolves[0];
     if (first) bits.push(`${VERB[first.type] || 'lands'} ${inTicks(first.time)}`);
     if (turnAt != null && (!first || Math.abs(turnAt - first.time) > 0.05)) bits.push(`next turn ${inTicks(turnAt)}`);
     const dd = pj.deltas[opp.index];
@@ -320,11 +330,12 @@ function optionInputs(f, o) {
       <div data-marks="${o.key}">${marksHtml(turnMarks(f, o), amount, `data-mark="${o.key}"`)}</div>`;
   }
   if (o.targets) {
-    const cur = targetFor(o);
+    const cur = aimFor(o);
     html += `<label class="slider">Target <select data-target="${o.key}">${o.targets.map((t) =>
       `<option value="${t.id}" ${t.id === cur ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>`;
   }
   if (o.point) html += pointPicker(f, o);
+  if (o.step && !setAt(o)) html += stepPicker(f, o);
   return html;
 }
 
@@ -344,9 +355,9 @@ function turnMarks(f, o) {
     return marks.sort((a, b) => a.at - b.at);
   }
   const t = game.tech(f, o.key);
-  if (!t || t.kind !== 'attack' || t.zone || targetFor(o)) return marks;
-  const target = ui.target[o.key] || '';
-  const lands = (m) => { const p = game.plan(f, o.key, m, target); const q = p.enabled && p.queue.find((x) => x.time != null); return q ? q.time : Infinity; };
+  if (!t || t.kind !== 'attack' || t.zone || aimFor(o)) return marks;
+  const target = targetFor(o);
+  const lands = (m) => { const p = game.plan(f, o.key, m, target); const q = p.enabled && p.queue.find((x) => x.type === 'attack'); return q ? q.time : Infinity; };
   if (theirs.length) {
     // The wind-up only grows with madra, so the most that still lands first is found by halving.
     const first = theirs.reduce((a, b) => (a.end <= b.end ? a : b));
@@ -370,6 +381,15 @@ function marksHtml(marks, current, attr) {
   if (!marks.length) return '';
   return `<div class="marks">${marks.map((m) =>
     `<button class="mark${Math.abs(m.at - current) < 1e-6 ? ' on' : ''}" ${attr} data-at="${m.at}"><b>${fmt(m.at)}</b> ${m.label}</button>`).join('')}</div>`;
+}
+
+// The step a Striker technique can carry: stay, or one segment either way.
+function stepPicker(f, o) {
+  const cur = ui.step[o.key] || '';
+  const them = game.opponent(f);
+  const side = (w) => (f.seg === them.seg ? '' : Math.sign(them.seg - f.seg) === (w === 'left' ? -1 : 1) ? ', toward' : ', away');
+  const way = (w, label) => `<button class="ghost${cur === w ? ' on' : ''}" data-step="${o.key}" data-way="${w}">${label}</button>`;
+  return `<div class="point-pick">Step ${way('', 'Stay')}${way('left', `← Left${side('left')}`)}${way('right', `Right${side('right')} →`)} <span class="muted">adds ${fmt(o.step.time)} to the wind-up</span></div>`;
 }
 
 // Where a Move or a Launch goes, where an area's centre sits, or which way a beam points:
@@ -434,14 +454,14 @@ function reachTag(f, o) {
   return spec.max === Infinity ? 'Any range' : `Reach ${segs(spec.max)}`;
 }
 
-// The steps a technique has been improved by, for its open row.
-function stepsHtml(f, o) {
+// The upgrades a technique has, for its open row.
+function upgradesHtml(f, o) {
   const t = game.tech(f, o.key.replace(/^drop:/, ''));
   if (!t || !f.improved) return '';
   const id = t.card || t.id;
   const plain = techniquesOf(f).find((x) => x.id === id);
-  const lines = plain && f.improved[id] ? stepLines(plain, f.improved[id], t.use).filter((l) => l.kind !== 'use') : [];
-  return lines.length ? `<div class="step-lines">${lines.map((l) => `<span><b>${l.label}</b> ${l.text}</span>`).join('')}</div>` : '';
+  const lines = plain && f.improved[id] ? upgradeLines(plain, f.improved[id], t.use).filter((l) => l.kind !== 'use') : [];
+  return lines.length ? `<div class="upgrade-lines">${lines.map((l) => `<span><b>${l.label}</b> ${l.text}</span>`).join('')}</div>` : '';
 }
 
 function menuRow(f, o) {
@@ -465,7 +485,7 @@ function menuRow(f, o) {
     <div class="detail">
       ${optionInputs(f, o)}
       <div class="card-preview" data-preview="${o.key}">${previewHtml(g.pv)}</div>
-      ${stepsHtml(f, o)}
+      ${upgradesHtml(f, o)}
       ${ui.desc.has(o.key) && desc ? `<div class="desc">${desc}</div>` : ''}
       <div class="detail-actions"><button class="primary" data-act="${o.key}" ${g.pv.enabled ? '' : 'disabled'}>${label}</button>
         ${desc ? `<button class="ghost${ui.desc.has(o.key) ? ' on' : ''}" data-desc="${o.key}">ⓘ Description</button>` : ''}</div>
@@ -686,11 +706,11 @@ function renderOpportunity(f) {
 }
 
 // ---------- after a fight: what each side had, and how often its new uses came out ----------
-function stepsReport() {
-  if (!game.fighters.some((f) => countSteps(f.improved))) return '';
+function upgradesReport() {
+  if (!game.fighters.some((f) => countUpgrades(f.improved))) return '';
   const side = (f) => {
     const rows = techniquesOf(f).filter((t) => f.improved && f.improved[t.id]).map((t) => {
-      const lines = stepLines(t, f.improved[t.id]).map((l) => {
+      const lines = upgradeLines(t, f.improved[t.id]).map((l) => {
         if (l.kind !== 'use') return `${l.label.toLowerCase()}${l.n > 1 ? ' ×2' : ''}`;
         const ids = game.techList(f).filter((x) => x.card === t.id && x.id !== t.id);
         const mine = ids.filter((x) => x.use === l.key && x.kind !== 'forge');
@@ -699,10 +719,10 @@ function stepsReport() {
       });
       return `<div><b>${t.name}</b> <span class="muted">${lines.join(' · ')}</span></div>`;
     }).join('');
-    return `<div class="theme-${f.theme}"><span class="label">${f.name}’s steps</span>${rows || '<div class="muted">None</div>'}</div>`;
+    return `<div class="theme-${f.theme}"><span class="label">${f.name}’s upgrades</span>${rows || '<div class="muted">None</div>'}</div>`;
   };
-  return `<div class="steps-report">${game.fighters.map(side).join('')}
-    <p class="muted small">Did you notice your steps? When theirs were used on you, could you see an answer? Would you pick yours again?</p></div>`;
+  return `<div class="upgrades-report">${game.fighters.map(side).join('')}
+    <p class="muted small">Did you notice your upgrades? When theirs were used on you, could you see an answer? Would you pick yours again?</p></div>`;
 }
 
 // ---------- prompt ----------
@@ -715,7 +735,7 @@ function renderPrompt() {
   if (p.kind === 'over') {
     const r = game.result;
     const text = r.agreed ? 'Both fighters agree to a draw.' : r.draw ? 'Both fighters fall. A draw.' : `${game.fighters[r.winner].name} wins.`;
-    el.innerHTML = `<div class="prompt-title">Fight over</div><p class="big">${text}</p>${stepsReport()}<p class="muted small">This fight is saved so it can be replayed.</p><button data-restart>Fight again</button>`;
+    el.innerHTML = `<div class="prompt-title">Fight over</div><p class="big">${text}</p>${upgradesReport()}<p class="muted small">This fight is saved so it can be replayed.</p><button data-restart>Fight again</button>`;
     return;
   }
 
@@ -941,7 +961,7 @@ function currentGhost() {
   }
   const k = (ui.hover && ui.hover.key) || ui.selected;
   if (!k) return null;
-  return game.project(f, k, ui.amount[k] || 0, ui.target[k] || '');
+  return game.project(f, k, ui.amount[k] || 0, withStep(k, ui.target[k] || ''));
 }
 
 // The strip reports the segment the mouse is on; preview picking it on the bars and the
@@ -1013,7 +1033,7 @@ function freshFx() {
 }
 
 function render() {
-  // While steps are being picked there is no board to draw, and nobody plays on it.
+  // While upgrades are being picked there is no board to draw, and nobody plays on it.
   if (setupOpen()) { setUp(); return; }
   ui.hover = null;
   ui.fieldHover = null;
@@ -1047,7 +1067,7 @@ function resumeOrStart() {
     const saved = JSON.parse(localStorage.getItem(FIGHT_KEY) || 'null');
     const all = allFighters();
     if (saved && saved.fighters && saved.fighters.every((f) => all.some((d) => d.id === f.id))) {
-      // Steps are worked out again from what was taken, so a change to a step's size applies.
+      // Upgrades are worked out again from what was taken, so a change to an upgrade's size applies.
       game = Game.restore(saved, saved.fighters.map((f) => { const def = all.find((d) => d.id === f.id); return f.improved ? { ...improve(def, f.improved), stage: f.stage } : def; }));
       ui.picks = game.fighters.map((f) => f.id);
       going = true;
@@ -1065,6 +1085,7 @@ function resumeOrStart() {
 function afterChoice() {
   // Destinations are for this turn only.
   for (const k of Object.keys(ui.target)) if (isPointTarget(ui.target[k])) delete ui.target[k];
+  ui.step = {};
   ui.selected = null;
   ui.dodge = false;
   ui.block = 0;
@@ -1075,7 +1096,7 @@ document.addEventListener('click', (e) => {
   const act = e.target.closest('[data-act]');
   if (act && !act.disabled) {
     const key = act.dataset.act;
-    game.act(key, ui.amount[key] || 0, ui.target[key] || '');
+    game.act(key, ui.amount[key] || 0, withStep(key, ui.target[key] || ''));
     afterChoice();
     return;
   }
@@ -1089,6 +1110,13 @@ document.addEventListener('click', (e) => {
   const blockMark = e.target.closest('[data-block-mark]');
   if (blockMark) {
     ui.block = Number(blockMark.dataset.at);
+    renderPrompt();
+    renderGhost();
+    return;
+  }
+  const stepBtn = e.target.closest('[data-step]');
+  if (stepBtn) {
+    ui.step[stepBtn.dataset.step] = stepBtn.dataset.way;
     renderPrompt();
     renderGhost();
     return;

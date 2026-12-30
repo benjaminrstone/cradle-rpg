@@ -1,13 +1,13 @@
-// Improving techniques, a step at a time. One step changes one technique on one dimension.
+// Improving techniques, an upgrade at a time. One upgrade changes one technique on one dimension.
 //
-//   STEPS[technique id]        the steps that technique can take, each with its own size
-//   STAGES                     how many steps a technique can hold at each stage
-//   improve(def, taken, stage) a fighter with those steps in their techniques
-//   whyNotStep(...)            why a step can't be taken now, or ''
+//   UPGRADES[technique id]        the upgrades that technique can take, each with its own size
+//   STAGES                     how many upgrades a technique can hold at each stage
+//   improve(def, taken, stage) a fighter with those upgrades in their techniques
+//   whyNotUpgrade(...)            why an upgrade can't be taken now, or ''
 //
-// `taken` is { technique id: { step: how many } }. A fighter carries it as `improved`, so a saved
+// `taken` is { technique id: { upgrade: how many } }. A fighter carries it as `improved`, so a saved
 // fight can be rebuilt with the current sizes. The sizes come from thousands of fights between
-// computer players (tools/price_steps.mjs): each step should win about 3 more fights in 100.
+// computer players (tools/price_upgrades.mjs): each upgrade should win about 3 more fights in 100.
 import { PATHS } from './data.js';
 import { fmt, pct } from './format.js';
 
@@ -28,7 +28,7 @@ const r2 = (x) => Math.round(x * 100) / 100;
 const pathOf = (id) => Object.values(PATHS).find((p) => p.techniques.some((t) => t.id === id));
 const bigger = (x) => (Math.abs(x - 1) < 0.01 ? 'twice as big' : Math.abs(x - 2) < 0.01 ? 'three times as big' : `${pct(x)} bigger`);
 
-// What x (a step's size times how many were taken) does to a technique: { set, text }.
+// What x (an upgrade's size times how many were taken) does to a technique: { set, text }.
 const DO = {
   power: (t, x) => {
     if (t.kind === 'attack') return { set: { effBonus: (t.effBonus || 0) + x }, text: `+${fmt(15 * x * (pathOf(t.id)?.efficiencyMult || 1) * (t.effMult || 1) * (t.area ? 0.75 : 1))} damage at 15 madra` };
@@ -92,8 +92,8 @@ const sweep = (t, id) => [kin(t, id, `${t.name} sweep`, 'Sweep', {
 const use = (label, text, make, loses = ['reach', 'wide']) => ({ kind: 'use', label, text, make, loses });
 const ALL = ['reach', 'wide', 'steady', 'lasting', 'power', 'quick', 'cheap', 'sure'];
 
-// ---------- the steps ----------
-export const STEPS = {
+// ---------- the upgrades ----------
+export const UPGRADES = {
   dragonsBreath: {
     core: 'Beam',
     orb: use('Orb', 'hangs beside you, ready to let go in half a tick', (t, b) => orb(t, 'breathOrb', 2, b)),
@@ -152,87 +152,87 @@ export const STEPS = {
 };
 
 // ---------- rules ----------
-export const stepsOf = (id) => Object.entries(STEPS[id] || {}).filter(([k]) => k !== 'core').map(([key, s]) => ({ key, kind: s.kind || key, ...s }));
-export const canImprove = (def) => techniquesOf(def).some((t) => STEPS[t.id]);
+export const upgradesOf = (id) => Object.entries(UPGRADES[id] || {}).filter(([k]) => k !== 'core').map(([key, s]) => ({ key, kind: s.kind || key, ...s }));
+export const canImprove = (def) => techniquesOf(def).some((t) => UPGRADES[t.id]);
 export const mostOf = (s) => (s.kind === 'use' ? 1 : s.max || 2);
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 const plain = (def) => def.plainTechniques || def.techniques || (def.pathDef || PATHS[def.path]).techniques;
 export const techniquesOf = (def) => plain(def);
 export const countIn = (one = {}) => sum(Object.values(one));
-export const countSteps = (taken = {}) => sum(Object.values(taken).map(countIn));
+export const countUpgrades = (taken = {}) => sum(Object.values(taken).map(countIn));
 
-// Why this step can't be taken now, in a few words, or '' if it can.
-export function whyNotStep(id, key, taken = {}, stage = 'highgold') {
+// Why this upgrade can't be taken now, in a few words, or '' if it can.
+export function whyNotUpgrade(id, key, taken = {}, stage = 'highgold') {
   const { slots, uses } = STAGES[stage];
   const mine = taken[id] || {};
-  const all = stepsOf(id);
+  const all = upgradesOf(id);
   const s = all.find((x) => x.key === key);
-  if (!s) return 'It has no such step';
+  if (!s) return 'It has no such upgrade';
   const have = (test) => sum(all.filter(test).map((x) => mine[x.key] || 0));
   if ((mine[key] || 0) >= mostOf(s)) return 'You have all of it';
-  if (have(() => true) >= slots) return `${STAGES[stage].label} holds ${slots} steps`;
+  if (have(() => true) >= slots) return `${STAGES[stage].label} holds ${slots} upgrades`;
   if (s.kind === 'use' && !uses) return 'New uses start at Highgold';
   if (s.kind === 'use' && have((x) => x.kind === 'use') >= uses) return uses === 1 ? 'One new use at Highgold' : 'Two new uses at most';
-  if (KINDS[s.kind].sharpens && have((x) => KINDS[x.kind].sharpens) >= slots / 2) return 'Half its steps have to change how it’s used';
+  if (KINDS[s.kind].sharpens && have((x) => KINDS[x.kind].sharpens) >= slots / 2) return 'Half its upgrades have to change how it’s used';
   return '';
 }
 
 // Only what the rules allow at this stage, in the order given.
-export function legalSteps(def, taken = {}, stage = 'highgold') {
+export function legalUpgrades(def, taken = {}, stage = 'highgold') {
   const out = {};
   for (const t of techniquesOf(def)) {
     for (const [key, n] of Object.entries(taken[t.id] || {})) {
-      for (let i = 0; i < n; i++) if (!whyNotStep(t.id, key, out, stage)) out[t.id] = { ...out[t.id], [key]: ((out[t.id] || {})[key] || 0) + 1 };
+      for (let i = 0; i < n; i++) if (!whyNotUpgrade(t.id, key, out, stage)) out[t.id] = { ...out[t.id], [key]: ((out[t.id] || {})[key] || 0) + 1 };
     }
   }
   return out;
 }
 
-// What n of a step does, in words.
-export function stepText(t, key, n = 1) {
-  const s = STEPS[t.id][key];
+// What n of an upgrade does, in words.
+export function upgradeText(t, key, n = 1) {
+  const s = UPGRADES[t.id][key];
   return s.kind === 'use' ? s.text : DO[key](t, r2(s.size * n), s).text;
 }
 
-// The steps a technique has, as short lines: "Steadiness ×2: takes a hit twice as big to break".
+// The upgrades a technique has, as short lines: "Steadiness ×2: takes a hit twice as big to break".
 // use: only the ones that this new use gets something out of.
-export function stepLines(t, one = {}, use = null) {
-  const loses = use ? STEPS[t.id][use].loses : [];
-  return stepsOf(t.id).filter((s) => one[s.key] && !loses.includes(s.kind)).map((s) => ({ key: s.key, kind: s.kind, n: one[s.key], label: s.kind === 'use' ? s.label : KINDS[s.kind].label, text: stepText(t, s.key, one[s.key]) }));
+export function upgradeLines(t, one = {}, use = null) {
+  const loses = use ? UPGRADES[t.id][use].loses : [];
+  return upgradesOf(t.id).filter((s) => one[s.key] && !loses.includes(s.kind)).map((s) => ({ key: s.key, kind: s.kind, n: one[s.key], label: s.kind === 'use' ? s.label : KINDS[s.kind].label, text: upgradeText(t, s.key, one[s.key]) }));
 }
 
 function improveTechnique(t, one) {
   let core = { ...t };
-  for (const s of stepsOf(t.id)) if (s.kind !== 'use' && one[s.key]) core = { ...core, ...DO[s.key](t, r2(s.size * one[s.key]), s).set };
-  const lines = stepLines(t, one);
+  for (const s of upgradesOf(t.id)) if (s.kind !== 'use' && one[s.key]) core = { ...core, ...DO[s.key](t, r2(s.size * one[s.key]), s).set };
+  const lines = upgradeLines(t, one);
   const tell = (x, loses = []) => {
     const said = lines.filter((l) => l.kind !== 'use' && !loses.includes(l.kind)).map((l) => l.text).join('; ');
     return said ? { ...x, desc: `${x.desc} (Improved: ${said}.)` } : x;
   };
-  const uses = stepsOf(t.id).filter((s) => s.kind === 'use' && one[s.key]);
+  const uses = upgradesOf(t.id).filter((s) => s.kind === 'use' && one[s.key]);
   if (!uses.length) return [tell(core)];
   const card = { card: t.id, cardTitle: t.name, cardType: t.type };
-  return [tell({ ...core, label: STEPS[t.id].core, ...card }), ...uses.flatMap((s) => s.make(core, t).map((x) => tell({ ...clean(x), ...card, use: s.key }, s.loses)))];
+  return [tell({ ...core, label: UPGRADES[t.id].core, ...card }), ...uses.flatMap((s) => s.make(core, t).map((x) => tell({ ...clean(x), ...card, use: s.key }, s.loses)))];
 }
 const clean = (x) => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined));
 
 export function improve(def, taken = {}, stage = null) {
-  const steps = stage ? legalSteps(def, taken, stage) : taken;
-  if (!countSteps(steps)) return stage ? { ...def, stage: STAGES[stage].label } : def;
+  const upgrades = stage ? legalUpgrades(def, taken, stage) : taken;
+  if (!countUpgrades(upgrades)) return stage ? { ...def, stage: STAGES[stage].label } : def;
   return {
     ...def,
     ...(stage ? { stage: STAGES[stage].label } : {}),
-    improved: steps,
+    improved: upgrades,
     plainTechniques: plain(def),
-    techniques: plain(def).flatMap((t) => (steps[t.id] ? improveTechnique(t, steps[t.id]) : [t])),
+    techniques: plain(def).flatMap((t) => (upgrades[t.id] ? improveTechnique(t, upgrades[t.id]) : [t])),
   };
 }
 
-// A set of n steps the rules allow, picked at random: a new use first where the stage has them,
+// A set of n upgrades the rules allow, picked at random: a new use first where the stage has them,
 // since those change a fight the most, then whatever comes.
-export function randomSteps(def, n, stage = 'highgold', rng = Math.random) {
+export function randomUpgrades(def, n, stage = 'highgold', rng = Math.random) {
   const taken = {};
-  const open = () => techniquesOf(def).flatMap((t) => stepsOf(t.id).filter((s) => !whyNotStep(t.id, s.key, taken, stage)).map((s) => ({ id: t.id, ...s })));
+  const open = () => techniquesOf(def).flatMap((t) => upgradesOf(t.id).filter((s) => !whyNotUpgrade(t.id, s.key, taken, stage)).map((s) => ({ id: t.id, ...s })));
   const take = (list) => {
     if (!list.length) return false;
     const s = list[Math.floor(rng() * list.length)];

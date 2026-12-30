@@ -225,7 +225,8 @@ function renderWeighed(game, panel) {
   const name = (c) => {
     const t = game.tech(f, c.key.startsWith('drop:') ? c.key.slice(5) : c.key);
     const words = { strike: w.kind === 'opportunity' ? 'Strike as they go' : 'Strike', let: 'Let them go', move: `Move ${c.target}`, wait: 'Wait', take: 'Take it', dodge: 'Dodge', block: 'Block', dodgeBlock: 'Dodge and block', redirect: 'Redirect' };
-    const at = t && c.target && !Number.isNaN(Number(c.target)) ? `, segment ${c.target}` : '';
+    const [aim, step] = String(c.target || '').split('>');
+    const at = t && aim && !Number.isNaN(Number(aim)) ? `, segment ${aim}` : step ? `, stepping ${step}` : '';
     return `${c.key.startsWith('drop:') ? 'Drop ' : ''}${words[c.key] || (t ? (t.card && t.label) || t.name : c.key)}${c.amount ? ` ${fmt(c.amount)}` : ''}${at}`;
   };
   const same = (c) => c.key === w.choice.key && c.amount === w.choice.amount && c.target === w.choice.target;
@@ -425,6 +426,7 @@ export function snapshot(game, side = state.side, error = state.error) {
         label: o.label,
         slider: o.slider ? { label: o.slider.label, min: o.slider.min, max: o.slider.max, step: o.slider.step, previewAt: amount } : null,
         targets: o.targets ? o.targets.filter((t) => t.id).map((t) => ({ id: t.id, label: t.label })) : null,
+        step: o.step ? { time: r1(o.step.time) } : null,
         enabled: pv.enabled,
         reason: pv.reason,
         warning: pv.warning || null,
