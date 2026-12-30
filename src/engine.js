@@ -569,6 +569,8 @@ export class Game {
       ...(t.area ? this.areaFields(t, madra) : {}),
       hits: 1,
       bladeHits: !!t.bladeHits,
+      ...(t.throughBarriers ? { throughBarriers: true } : {}),
+      ...(t.corrodes ? { corrodes: t.corrodes } : {}),
       ...(t.hits > 1 ? { hits: t.hits, damage: damage / t.hits } : {}),
       madra,
     };
@@ -671,19 +673,22 @@ export class Game {
   //   a dodge that doesn't get out of an area cuts its damage (cut: the fraction taken off);
   //   Hollow Armor halves technique and spiritual damage;
   //   damage reduction comes off: Spirit/10 for spiritual hits, otherwise Toughness (less
-  //   sharpness) plus stance reduction;
-  //   what gets through is soaked by a barrier (not spiritual hits), then by a block (blockLeft:
+  //   sharpness) plus stance reduction; corrosive techniques also eat into the stance's part;
+  //   what gets through is soaked by a barrier (not spiritual hits, nor what goes through
+  //   barriers), then by a block (blockLeft:
   //   what the block has left to soak, shared by the attack's hits).
   //   Spiritual damage goes to the spirit track and counts double against thresholds.
   hitResult(att, def, prof, { blockLeft = 0, barrierHp = null, cut = 0, t = this.time } = {}) {
     let raw = prof.damage * (1 - cut) * (this.isOpen(def, t) ? R.SPENT.damage : 1);
     if (prof.dtype !== 'physical' && this.stanceFlag(def, 'halvesTechniques')) raw *= 0.5;
     const spiritual = prof.dtype === 'spiritual';
-    const dr = spiritual ? def.stats.spirit / 10 : Math.max(0, def.stats.toughness - prof.sharpness) + this.stanceDR(def);
+    const dr = spiritual ? def.stats.spirit / 10
+      : prof.corrodes ? Math.max(0, def.stats.toughness + this.stanceDR(def) - prof.sharpness - prof.corrodes)
+        : Math.max(0, def.stats.toughness - prof.sharpness) + this.stanceDR(def);
     let through = Math.max(0, raw - dr);
     const barrier = this.barrier(def);
     const bhp = barrierHp ?? (barrier ? barrier.hp : 0);
-    const absorbed = !spiritual && bhp > 0 ? Math.min(bhp, through) : 0;
+    const absorbed = !spiritual && !prof.throughBarriers && bhp > 0 ? Math.min(bhp, through) : 0;
     through -= absorbed;
     const blocked = Math.min(Math.max(0, blockLeft), through);
     through -= blocked;
@@ -830,7 +835,9 @@ export class Game {
 
   attackNotes(f, t, prof, madra) {
     const lines = [];
-    if (prof.sharpness) lines.push(`Sharpness ${prof.sharpness}`);
+    if (prof.corrodes) lines.push(`Ignores ${prof.sharpness + prof.corrodes} damage reduction, stances included`);
+    else if (prof.sharpness) lines.push(`Sharpness ${prof.sharpness}`);
+    if (prof.throughBarriers) lines.push('Goes through barriers');
     if (t.boostPerMadra) lines.push(`+${t.boostPerMadra} damage per Black Flame madra you spend while it winds up`);
     if (this.path(f).selfBurn) { const b = R.burn(madra); lines.push(`Burns you for ${fmt(b.health)} health and ${fmt(b.spirit)} spirit`); }
     return lines;

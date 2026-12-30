@@ -60,7 +60,8 @@ const NAMED = { lindon: 'builder', yerin: 'presser', eithan: 'counter', ziel: 'w
 // Plans for matchups where a fighter's own style regularly loses and something else doesn't.
 // They sit on top of the style. `often` is how readily it sees itself doing a thing later on,
 // times the usual, which matters most: a plan it doesn't expect to follow up never looks good.
-//   attacks walls rings anchors   techniques of that kind     toward away   moving that way
+//   attacks shots walls rings anchors   techniques of that kind (shots: attacks that aren't
+//   Ruler techniques)     toward away   moving that way
 const rush = { near: [0, 0.03], strike: 0.05, patience: 3 };
 export const PLANS = {
   // Up close and striking, techniques half as often, so there is madra left to block with.
@@ -69,24 +70,28 @@ export const PLANS = {
   // The same for someone whose shield and stance do nothing against this opponent.
   swarm: { style: rush, often: { strike: 5, close: 5, closeFar: 3, walls: 0, anchors: 0, rings: 4 },
     lean: { walls: -0.08, anchors: -0.08, rings: 0.05, toward: 0.03, away: -0.05 } },
+  // Its own style, with the madra kept for its Ruler techniques.
+  rulers: { style: {}, often: { shots: 0 }, lean: { shots: -0.08, toward: 0, away: 0 } },
 };
 const AGAINST = {
-  lindon: { eithan: 'close' }, kral: { eithan: 'close' }, yerin: { ziel: 'close' }, ziel: { eithan: 'swarm' },
+  lindon: { eithan: 'close', ziel: 'close' }, kral: { eithan: 'close', ziel: 'rulers' }, yerin: { ziel: 'close' }, ziel: { eithan: 'swarm' },
 };
 export const planFor = (f, o) => PLANS[(AGAINST[f.id] || {})[o.id]] || null;
 
 const planKind = (t) => (!t ? null : t.dr ? 'anchors' : { attack: 'attacks', forge: 'attacks', command: 'attacks', construct: 'walls', ring: 'rings' }[t.kind] || null);
 
+const byKind = (t, table) => (t && t.kind === 'attack' && !t.ruler ? table.shots : undefined) ?? table[planKind(t)];
+
 function planHabits(plan, techniques) {
   const own = { ...QUICK, tech: {} };
   for (const k of Object.keys(QUICK)) if (plan.often[k] !== undefined) own[k] = QUICK[k] * plan.often[k];
-  for (const t of techniques) { const x = plan.often[planKind(t)]; if (x !== undefined) own.tech[t.id] = x; }
+  for (const t of techniques) { const x = byKind(t, plan.often); if (x !== undefined) own.tech[t.id] = x; }
   return own;
 }
 
 function planLeaning(game, me, c, lean) {
   if (game.prompt.kind !== 'turn') return 0;
-  const v = lean[planKind(game.tech(me, c.key))] || 0;
+  const v = byKind(game.tech(me, c.key), lean) || 0;
   const way = c.key === 'move' ? c.target : (/>(left|right)$/.exec(c.target || '') || [])[1];
   if (!way) return v;
   const o = game.opponent(me);

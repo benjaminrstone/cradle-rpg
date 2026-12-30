@@ -545,7 +545,9 @@ function reactionModel() {
   }
   if (kind === 'attack' && game.isOpen(def)) facts.push(`<b>×${SPENT.damage}</b> and +${SPENT.toHit} to hit because you're ${game.openWhy(def)}`);
   if (ro.construct) facts.push(`at your ${ro.construct.name} (${fmt(ro.construct.hp)} HP)`);
-  if (prof.sharpness) facts.push(`sharpness <b>${prof.sharpness}</b>`);
+  if (prof.corrodes) facts.push(`ignores <b>${prof.sharpness + prof.corrodes}</b> damage reduction`);
+  else if (prof.sharpness) facts.push(`sharpness <b>${prof.sharpness}</b>`);
+  if (prof.throughBarriers) facts.push('goes through barriers');
   if (prof.toHit) facts.push(`<b>+${prof.toHit}</b> to hit`);
   if (prof.area) facts.push('area · <b>no roll</b>');
   if (prof.madra && kind === 'attack') facts.push(`${prof.madra} madra in it`);

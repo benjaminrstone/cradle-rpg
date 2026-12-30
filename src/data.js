@@ -44,8 +44,8 @@ export const PATHS = {
     techniques: [
       {
         id: 'dragonsBreath', name: "Dragon's Breath", kind: 'attack', type: 'Striker',
-        divisor: 4, toHit: 2, ranges: [0, 1, 2], bestRange: 1,
-        desc: 'A beam of black fire. +2 to hit. Any range; best within 2 segments.',
+        divisor: 4, toHit: 2, ranges: [0, 1, 2], bestRange: 1, throughBarriers: true,
+        desc: 'A beam of black fire that burns through barriers. +2 to hit. Any range; best within 2 segments.',
       },
       {
         id: 'burningCloak', name: 'Burning Cloak', kind: 'stance', type: 'Enforcer stance',
@@ -54,8 +54,8 @@ export const PATHS = {
       },
       {
         id: 'voidDragonsDance', name: "Void Dragon's Dance", kind: 'attack', type: 'Ruler',
-        divisor: 2, minMadra: 10, toHit: 0, ranges: [0, 1], area: true, spread: 2, boostPerMadra: 0.5, ruler: true, fills: true,
-        desc: 'Finisher: a long build-up, then a wide blast. Takes at least 10 madra. Ruler: up to twice your channel cap, and your next turn comes 1.5 ticks after you start, so you keep acting while it builds. Area attack centred on you, no roll: the fire and destruction aura around you ignites, hitting everything in your segment and the two each side, in cover or not. +0.5 damage per Black Flame madra you spend on anything else while it winds up.',
+        divisor: 2, minMadra: 10, toHit: 0, ranges: [0, 1], area: true, spread: 2, boostPerMadra: 0.5, ruler: true, fills: true, throughBarriers: true,
+        desc: 'Finisher: a long build-up, then a wide blast that burns through barriers. Takes at least 10 madra. Ruler: up to twice your channel cap, and your next turn comes 1.5 ticks after you start, so you keep acting while it builds. Area attack centred on you, no roll: the fire and destruction aura around you ignites, hitting everything in your segment and the two each side, in cover or not. +0.5 damage per Black Flame madra you spend on anything else while it winds up.',
       },
     ],
   },
@@ -114,8 +114,8 @@ export const PATHS = {
       },
       {
         id: 'hollowMantle', cost: 1, name: "Hollow King's Mantle", kind: 'stance', type: 'Striker stance',
-        raiseCost: 5, upkeep: 1, redirect: true,
-        desc: 'A whirlpool of madra. While it is up, you can catch an incoming non-area technique and throw it back at its owner for half the madra that went into it. Upkeep 1 madra per tick.',
+        raiseCost: 5, upkeep: 1, redirect: true, dr: 7,
+        desc: 'A whirlpool of madra. While it is up, it takes 7 off every physical and technique hit on you (not spiritual ones), and you can catch an incoming non-area technique and throw it back at its owner for half the madra that went into it. Upkeep 1 madra per tick.',
       },
       {
         id: 'madraPulse', cost: 2, name: 'Madra Pulse', kind: 'pulse', type: 'Striker / Ruler',
@@ -164,21 +164,21 @@ export const PATHS = {
 PATHS.sandviper = {
   name: 'Path of the Sandviper',
   signatureStat: 'control',
-  summary: 'Venom madra from the Desolate Wilds: corrosive, so its techniques ignore 2 points of Toughness. Zones opponents with paralytic gas and picks at them with needles.',
+  summary: 'Venom madra from the Desolate Wilds: corrosive, so its techniques go through barriers and ignore 7 points of damage reduction, stances included. Zones opponents with paralytic gas and picks at them with needles.',
   efficiencyMult: 1,
   sharpness: 2,
   selfBurn: false,
   techniques: [
     {
       id: 'venomNeedles', name: 'Venom Needles', kind: 'attack', type: 'Striker',
-      divisor: 4, toHit: 0, ranges: [0, 1, 2], bestRange: 1,
-      desc: 'A spray of finger-length needles of acid-green venom madra. Corrosive: ignores 2 Toughness. Any range; best within 2 segments.',
+      divisor: 4, toHit: 0, ranges: [0, 1, 2], bestRange: 1, throughBarriers: true, corrodes: 5,
+      desc: 'A spray of finger-length needles of acid-green venom madra. Corrosive: goes through barriers and ignores 7 damage reduction, stances included. Any range; best within 2 segments.',
     },
     {
       id: 'paralyticCloud', name: 'Paralytic Cloud', kind: 'attack', type: 'Ruler',
-      divisor: 2, minMadra: 6, ruler: true, area: true, aim: 'set', ranges: [0, 1], spread: 1, growEvery: 12, fills: true,
+      divisor: 2, minMadra: 6, ruler: true, area: true, aim: 'set', ranges: [0, 1], spread: 1, growEvery: 12, fills: true, throughBarriers: true, corrodes: 5,
       zone: { duration: 8, every: 4, slowPerMadra: 0.02 },
-      desc: 'A Ruler technique that fills the air with toxic green gas. Takes at least 6 madra. Set it on a segment up to 2 away: after its wind-up it settles on that segment and the one each side (two each side from 12 madra) and stays 8 ticks, in cover or not. Anyone of your opponent\u2019s inside is slowed by 2% Speed per madra (up to 50%), and it pulses when it forms and every 4 ticks after. Ruler: up to twice your channel cap, and your next turn comes 1.5 ticks after you start.',
+      desc: 'A Ruler technique that fills the air with toxic green gas. Takes at least 6 madra. Set it on a segment up to 2 away: after its wind-up it settles on that segment and the one each side (two each side from 12 madra) and stays 8 ticks, in cover or not. Anyone of your opponent\u2019s inside is slowed by 2% Speed per madra (up to 50%), and it pulses when it forms and every 4 ticks after. Corrosive: goes through barriers and ignores 7 damage reduction, stances included. Ruler: up to twice your channel cap, and your next turn comes 1.5 ticks after you start.',
     },
   ],
 };

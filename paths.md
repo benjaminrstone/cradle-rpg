@@ -12,9 +12,9 @@ Fire and destruction madra. Black Flame hits harder for its madra than anything 
 
 | Technique | Type | Madra | Wind-up | Effect |
 | --- | --- | --- | --- | --- |
-| Dragon's Breath | Striker | Any, up to channel cap | ÷ 4 | A beam of black fire. 11 / 20 / 33 damage. +2 to hit. Any range; best at Mid |
+| Dragon's Breath | Striker | Any, up to channel cap | ÷ 4 | A beam of black fire that burns through barriers. 11 / 20 / 33 damage. +2 to hit. Any range; best at Mid |
 | Burning Cloak | Enforcer stance | 6 to raise | 1 | Speed ×1.5 and +5 physical damage. Upkeep 5 madra per tick |
-| Void Dragon's Dance | Ruler | 10 or more, up to twice channel cap | ÷ 2 | A finisher: a long build-up, then one blast of black fire over a wide area. As a Ruler technique, you keep acting while it builds. Area attack centred on you, no roll: the aura around you ignites, hitting everything in your segment and 2 each side, behind cover or not. 21 / 43 / 64 damage at 12 / 20 / 30 madra (wind-ups of about 4.5, 10 and 18 ticks). Boosted by fire and destruction in the area: +0.5 damage for every point of Black Flame madra spent on anything but another Dance while it winds up |
+| Void Dragon's Dance | Ruler | 10 or more, up to twice channel cap | ÷ 2 | A finisher: a long build-up, then one blast of black fire over a wide area, straight through barriers. As a Ruler technique, you keep acting while it builds. Area attack centred on you, no roll: the aura around you ignites, hitting everything in your segment and 2 each side, behind cover or not. 21 / 43 / 64 damage at 12 / 20 / 30 madra (wind-ups of about 4.5, 10 and 18 ticks). Boosted by fire and destruction in the area: +0.5 damage for every point of Black Flame madra spent on anything but another Dance while it winds up |
 
 **Learning the Path:** Dragon's Breath, Burning Cloak and Void Dragon's Dance are core (free).
 
@@ -51,14 +51,14 @@ Pure madra, built for taking techniques apart: it strips stances and constructs,
 | Hollow King's Spear | Striker | Any, up to channel cap | ÷ 4 | Hyper-compressed pure madra. Spiritual, 0.85× damage: 7 / 13 / 22 before reduction. +1 to hit. Any range; best within 2 segments |
 | Hollow Armor | Enforcer stance | 5 to raise | 1 | Halves technique and spiritual damage; no help against physical hits. Upkeep 1 madra per tick |
 | Crown of the Hollow King | Forger | Any per star, up to channel cap | ÷ 2 per star | Two uses. **Forge a star:** the madra you put in sets the star's size; it forms high over your head over its wind-up, but your next turn comes after 1.5 ticks, so you keep acting while it forms. Each star is its own construct with HP equal to its madra; it counts as 3 segments further away than you, so nothing short-ranged reaches it, and cover doesn't shelter it. **Drop stars:** a quick action that drops any number of forged stars, biggest first. They land 0.5 ticks later as one attack with a hit per star, and your next turn comes then. The defender reacts once, and one block soaks across all of them. Each hit is rolled, spiritual, 2 × the star's madra before reduction (less if the star has been damaged: what's left of it is what lands), +1 to hit, at any range; spiritual hits count double against the threshold, so a decent star breaks wind-ups |
-| Hollow King's Mantle | Striker stance | 5 to raise | 1 | While it is up, you can catch an incoming non-area technique and throw it back at its owner for half the madra that went into it. It lands on them 1 tick later. Doesn't work on physical hits or Crown stars. Upkeep 1 madra per tick |
+| Hollow King's Mantle | Striker stance | 5 to raise | 1 | While it is up, it takes 7 off every physical and technique hit on you (not spiritual ones), and you can catch an incoming non-area technique and throw it back at its owner for half the madra that went into it. It lands on them 1 tick later. Physical hits and Crown stars can't be caught. Upkeep 1 madra per tick |
 | Madra Pulse | Striker / Ruler | 2 or more, up to channel cap | ÷ 6 | A wash of pure madra over your own segment. It cancels each of your opponent's wind-ups, stances and constructs there that cost at most half the madra put in: a wind-up by the madra in it, a stance by its raise cost, a construct by its madra (a barrier's is half its HP). The opponent can block it: each madra of block takes 1 off its strength. No damage, no roll |
 
 **Learning the Path:** Hollow King's Spear, Hollow Armor and the Crown are core (free). The Mantle costs 1 point; Madra Pulse costs 2.
 
 **How you win:** dismantle the opponent's plan. Madra Pulse wipes out their cheap stances, constructs and wind-ups; the Spear hits spirit and goes straight through barriers; the Mantle turns their biggest technique against them; and stars forged in the quiet moments drop all at once to break whatever they're winding up and grind down their spirit.
 
-**How you lose:** low raw damage, and Hollow Armor and the Mantle cost 1 madra per tick each, so holding both drains the pool fast. Physical fighters ignore both, and area attacks can't be redirected.
+**How you lose:** low raw damage, and Hollow Armor and the Mantle cost 1 madra per tick each, so holding both drains the pool fast. Hollow Armor does nothing against physical fighters, and area attacks can't be redirected.
 
 ## Path of the Dawn Oath
 
@@ -84,7 +84,7 @@ Force madra and Oathsign script circles. It holds ground behind barriers and an 
 
 Venom madra from the Desolate Wilds: acid-green and corrosive. A bandit sect's Path that favors Strikers and Rulers over Enforcers, since the madra harms the body. It stays on the offensive, zoning opponents with toxic gas and picking at them from range. (Kral, Lowgold, with an awl.)
 
-**Element property:** corrosive venom. Its techniques ignore 2 points of Toughness.
+**Element property:** corrosive venom. Its techniques go through barriers and ignore 7 points of damage reduction, stances such as Stone Anchor included. (Plain strikes don't.)
 
 | Technique | Type | Madra | Wind-up | Effect |
 | --- | --- | --- | --- | --- |
