@@ -111,7 +111,7 @@ export function choiceText(game, fighter, method, args) {
   const bare = String(key).replace(/^drop:/, '');
   const t = method === 'act' ? game.tech(f, bare) : null;
   const name = t ? `${key.startsWith('drop:') ? 'drop ' : ''}${t.name}${t.label && t.label !== t.name ? ` (${t.label})` : ''}` : key;
-  return [name, amount ? `${r1(amount)}${method === 'act' && key !== 'wait' ? ' madra' : method === 'react' ? ' madra' : ' ticks'}` : '', target ? `at ${target}` : ''].filter(Boolean).join(', ');
+  return [name, amount ? `${r1(amount)}${method === 'act' && key !== 'wait' ? ' madra' : method === 'react' ? ' madra' : ' ticks'}` : '', ...String(target || '').split('>').map((x, i) => (!x ? '' : i ? `stepping ${x}` : `at ${x}`))].filter(Boolean).join(', ');
 }
 
 export function boardText(game) {

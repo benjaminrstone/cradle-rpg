@@ -10,7 +10,7 @@ import { track, sendFight, rescueFights } from './record.js';
 
 let game;
 const ui = {
-  amount: {}, target: {}, selected: null, desc: new Set(),
+  amount: {}, target: {}, step: {}, selected: null, desc: new Set(),
   dodge: false, block: 0, hover: null, tabs: [null, null],
   picks: loadPicks(), queueAll: loadQueueMode(),
   logSeen: 0, broken: new Set(),
@@ -53,6 +53,7 @@ function resetView() {
   ui.logSeen = game.log.length;
   ui.amount = {};
   ui.target = {};
+  ui.step = {};
   ui.selected = null;
   ui.dodge = false;
   ui.block = 0;
@@ -123,7 +124,7 @@ function fighterChips(f) {
   }
   if (f.moving) {
     const m = f.moving;
-    chips.push(`<span class="chip windup move"><span class="ic">${m.flight ? '⤴' : '➜'}</span>${m.flight ? 'Flying' : 'Moving'} to ${segName(m.to)}<span class="r">${m.flight ? 'lands' : 'arrives'} ${inTicks(m.end)}</span>`
+    chips.push(`<span class="chip windup move"><span class="ic">${m.flight ? '⤴' : '➜'}</span>${m.flight ? 'Flying' : m.step ? 'Stepping' : 'Moving'} to ${segName(m.to)}<span class="r">${m.flight ? 'lands' : 'arrives'} ${inTicks(m.end)}</span>`
       + `<span class="prog" style="width:${progress(m) * 100}%"></span></span>`);
   }
   return chips.length ? chips.join('') : '<span class="empty">Nothing up or winding up</span>';
@@ -253,9 +254,16 @@ function amountFor(o) {
   return ui.amount[o.key];
 }
 
-function targetFor(o) {
+// What an option is aimed at, and the whole target of the choice: the aim, plus the step a
+// Striker technique carries ("c3>left").
+function aimFor(o) {
   if (o.targets && !o.targets.some((t) => t.id === ui.target[o.key])) ui.target[o.key] = '';
   return ui.target[o.key] || '';
+}
+const withStep = (key, aim) => `${aim}${ui.step[key] ? `>${ui.step[key]}` : ''}`;
+function targetFor(o) {
+  if (!o.step) delete ui.step[o.key];
+  return withStep(o.key, aimFor(o));
 }
 
 const VERB = { attack: 'lands', stance: 'up', construct: 'forms', move: 'arrives' };
@@ -275,7 +283,7 @@ function gistFor(f, o) {
     const opp = game.opponent(f);
     const resolves = pj.queue.filter((q) => q.kind !== 'turn').sort((a, b) => a.time - b.time);
     const turnAt = (pj.queue.find((q) => q.kind === 'turn') || {}).time;
-    const first = resolves[0];
+    const first = resolves.find((q) => q.type === 'attack') || resolves[0];
     if (first) bits.push(`${VERB[first.type] || 'lands'} ${inTicks(first.time)}`);
     if (turnAt != null && (!first || Math.abs(turnAt - first.time) > 0.05)) bits.push(`next turn ${inTicks(turnAt)}`);
     const dd = pj.deltas[opp.index];
@@ -302,11 +310,12 @@ function optionInputs(f, o) {
       <div data-marks="${o.key}">${marksHtml(turnMarks(f, o), amount, `data-mark="${o.key}"`)}</div>`;
   }
   if (o.targets) {
-    const cur = targetFor(o);
+    const cur = aimFor(o);
     html += `<label class="slider">Target <select data-target="${o.key}">${o.targets.map((t) =>
       `<option value="${t.id}" ${t.id === cur ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>`;
   }
   if (o.point) html += pointPicker(f, o);
+  if (o.step) html += stepPicker(f, o);
   return html;
 }
 
@@ -326,9 +335,9 @@ function turnMarks(f, o) {
     return marks.sort((a, b) => a.at - b.at);
   }
   const t = game.tech(f, o.key);
-  if (!t || t.kind !== 'attack' || t.zone || targetFor(o)) return marks;
-  const target = ui.target[o.key] || '';
-  const lands = (m) => { const p = game.plan(f, o.key, m, target); const q = p.enabled && p.queue.find((x) => x.time != null); return q ? q.time : Infinity; };
+  if (!t || t.kind !== 'attack' || t.zone || aimFor(o)) return marks;
+  const target = targetFor(o);
+  const lands = (m) => { const p = game.plan(f, o.key, m, target); const q = p.enabled && p.queue.find((x) => x.type === 'attack'); return q ? q.time : Infinity; };
   if (theirs.length) {
     // The wind-up only grows with madra, so the most that still lands first is found by halving.
     const first = theirs.reduce((a, b) => (a.end <= b.end ? a : b));
@@ -352,6 +361,15 @@ function marksHtml(marks, current, attr) {
   if (!marks.length) return '';
   return `<div class="marks">${marks.map((m) =>
     `<button class="mark${Math.abs(m.at - current) < 1e-6 ? ' on' : ''}" ${attr} data-at="${m.at}"><b>${fmt(m.at)}</b> ${m.label}</button>`).join('')}</div>`;
+}
+
+// The step a Striker technique can carry: stay, or one segment either way.
+function stepPicker(f, o) {
+  const cur = ui.step[o.key] || '';
+  const them = game.opponent(f);
+  const side = (w) => (f.seg === them.seg ? '' : Math.sign(them.seg - f.seg) === (w === 'left' ? -1 : 1) ? ', toward' : ', away');
+  const way = (w, label) => `<button class="ghost${cur === w ? ' on' : ''}" data-step="${o.key}" data-way="${w}">${label}</button>`;
+  return `<div class="point-pick">Step ${way('', 'Stay')}${way('left', `← Left${side('left')}`)}${way('right', `Right${side('right')} →`)} <span class="muted">adds ${fmt(o.step.time)} to the wind-up</span></div>`;
 }
 
 // Where a Move or a Launch goes, where an area's centre sits, or which way a beam points:
@@ -883,7 +901,7 @@ function currentGhost() {
   }
   const k = (ui.hover && ui.hover.key) || ui.selected;
   if (!k) return null;
-  return game.project(f, k, ui.amount[k] || 0, ui.target[k] || '');
+  return game.project(f, k, ui.amount[k] || 0, withStep(k, ui.target[k] || ''));
 }
 
 // The strip reports the segment the mouse is on; preview picking it on the bars and the
@@ -1002,6 +1020,7 @@ function resumeOrStart() {
 function afterChoice() {
   // Destinations are for this turn only.
   for (const k of Object.keys(ui.target)) if (isPointTarget(ui.target[k])) delete ui.target[k];
+  ui.step = {};
   ui.selected = null;
   ui.dodge = false;
   ui.block = 0;
@@ -1012,7 +1031,7 @@ document.addEventListener('click', (e) => {
   const act = e.target.closest('[data-act]');
   if (act && !act.disabled) {
     const key = act.dataset.act;
-    game.act(key, ui.amount[key] || 0, ui.target[key] || '');
+    game.act(key, ui.amount[key] || 0, withStep(key, ui.target[key] || ''));
     afterChoice();
     return;
   }
@@ -1026,6 +1045,13 @@ document.addEventListener('click', (e) => {
   const blockMark = e.target.closest('[data-block-mark]');
   if (blockMark) {
     ui.block = Number(blockMark.dataset.at);
+    renderPrompt();
+    renderGhost();
+    return;
+  }
+  const stepBtn = e.target.closest('[data-step]');
+  if (stepBtn) {
+    ui.step[stepBtn.dataset.step] = stepBtn.dataset.way;
     renderPrompt();
     renderGhost();
     return;

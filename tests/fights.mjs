@@ -173,7 +173,7 @@ try {
 
   // A later, longer record of a fight replaces the earlier one; a shorter one or one after the end doesn't.
   const grow = good();
-  const mine = async () => (await list()).find((r) => r.fighters[0].name === 'Grow');
+  const mine = async () => (await list()).find((r) => r.fighters?.[0].name === 'Grow'); // an old log has no fighters
   grow.fighters[0].name = 'Grow';
   await send(grow);
   grow.parts[0].choices.push(grow.parts[0].choices[0]);

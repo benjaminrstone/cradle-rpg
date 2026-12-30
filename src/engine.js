@@ -41,7 +41,7 @@ export class Game {
       dodges: 0,          // dodges made since their last turn: each is worth less than the one before
       pushed: 0,          // ticks their dodges and blocks have cost since their last turn
       cycling: null,      // drawing in madra until the next turn: { from }; a hit or a defence ends it
-      moving: null,       // a Move or Launch under way: { start, end, from, to, flight }
+      moving: null,       // a Move, Launch or step under way: { start, end, from, to, flight, step }
       constructs: [],     // Forged constructs: { id, kind, name, hp, maxHp, madra? }
       zones: [],          // areas this fighter has left lingering on the field (see zones)
       seen: [],           // technique ids this fighter has used, so the opponent can look them up
@@ -255,7 +255,7 @@ export class Game {
   startMove(f, plan, travel, via = null) {
     const ev = { id: this.nextId++, time: this.time + travel, type: 'resolve', actor: f.index, action: { kind: 'move', to: plan.dest, via, shared: this.opponent(f).seg === f.seg } };
     this.events.push(ev);
-    f.moving = { start: this.time, end: ev.time, from: f.seg, to: plan.dest, flight: !!via };
+    f.moving = { start: this.time, end: ev.time, from: f.seg, to: plan.dest, flight: !!via, step: !!plan.moving };
   }
 
   // A Move under way is dropped: the fighter stays where they are.
@@ -263,6 +263,43 @@ export class Game {
     if (!f.moving) return;
     f.moving = null;
     this.events = this.events.filter((e) => !(e.actor === f.index && e.action.kind === 'move'));
+  }
+
+  // ---------- a step with a Striker technique ----------
+  // A Striker technique can carry one step, left or right. The step takes stepTime, the fighter
+  // is in the new segment from then, and the technique winds up that much longer. In a choice
+  // the step rides on the target: "right", or "c3>left" for a shot at a construct.
+
+  // Can this technique carry a step? Striker attacks that go where the fighter is when they
+  // land: not beams or areas set at a point (those are fixed from where they were begun), and
+  // not anything that builds while its user acts.
+  carriesStep(t) {
+    return !!t && t.kind === 'attack' && /Striker/.test(t.type || '') && !t.strike && !t.ruler && !t.zone && t.shape !== 'line' && t.aim !== 'set';
+  }
+
+  stepTime(f) { return R.physTime(R.TIMING.step, this.speed(f)) * (this.isSpent(f) ? R.SPENT.move : 1); }
+
+  // A choice's target, split into what it's aimed at and the step it carries.
+  splitTarget(target) {
+    const s = String(target ?? '');
+    const i = s.indexOf('>');
+    return i < 0 ? { aim: s, step: '' } : { aim: s.slice(0, i), step: s.slice(i + 1) };
+  }
+
+  // The step a technique would carry: { error } or { from, dest, leaves, time, moving }.
+  planStep(f, t, way) {
+    if (!this.carriesStep(t)) return { error: `${t ? t.name : 'That'} can't carry a step` };
+    const plan = this.planMove(f, way);
+    if (plan.error) return { error: plan.error };
+    const time = this.stepTime(f);
+    return { ...plan, time, moving: { start: this.time, end: this.time + time, from: plan.from, to: plan.dest, flight: false, step: true } };
+  }
+
+  // Something worked out as if a fighter's move were already under way.
+  during(f, moving, work) {
+    const was = f.moving;
+    f.moving = moving;
+    try { return work(); } finally { f.moving = was; }
   }
 
   // ---------- area attacks ----------
@@ -368,8 +405,8 @@ export class Game {
     return { warning: `${later ? `When it ${verb}, ` : ''}${l.why}: it only hits what is inside, unless someone moves`, note: null };
   }
 
-  areaLine(f, prof) {
-    const shape = this.areaShape(f, prof);
+  areaLine(f, prof, t = this.time) {
+    const shape = this.areaShape(f, prof, t);
     const n = (k) => `${k} segment${k === 1 ? '' : 's'}`;
     if (prof.shape === 'line') return `A beam to the ${prof.dir < 0 ? 'left' : 'right'}, ${n(prof.length)} past yours (${this.shapeText(shape)}): everything in its path`;
     const size = prof.spread ? `${A.segName(shape.origin)} and ${n(prof.spread)} each side (${this.shapeText(shape)})` : A.segName(shape.origin);
@@ -781,6 +818,7 @@ export class Game {
         opt.slider = { label: 'Madra', min, max, step: 1, initial: Math.max(min, Math.min(10, max)) };
       }
       if (t.kind === 'attack' && !t.area) opt = withTargets(opt, t);
+      if (this.carriesStep(t)) opt.step = { time: this.stepTime(f) };
       if (t.kind === 'attack' && t.area && t.shape === 'line') opt.point = { area: true, line: true };
       else if (t.kind === 'attack' && t.area && t.aim === 'set') opt.point = { area: true };
       opts.push(opt);
@@ -803,7 +841,9 @@ export class Game {
     const o = this.opponent(f);
     const t = this.tech(f, key);
     const kind = key === 'strike' || key === 'move' || key === 'wait' ? key : key.startsWith('drop:') ? 'drop' : t.kind;
-    const ctx = { key, t, amount, target, o, spd: this.speed(f), tc: target ? o.constructs.find((c) => c.id === target) : null };
+    // Only a technique that can carry a step reads one off its target.
+    const { aim, step } = kind === 'attack' && this.carriesStep(t) ? this.splitTarget(target) : { aim: target, step: '' };
+    const ctx = { key, t, amount, target: aim, step, o, spd: this.speed(f), tc: aim ? o.constructs.find((c) => c.id === aim) : null };
     return PLANS[kind](this, f, ctx);
   }
 
@@ -906,7 +946,7 @@ export class Game {
   project(f, key, amount = 0, target = '') {
     const p = this.plan(f, key, amount, target);
     if (!p.enabled || p.free) return null;
-    return this.projectPlan(f, p, target);
+    return this.projectPlan(f, p, this.carriesStep(this.tech(f, key)) ? this.splitTarget(target).aim : target);
   }
 
   projectPlan(f, p, target) {
@@ -1087,7 +1127,10 @@ export class Game {
     const o = this.opponent(f);
     const tk = this.tech(f, key) || {};
     const pointed = key === 'move' || tk.kind === 'launch' || (tk.area && (tk.aim === 'set' || tk.shape === 'line'));
-    if (target && !pointed && !o.constructs.some((c) => c.id === target)) target = '';
+    if (this.carriesStep(tk)) {
+      const { aim, step } = this.splitTarget(target);
+      target = `${o.constructs.some((c) => c.id === aim) ? aim : ''}${step ? `>${step}` : ''}`;
+    } else if (target && !pointed && !o.constructs.some((c) => c.id === target)) target = '';
     const p = this.plan(f, key, amount, target);
     if (!p.enabled) return;
     if (p.free) { p.apply(); return; } // still their turn
@@ -1502,7 +1545,10 @@ export class Game {
       }
       const ids = p.eventIds || [p.eventId];
       this.events = this.events.filter((e) => !ids.includes(e.id));
-      this.addLog(`${f.name}'s ${p.label} is interrupted! ${lost}.`, 'warn', f.index, { on: f.index, kind: 'break', text: `${p.label} broken`, evs: ids });
+      // A step it carried that hasn't arrived is lost with it.
+      const stepLost = p.step && f.moving && f.moving.step;
+      if (stepLost) this.cancelMove(f);
+      this.addLog(`${f.name}'s ${p.label} is interrupted${stepLost ? ', and the step with it' : ''}! ${lost}.`, 'warn', f.index, { on: f.index, kind: 'break', text: `${p.label} broken`, evs: ids });
       cancelled = true;
     }
     f.windups = f.windups.filter((w) => !hit.includes(w) || this.isPlainStrike(w));

@@ -43,7 +43,7 @@ Everyone can strike, dodge, block, move, and cycle. The rest come from a fighter
 | --- | --- | --- | --- | --- | --- | --- |
 | Strike | Physical | Press | 0 | 2 × (100 / Speed)² | 10 | Your segment or the next (stepping in) |
 | Empowered strike | Enforcer | Press to Build, by madra | Any, up to channel cap | The strike's, plus ÷ 3: 6 madra → 3.3, 15 → 7 | 10 + madra × efficiency: 6 madra → 18, 10 → 25, 15 → 36 | Your segment or the next (stepping in) |
-| Striker technique | Striker | Press to Build, by madra | Any, up to channel cap | ÷ 4: 6 madra → 1, 10 → 2, 15 → 3.75 | 6 madra → 8, 10 → 15, 15 → 26 | Any range; best at Mid |
+| Striker technique | Striker | Press to Build, by madra | Any, up to channel cap | ÷ 4: 6 madra → 1, 10 → 2, 15 → 3.75 | 6 madra → 8, 10 → 15, 15 → 26 | Any range; best at Mid. Can carry a step (battlefield.md) |
 | Guard stance | Enforcer | Guard | 4 to raise | 1 | | +6 damage reduction. Upkeep 1 madra per 2 ticks. 4-tick delay before it can be raised again |
 | Swift stance | Enforcer | Movement | 4 to raise | 1 | | +25% Speed. Upkeep 1 madra per 2 ticks |
 | Block | Anyone, reaction | Guard | Any, up to channel cap | Instant | | Soaks 1 damage per madra, in all, shared by the attack's hits, after damage reduction. The madra is spent whether or not the attack hits. Pushes your next action 1 tick later |

@@ -8,7 +8,7 @@ export const ARENA = {
   segments: 9,
   metres: 4,       // how long a segment is, for flavour only
   starts: [3, 5],  // segments 4 and 6, counting from 1
-  cover: [2, 6],   // segments 3 and 7 hold a pillar
+  cover: [1, 7],   // segments 2 and 8 hold a pillar: two steps from the starts, so it takes more than one shot to back into it
 };
 
 // The most segments an area can spread to each side of its centre, and the longest beam.
