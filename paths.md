@@ -68,8 +68,8 @@ Force madra and Oathsign script circles. It holds ground behind barriers and an 
 
 | Technique | Type | Madra | Wind-up | Effect |
 | --- | --- | --- | --- | --- |
-| Stone Anchor | Enforcer stance | 5 to raise | 1 | +6 damage reduction against physical and technique hits, and your stances take 50% more to break (24 at Control 5). Upkeep 0.5 madra per tick |
-| Oathsign: Barrier | Forger | Any, up to channel cap | ÷ 3 | A script-circle shield with HP of 2 × madra, filling in as it builds while you keep acting. It soaks the physical and technique damage that gets through your reduction; spiritual hits pass through. Casting again adds to it |
+| Stone Anchor | Enforcer stance | 5 to raise | 1 | +3 damage reduction against physical and technique hits, and your stances take 50% more to break (24 at Control 5). Upkeep 0.5 madra per tick |
+| Oathsign: Barrier | Forger | Any, up to channel cap | ÷ 3 | A script-circle shield with HP equal to its madra, filling in as it builds while you keep acting. It soaks the physical and technique damage that gets through your reduction; spiritual hits pass through. Casting again adds to it |
 | Oathsign: Accelerate | Forger | 6 | 2 | A script ring Forged around you: +10 Speed and +1 melee damage while it lasts. Rings stack. Your next turn comes when it forms. Each ring is a 6-HP construct sitting on you, so it can be targeted, area attacks hit it, and Madra Pulse cancels it |
 | Oathsign: Launch | Forger | 4 | 0.5 travel | A ring flings you up to 2 segments left or right in 0.5 ticks; your next turn comes 1 tick after you land |
 | Oathsign: Seal | Forger | 10 | 2 | A script circle Forged on your opponent. Rolled disruption: if it hits, it breaks all their wind-ups and stances. Any range; best within 2 segments |

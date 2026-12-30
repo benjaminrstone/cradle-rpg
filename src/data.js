@@ -134,13 +134,13 @@ export const PATHS = {
     techniques: [
       {
         id: 'stoneAnchor', name: 'Stone Anchor', kind: 'stance', type: 'Enforcer stance',
-        raiseCost: 5, upkeep: 0.5, dr: 6, stanceBreakMult: 1.5,
-        desc: '+6 damage reduction (not against spiritual hits), and your stances take 50% more to break. Upkeep 0.5 madra per tick.',
+        raiseCost: 5, upkeep: 0.5, dr: 3, stanceBreakMult: 1.5,
+        desc: '+3 damage reduction (not against spiritual hits), and your stances take 50% more to break. Upkeep 0.5 madra per tick.',
       },
       {
         id: 'barrier', name: 'Oathsign: Barrier', label: 'Barrier', ...OATHSIGN, kind: 'construct', type: 'Forger', construct: 'barrier',
-        divisor: 3,
-        desc: 'A script-circle shield with HP of 2 × madra, filling in as it builds while you keep acting. It soaks the physical and technique damage that gets through your reduction; spiritual hits pass through it. Casting again adds to it.',
+        divisor: 3, sizeMult: 0.5,
+        desc: 'A script-circle shield with HP equal to its madra, filling in as it builds while you keep acting. It soaks the physical and technique damage that gets through your reduction; spiritual hits pass through it. Casting again adds to it.',
       },
       {
         id: 'accelerate', name: 'Oathsign: Accelerate', label: 'Accelerate', ...OATHSIGN, kind: 'ring', type: 'Forger',
