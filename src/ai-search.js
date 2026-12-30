@@ -68,7 +68,8 @@ function greedy({ width = 2, weights = WEIGHTS } = {}) {
 //   recall    how often the other side is taken to repeat what it did in its last few turns
 //   after     (game) => called after every choice in a line, for a fight with its own ending
 //   nerve     above 0 likes futures that differ a lot, below 0 ones that don't
-export function playouts({ width = 2, horizon = 14, budget = 200, weights = WEIGHTS, quick = QUICK, lean = null, patience = 1, nerve = 0, recall = 0.6, after = null } = {}) {
+//   own       habits it expects itself to follow in those lines, where they differ from `quick`
+export function playouts({ width = 2, horizon = 14, budget = 200, weights = WEIGHTS, quick = QUICK, lean = null, patience = 1, nerve = 0, recall = 0.6, after = null, own = null } = {}) {
   return {
     choose(view, { rng, sims, ms }) {
       const p = view.prompt;
@@ -100,7 +101,7 @@ export function playouts({ width = 2, horizon = 14, budget = 200, weights = WEIG
             // Always as far as its own next turn and a little past it, so an answer that costs
             // the turn is seen to.
             const until = Math.max(view.time + horizon, Math.min(view.time + 2.5 * horizon, g.fighters[side].nextTurn + horizon / 3));
-            for (let k = 0; k < 80 && !g.result && g.time < until; k++) { applyChoice(g, quickMove(g, mind, quick, repeat)); if (after) after(g); }
+            for (let k = 0; k < 80 && !g.result && g.time < until; k++) { applyChoice(g, quickMove(g, mind, own && g.prompt.fighter === side ? own : quick, repeat)); if (after) after(g); }
             const v = evaluate(g, side, weights);
             x.sum += v;
             x.squares += v * v;

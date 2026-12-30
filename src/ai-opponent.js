@@ -12,7 +12,7 @@
 // Styles name kinds of action, not techniques, so they fit any fighter, Path or build.
 import { registerBot } from './ai-bots.js';
 import { playouts } from './ai-search.js';
-import { WEIGHTS } from './ai-weights.js';
+import { WEIGHTS, QUICK } from './ai-weights.js';
 import { MEASURES } from './ai-eval.js';
 
 //   budget    lines played out per decision       horizon   how many ticks ahead they run
@@ -56,6 +56,44 @@ export const STYLES = {
 };
 
 const NAMED = { lindon: 'builder', yerin: 'presser', eithan: 'counter', ziel: 'wall', kral: 'zoner' };
+
+// Plans for matchups where a fighter's own style regularly loses and something else doesn't.
+// They sit on top of the style. `often` is how readily it sees itself doing a thing later on,
+// times the usual, which matters most: a plan it doesn't expect to follow up never looks good.
+//   attacks walls rings anchors   techniques of that kind     toward away   moving that way
+const rush = { near: [0, 0.03], strike: 0.05, patience: 3 };
+export const PLANS = {
+  // Up close and striking, techniques half as often, so there is madra left to block with.
+  close: { style: rush, often: { strike: 5, close: 5, closeFar: 3, attacks: 0.5 },
+    lean: { attacks: -0.015, toward: 0.03, away: -0.05 } },
+  // The same for someone whose shield and stance do nothing against this opponent.
+  swarm: { style: rush, often: { strike: 5, close: 5, closeFar: 3, walls: 0, anchors: 0, rings: 4 },
+    lean: { walls: -0.08, anchors: -0.08, rings: 0.05, toward: 0.03, away: -0.05 } },
+};
+const AGAINST = {
+  lindon: { eithan: 'close' }, kral: { eithan: 'close' }, yerin: { ziel: 'close' }, ziel: { eithan: 'swarm' },
+};
+export const planFor = (f, o) => PLANS[(AGAINST[f.id] || {})[o.id]] || null;
+
+const planKind = (t) => (!t ? null : t.dr ? 'anchors' : { attack: 'attacks', forge: 'attacks', command: 'attacks', construct: 'walls', ring: 'rings' }[t.kind] || null);
+
+function planHabits(plan, techniques) {
+  const own = { ...QUICK, tech: {} };
+  for (const k of Object.keys(QUICK)) if (plan.often[k] !== undefined) own[k] = QUICK[k] * plan.often[k];
+  for (const t of techniques) { const x = plan.often[planKind(t)]; if (x !== undefined) own.tech[t.id] = x; }
+  return own;
+}
+
+function planLeaning(game, me, c, lean) {
+  if (game.prompt.kind !== 'turn') return 0;
+  const v = lean[planKind(game.tech(me, c.key))] || 0;
+  const way = c.key === 'move' ? c.target : (/>(left|right)$/.exec(c.target || '') || [])[1];
+  if (!way) return v;
+  const o = game.opponent(me);
+  const off = Math.abs(me.seg + (way === 'left' ? -1 : 1) - o.seg) - Math.abs(me.seg - o.seg);
+  if (off > 0) return v + lean.away;
+  return c.key === 'move' && off < 0 ? v + lean.toward : v;
+}
 
 // A fighter's own style: a named fighter's, or the one its techniques suggest.
 export function styleFor(f, techniques) {
@@ -131,12 +169,14 @@ function opponent({ level = 'hard', style = 'auto', budget = null, after = null,
       const side = view.prompt.fighter;
       const me = view.fighters[side];
       const name = style === 'auto' ? styleFor(me, view.techList(me)) : style;
-      const s = STYLES[name] || STYLES.balanced;
+      const plan = style === 'auto' ? planFor(me, view.opponent(me)) : null;
+      const s = { ...(STYLES[name] || STYLES.balanced), ...(plan && plan.style) };
       if (L.overlook) overlook(view, side, L.overlook);
       const think = playouts({
         width: L.width, horizon: L.horizon, budget: budget || L.budget, weights, recall: L.recall, after,
+        own: plan && planHabits(plan, view.techList(me)),
         patience: s.patience ?? 1, nerve: s.nerve || 0,
-        lean: (c) => (view.prompt.kind === 'reaction' ? Math.min(1, L.habit) : L.habit) * leaning(view, me, c, s),
+        lean: (c) => (view.prompt.kind === 'reaction' ? Math.min(1, L.habit) : L.habit) * leaning(view, me, c, s) + (plan ? planLeaning(view, me, c, plan.lean) : 0),
       });
       const out = think.choose(view, { rng, ms, sims });
       let pick = out;

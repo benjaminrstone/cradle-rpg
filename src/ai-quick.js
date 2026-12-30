@@ -38,7 +38,8 @@ export function quickMove(g, rng, Q = QUICK, repeat = null) {
   const free = f.windups.every((w) => w.project);
   const list = [];
   let total = 0;
-  const add = (weight, c) => { total += weight; list.push([total, c]); };
+  const T = Q.tech; // how readily it uses a technique, by id, times the usual
+  const add = (weight, c) => { if (T && T[c.key] !== undefined) weight *= T[c.key]; total += weight; list.push([total, c]); };
   // Someone paying for a stance that makes them faster or hit harder wants to be on top of you.
   const hot = g.activeStances(f).some((d) => d.physBonus || d.speedMult > 1 || d.buildUp) ? (Q.hot ?? HOT) : 1;
   if (gap <= 1) add(Q.strike * hot, c0('strike'));

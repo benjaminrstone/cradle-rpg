@@ -28,7 +28,7 @@ node tests/ai.mjs                                     # run after a rules change
 
 - **Win rate** counts a draw as half. The ± is how far chance alone could move it, so a change smaller than that isn't a change. Halving it takes four times the fights.
 - **What its turns went on:** an option used in 0% of fights is one the bot never found worth it. That can be the option or the bot; check with a second bot before changing a rule.
-- **A result is only as good as the bot.** Use `opponent:budget=160` for balance (the default, about 3 fights a second; without the budget it thinks as long as in the game, for a third of the speed), `quick` for a fast first look (hundreds a second). `opponent` plays each fighter in its own style; `opponent:style=balanced` takes the styles out.
+- **A result is only as good as the bot.** Use `opponent:budget=160` for balance (the default, about 3 fights a second; without the budget it thinks as long as in the game, for a third of the speed), `quick` for a fast first look (hundreds a second). `opponent` plays each fighter in its own style, with a plan on top in the few matchups that needed one (`AGAINST` in `src/ai-opponent.js`); `opponent:style=balanced` takes the styles out.
 
 ## The bots
 
