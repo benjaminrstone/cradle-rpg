@@ -1,0 +1,478 @@
+{
+"fights": [
+{
+"id": "4655eb061d62",
+"version": "through-the-shield",
+"first": "2026-12-30T15:56:19Z",
+"saved": "2026-12-30T15:56:19Z",
+"key": false,
+"fighters": [
+{
+"name": "Lindon",
+"path": "blackFlame",
+"health": 98,
+"spirit": 49,
+"madra": 120.6
+},
+{
+"name": "Ziel",
+"path": "dawnOath",
+"health": 120,
+"spirit": 40,
+"madra": 74.5
+}
+],
+"result": null,
+"time": 1.6,
+"who": [
+"agent",
+"computer (Medium, wall)"
+],
+"settings": "",
+"choices": 3,
+"code": "93a9f15945592fe5563be5cb594de8807a6c0d9b",
+"kind": "replay"
+},
+{
+"id": "3d1070d54c88",
+"version": "",
+"first": "2026-12-30T14:26:52Z",
+"saved": "2026-12-30T14:26:52Z",
+"key": false,
+"fighters": [
+{
+"name": "Eithan",
+"path": "hollowKing",
+"health": 80,
+"spirit": 50,
+"madra": 140.4
+},
+{
+"name": "Kral",
+"path": "sandviper",
+"health": 110,
+"spirit": 40,
+"madra": 109.3
+}
+],
+"result": null,
+"time": 0.9,
+"who": [
+"agent",
+"computer (Hard, zoner)"
+],
+"settings": "",
+"choices": 2,
+"code": "b8c780776aff0ec72916b5da840a8f1fea80b0a8",
+"kind": "replay"
+},
+{
+"id": "283127a7ed80",
+"version": "",
+"first": "2026-12-28T00:38:03Z",
+"saved": "2026-12-30T14:23:56Z",
+"key": false,
+"fighters": [
+{
+"name": "Lindon",
+"path": "blackFlame",
+"health": 95.4,
+"spirit": 47.7,
+"madra": 108.3
+},
+{
+"name": "Yerin",
+"path": "endlessSword",
+"health": 94,
+"spirit": 40,
+"madra": 55.9
+}
+],
+"result": null,
+"time": 2.9,
+"who": [
+"agent",
+"computer (Hard, presser)"
+],
+"settings": "",
+"choices": 5,
+"code": "b8c780776aff0ec72916b5da840a8f1fea80b0a8",
+"kind": "replay"
+},
+{
+"id": "63ea78bf6809",
+"version": "steps",
+"first": "2026-12-28T20:12:42Z",
+"saved": "2026-12-30T05:08:30Z",
+"key": false,
+"fighters": [
+{
+"name": "Lindon",
+"path": "blackFlame",
+"health": 98,
+"spirit": 49,
+"madra": 120.6
+},
+{
+"name": "Yerin",
+"path": "endlessSword",
+"health": 100,
+"spirit": 40,
+"madra": 85
+}
+],
+"result": null,
+"time": 1.5,
+"who": [
+"agent",
+"computer (Medium, presser)"
+],
+"settings": "",
+"choices": 3,
+"code": "81739e20bf4b5190a774aa4731092056fb4e2360",
+"kind": "replay"
+},
+{
+"id": "730771a57521",
+"version": "step-shot",
+"first": "2026-12-28T20:32:34Z",
+"saved": "2026-12-29T21:00:04Z",
+"key": false,
+"fighters": [
+{
+"name": "Lindon",
+"path": "blackFlame",
+"health": 98,
+"spirit": 49,
+"madra": 120.7
+},
+{
+"name": "Yerin",
+"path": "endlessSword",
+"health": 100,
+"spirit": 40,
+"madra": 79.5
+}
+],
+"result": null,
+"time": 1.8,
+"who": [
+"agent",
+"computer (Medium, presser)"
+],
+"settings": "",
+"choices": 2,
+"code": "bfe23dba1eb0d74f115938a63bec23aba65abca5",
+"kind": "replay"
+},
+{
+"id": "25ba75aa4257",
+"version": "give-ground",
+"first": "2026-12-28T20:32:01Z",
+"saved": "2026-12-28T20:44:02Z",
+"key": false,
+"fighters": [
+{
+"name": "Lindon",
+"path": "blackFlame",
+"health": 91,
+"spirit": 48.5,
+"madra": 116.6
+},
+{
+"name": "Yerin",
+"path": "endlessSword",
+"health": 100,
+"spirit": 40,
+"madra": 69.3
+}
+],
+"result": null,
+"time": 3.5,
+"who": [
+"agent",
+"computer (Medium, presser)"
+],
+"settings": "",
+"choices": 10,
+"code": "4a2f13d9d0edd16b299f6f87c3f3fa591988f4de",
+"kind": "replay"
+},
+{
+"id": "de5e468cd0db",
+"version": "ground",
+"first": "2026-12-28T20:12:11Z",
+"saved": "2026-12-28T20:12:11Z",
+"key": false,
+"fighters": [
+{
+"name": "Lindon",
+"path": "blackFlame",
+"health": 98.8,
+"spirit": 49.4,
+"madra": 124.3
+},
+{
+"name": "Yerin",
+"path": "endlessSword",
+"health": 100,
+"spirit": 40,
+"madra": 74.2
+}
+],
+"result": null,
+"time": 0.8,
+"who": [
+"agent",
+"computer (Medium, presser)"
+],
+"settings": "",
+"choices": 2,
+"code": "9b5df612c09673c75ee3c3ea8f180f6895dbcf10",
+"kind": "replay"
+},
+{
+"id": "c04b18af9bcb",
+"version": "",
+"first": "2026-12-28T00:03:23Z",
+"saved": "2026-12-28T00:03:23Z",
+"key": false,
+"fighters": [
+{
+"name": "Lindon",
+"path": "blackFlame",
+"health": 44,
+"spirit": 38,
+"madra": 1.7
+},
+{
+"name": "Yerin",
+"path": "endlessSword",
+"health": 41,
+"spirit": 40,
+"madra": 13.9
+}
+],
+"result": null,
+"time": 25.3,
+"who": [],
+"settings": "person played, side 1 by computer, hard, auto",
+"choices": 0,
+"code": "",
+"kind": "log"
+},
+{
+"id": "a2b4f7bed7b1",
+"version": "breathe",
+"first": "2026-12-28T00:03:23Z",
+"saved": "2026-12-28T00:03:23Z",
+"key": false,
+"fighters": [
+{
+"name": "Lindon",
+"path": "blackFlame",
+"health": 34.5,
+"spirit": 38.2,
+"madra": 14.1
+},
+{
+"name": "Yerin",
+"path": "endlessSword",
+"health": -14,
+"spirit": 40,
+"madra": 10.5
+}
+],
+"result": {
+"winner": 0
+},
+"time": 17.3,
+"who": [],
+"settings": "person played, version breathe, side 1 by computer, medium, auto",
+"choices": 0,
+"code": "",
+"kind": "log"
+},
+{
+"id": "907c306185e8",
+"version": "",
+"first": "2026-12-27T23:51:27Z",
+"saved": "2026-12-27T23:51:27Z",
+"key": false,
+"fighters": [
+{
+"name": "Lindon",
+"path": "blackFlame",
+"health": 96,
+"spirit": 48,
+"madra": 111.3
+},
+{
+"name": "Yerin",
+"path": "endlessSword",
+"health": 100,
+"spirit": 40,
+"madra": 50.9
+}
+],
+"result": null,
+"time": 3.2,
+"who": [],
+"settings": "agent played, side 1 by computer, medium, auto",
+"choices": 0,
+"code": "",
+"kind": "log"
+},
+{
+"id": "fd3b2e91a20c",
+"version": "",
+"first": "2026-12-27T23:51:27Z",
+"saved": "2026-12-27T23:51:27Z",
+"key": false,
+"fighters": [
+{
+"name": "Lindon",
+"path": "blackFlame",
+"health": 72,
+"spirit": 48,
+"madra": 116.9
+},
+{
+"name": "Yerin",
+"path": "endlessSword",
+"health": 100,
+"spirit": 40,
+"madra": 71
+}
+],
+"result": null,
+"time": 5.4,
+"who": [],
+"settings": "agent played, version opponent, side 1 by computer, hard, auto",
+"choices": 0,
+"code": "",
+"kind": "log"
+},
+{
+"id": "38ae562055e0",
+"version": "",
+"first": "2026-12-27T23:51:27Z",
+"saved": "2026-12-27T23:51:27Z",
+"key": false,
+"fighters": [
+{
+"name": "Lindon",
+"path": "blackFlame",
+"health": 98,
+"spirit": 49,
+"madra": 121
+},
+{
+"name": "Yerin",
+"path": "endlessSword",
+"health": 100,
+"spirit": 40,
+"madra": 66
+}
+],
+"result": null,
+"time": 2.7,
+"who": [],
+"settings": "agent played, version phone-check, side 1 by computer, medium, auto",
+"choices": 0,
+"code": "",
+"kind": "log"
+},
+{
+"id": "e53c908e8676",
+"version": "road-kral",
+"first": "2026-12-27T23:51:27Z",
+"saved": "2026-12-27T23:51:27Z",
+"key": false,
+"fighters": [
+{
+"name": "Lindon",
+"path": "blackFlame",
+"health": 90,
+"spirit": 50,
+"madra": 90.6
+},
+{
+"name": "Kral",
+"path": "sandviper",
+"health": 105,
+"spirit": 40,
+"madra": 85.6
+}
+],
+"result": null,
+"time": 1.7,
+"who": [],
+"settings": "agent played, version road-kral, side 1 by computer, medium, auto",
+"choices": 0,
+"code": "",
+"kind": "log"
+},
+{
+"id": "5ce7ee03a2d3",
+"version": "copy",
+"first": "2026-12-27T23:47:26Z",
+"saved": "2026-12-27T23:47:26Z",
+"key": false,
+"fighters": [
+{
+"name": "Lindon",
+"path": "blackFlame",
+"health": 98,
+"spirit": 49,
+"madra": 120.3
+},
+{
+"name": "Yerin",
+"path": "endlessSword",
+"health": 100,
+"spirit": 40,
+"madra": 79.2
+}
+],
+"result": null,
+"time": 0.9,
+"who": [
+"person",
+"computer (Medium, presser)"
+],
+"choices": 2,
+"code": "c33838f91f55df17343e749d13571ee4d498181b",
+"kind": "replay"
+},
+{
+"id": "219c5442496a",
+"version": "breathe",
+"first": "2026-12-27T23:47:02Z",
+"saved": "2026-12-27T23:47:02Z",
+"key": false,
+"fighters": [
+{
+"name": "Lindon",
+"path": "blackFlame",
+"health": 98,
+"spirit": 49,
+"madra": 120.6
+},
+{
+"name": "Yerin",
+"path": "endlessSword",
+"health": 84,
+"spirit": 40,
+"madra": 79.9
+}
+],
+"result": null,
+"time": 1.6,
+"who": [],
+"choices": 0,
+"code": "",
+"kind": "log"
+}
+]
+}
