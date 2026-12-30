@@ -1,4 +1,5 @@
 {
   "title": "Give ground",
-  "summary": "A dodge can also step back a segment for +1 Defense, and a striker in your segment follows. Melee drifts toward a wall, and a fighter with their back to it loses the better dodge."
+  "summary": "A dodge can also step back a segment for +1 Defense, and a striker in your segment follows. Melee drifts toward a wall, and a fighter with their back to it loses the better dodge.",
+  "retired": true
 }
